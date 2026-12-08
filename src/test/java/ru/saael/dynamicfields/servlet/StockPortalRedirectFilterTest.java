@@ -1,0 +1,31 @@
+package ru.saael.dynamicfields.servlet;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+
+public class StockPortalRedirectFilterTest {
+
+    @Test
+    public void mapsCreatePath() {
+        assertEquals("/desk/9/create/36",
+                StockPortalRedirectFilter.mapStockPath("/servicedesk/customer/portal/9/create/36"));
+    }
+
+    @Test
+    public void mapsDeskPath() {
+        assertEquals("/desk/3", StockPortalRedirectFilter.mapStockPath("/servicedesk/customer/portal/3"));
+    }
+
+    @Test
+    public void mapsIssuePath() {
+        assertEquals("/request/HELP-12",
+                StockPortalRedirectFilter.mapStockPath("/servicedesk/customer/portal/3/HELP-12"));
+    }
+
+    @Test
+    public void mapsRequests() {
+        assertEquals("/requests",
+                StockPortalRedirectFilter.mapStockPath("/servicedesk/customer/user/requests"));
+    }
+}

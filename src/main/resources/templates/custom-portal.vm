@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>$brandName</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+    <style>
+        :root {
+            --cp-ink: $inkColor;
+            --cp-accent: $accentColor;
+        }
+    </style>
+    <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/custom-portal.css"/>
+</head>
+<body class="cp-body">
+<div id="cp-app"
+     class="cp-app"
+     data-context-path="$contextPath"
+     data-brand-name="$brandName"
+     data-tagline="$tagline"
+     data-logo-url="$logoUrl"
+     data-user-name="$userDisplayName"
+     data-branding="$brandingJson"
+     data-dynamic-type="ru.saael.jira.portal-dynamic-fields:portal-form">
+    <div class="cp-boot">$i18n.getText("ru.saael.dynamicfields.portal.boot")</div>
+</div>
+<script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/custom-portal.js"></script>
+</body>
+</html>

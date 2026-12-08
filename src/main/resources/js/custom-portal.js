@@ -1,0 +1,1178 @@
+/**
+ * Parallel JSM customer portal. ES5, no libraries.
+ * Same service desks / request types via servicedeskapi; dynamic fields via /rest/dynamic-fields.
+ */
+(function () {
+    'use strict';
+
+    var root = document.getElementById('cp-app');
+    if (!root) {
+        return;
+    }
+
+    var contextPath = root.getAttribute('data-context-path') || '';
+    var brandName = root.getAttribute('data-brand-name') || 'Help';
+    var tagline = root.getAttribute('data-tagline') || '';
+    var logoUrl = root.getAttribute('data-logo-url') || '';
+    var userName = root.getAttribute('data-user-name') || '';
+    var dynamicType = root.getAttribute('data-dynamic-type') || '';
+    var formConfig = null;
+    var state = { route: parseRoute(), cache: {} };
+
+    try {
+        var branding = JSON.parse(root.getAttribute('data-branding') || '{}');
+        if (branding && branding.customCss) {
+            var style = document.createElement('style');
+            style.id = 'cp-custom-css';
+            style.appendChild(document.createTextNode(String(branding.customCss)));
+            document.head.appendChild(style);
+        }
+    } catch (brandingErr) {
+        // ignore malformed branding payload
+    }
+
+    function trim(value) {
+        return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
+    }
+
+    function parseRoute() {
+        var hash = (location.hash || '#/').replace(/^#/, '');
+        if (!hash || hash === '/') {
+            return { name: 'home' };
+        }
+        var create = hash.match(/^\/desk\/(\d+)\/create\/(\d+)/);
+        if (create) {
+            return { name: 'create', deskId: create[1], requestTypeId: create[2] };
+        }
+        var desk = hash.match(/^\/desk\/(\d+)/);
+        if (desk) {
+            return { name: 'desk', deskId: desk[1] };
+        }
+        var request = hash.match(/^\/request\/([A-Z][A-Z0-9]+-\d+)/i);
+        if (request) {
+            return { name: 'request', issueKey: request[1].toUpperCase() };
+        }
+        if (/^\/requests/.test(hash)) {
+            return { name: 'requests' };
+        }
+        return { name: 'home' };
+    }
+
+    function go(path) {
+        location.hash = path;
+    }
+
+    function api(path) {
+        return contextPath + path;
+    }
+
+    function getJson(url, cb) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4) {
+                cb(xhr.status, xhr.responseText || '');
+            }
+        };
+        xhr.send();
+    }
+
+    function sendJson(method, url, body, cb) {
+        var xhr = new XMLHttpRequest();
+        xhr.open(method, url, true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4) {
+                cb(xhr.status, xhr.responseText || '');
+            }
+        };
+        xhr.send(body == null ? null : JSON.stringify(body));
+    }
+
+    function escapeHtml(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function el(html) {
+        var wrap = document.createElement('div');
+        wrap.innerHTML = html;
+        return wrap.firstChild;
+    }
+
+    function clear(node) {
+        while (node && node.firstChild) {
+            node.removeChild(node.firstChild);
+        }
+    }
+
+    function shell(contentHtml, opts) {
+        opts = opts || {};
+        var logo = logoUrl
+            ? '<img class="cp-logo" src="' + escapeHtml(logoUrl) + '" alt=""/>'
+            : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
+        return ''
+            + '<div class="cp-shell">'
+            +   '<header class="cp-top">'
+            +     '<a class="cp-brand-lockup" href="#/">'
+            +       logo
+            +       '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span>'
+            +     '</a>'
+            +     '<nav class="cp-nav">'
+            +       '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '">Порталы</a>'
+            +       '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '">Мои заявки</a>'
+            +       (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '')
+            +     '</nav>'
+            +   '</header>'
+            +   contentHtml
+            + '</div>';
+    }
+
+    function render(html) {
+        root.innerHTML = html;
+    }
+
+    function loading(message) {
+        render(shell('<div class="cp-loading">' + escapeHtml(message || 'Загрузка…') + '</div>', { nav: state.route.name === 'requests' ? 'requests' : 'home' }));
+    }
+
+    function fail(message) {
+        render(shell('<div class="cp-panel"><p class="cp-status cp-error">' + escapeHtml(message || 'Ошибка') + '</p></div>', {}));
+    }
+
+    function pageValues(body) {
+        if (!body) {
+            return [];
+        }
+        if (body.values) {
+            return body.values;
+        }
+        return Array.isArray(body) ? body : [];
+    }
+
+    function loadDesks(cb) {
+        if (state.cache.desks) {
+            cb(null, state.cache.desks);
+            return;
+        }
+        getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                cb('Не удалось загрузить порталы (' + status + ')');
+                return;
+            }
+            try {
+                state.cache.desks = pageValues(JSON.parse(text));
+                cb(null, state.cache.desks);
+            } catch (e) {
+                cb('Некорректный ответ API порталов');
+            }
+        });
+    }
+
+    function loadRequestTypes(deskId, cb) {
+        var key = 'types:' + deskId;
+        if (state.cache[key]) {
+            cb(null, state.cache[key]);
+            return;
+        }
+        getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId) + '/requesttype?limit=100'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                cb('Не удалось загрузить типы запросов (' + status + ')');
+                return;
+            }
+            try {
+                state.cache[key] = pageValues(JSON.parse(text));
+                cb(null, state.cache[key]);
+            } catch (e) {
+                cb('Некорректный ответ типов запросов');
+            }
+        });
+    }
+
+    function loadFields(deskId, requestTypeId, cb) {
+        getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId)
+            + '/requesttype/' + encodeURIComponent(requestTypeId) + '/field'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                cb('Не удалось загрузить поля (' + status + ')');
+                return;
+            }
+            try {
+                var body = JSON.parse(text);
+                cb(null, body.requestTypeFields || []);
+            } catch (e) {
+                cb('Некорректный ответ полей');
+            }
+        });
+    }
+
+    function loadFormConfig(cb) {
+        if (formConfig) {
+            cb(null, formConfig);
+            return;
+        }
+        getJson(api('/rest/dynamic-fields/1.0/form'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                formConfig = { blocks: [] };
+                cb(null, formConfig);
+                return;
+            }
+            try {
+                formConfig = JSON.parse(text) || { blocks: [] };
+            } catch (e) {
+                formConfig = { blocks: [] };
+            }
+            cb(null, formConfig);
+        });
+    }
+
+    function blocksOf(cfg) {
+        if (!cfg) {
+            return [];
+        }
+        if (cfg.blocks && cfg.blocks.length) {
+            return cfg.blocks;
+        }
+        if (cfg.fields && cfg.fields.length) {
+            return [{ id: 'main', title: cfg.title || '', clearOnHide: cfg.clearOnHide !== false, fields: cfg.fields }];
+        }
+        return [];
+    }
+
+    function isDynamicField(field) {
+        if (!field) {
+            return false;
+        }
+        var custom = field.jiraSchema && field.jiraSchema.custom;
+        if (custom && dynamicType && custom === dynamicType) {
+            return true;
+        }
+        var id = field.fieldId || '';
+        var blocks = blocksOf(formConfig);
+        var i;
+        for (i = 0; i < blocks.length; i++) {
+            if (blocks[i].customFieldId && blocks[i].customFieldId === id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function blocksForField(fieldId) {
+        var out = [];
+        var blocks = blocksOf(formConfig);
+        var i;
+        for (i = 0; i < blocks.length; i++) {
+            if (blocks[i].customFieldId === fieldId && blocks[i].fields && blocks[i].fields.length) {
+                out.push(blocks[i]);
+            }
+        }
+        return out;
+    }
+
+    function visibility(fields, values) {
+        var visible = {};
+        var list = fields || [];
+        var i;
+        for (i = 0; i < list.length; i++) {
+            visible[list[i].id] = shown(list[i], visible, values || {});
+        }
+        return visible;
+    }
+
+    function shown(field, visible, values) {
+        var when = field.when;
+        if (!when || !when.fieldId) {
+            return true;
+        }
+        if (!visible[when.fieldId]) {
+            return false;
+        }
+        var current = values[when.fieldId] || [];
+        var expected = when.values || [];
+        var match = false;
+        var a;
+        var b;
+        if (!expected.length) {
+            for (a = 0; a < current.length; a++) {
+                if (trim(current[a])) {
+                    match = true;
+                }
+            }
+        } else {
+            for (a = 0; a < current.length; a++) {
+                for (b = 0; b < expected.length; b++) {
+                    if (String(current[a]) === String(expected[b])) {
+                        match = true;
+                    }
+                }
+            }
+        }
+        return when.negate ? !match : match;
+    }
+
+    function listHas(list, value) {
+        var i;
+        for (i = 0; i < (list || []).length; i++) {
+            if (list[i] === value) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function blankCaption(field) {
+        if (field.blankLabel && trim(field.blankLabel)) {
+            return trim(field.blankLabel);
+        }
+        return 'Не выбрано';
+    }
+
+    function portalInputKind(type) {
+        if (type === 'number') {
+            return 'number';
+        }
+        if (type === 'date') {
+            return 'date';
+        }
+        if (type === 'time') {
+            return 'time';
+        }
+        if (type === 'datetime') {
+            return 'datetime-local';
+        }
+        if (type === 'url') {
+            return 'url';
+        }
+        return 'text';
+    }
+
+    function buildDynField(field, blockId) {
+        var wrap = document.createElement('div');
+        wrap.className = 'cp-dyn-field';
+        wrap.setAttribute('data-sdf-field', field.id);
+        wrap.setAttribute('data-sdf-type', field.type || 'text');
+        if (trim(field.label)) {
+            var label = document.createElement('label');
+            label.appendChild(document.createTextNode(trim(field.label)));
+            wrap.appendChild(label);
+        }
+        var options = field.options || [];
+        var i;
+        if (field.type === 'checkbox' || field.type === 'radio') {
+            var choices = document.createElement('div');
+            choices.className = 'cp-choices';
+            for (i = 0; i < options.length; i++) {
+                var line = document.createElement('label');
+                line.className = 'cp-choice';
+                var input = document.createElement('input');
+                input.type = field.type;
+                input.value = options[i];
+                input.checked = listHas(field.defaults, options[i]);
+                if (field.type === 'radio') {
+                    input.name = 'cp-dyn-' + blockId + '-' + field.id;
+                }
+                line.appendChild(input);
+                line.appendChild(document.createTextNode(options[i]));
+                choices.appendChild(line);
+            }
+            wrap.appendChild(choices);
+        } else if (field.type === 'select' || field.type === 'multiselect') {
+            var select = document.createElement('select');
+            if (field.type === 'multiselect') {
+                select.multiple = true;
+                select.size = Math.min(Math.max(options.length, 2), 6);
+            } else if (!(field.hideBlank && listHas(field.defaults, field.defaults && field.defaults[0]))) {
+                var empty = document.createElement('option');
+                empty.value = '';
+                empty.appendChild(document.createTextNode(blankCaption(field)));
+                select.appendChild(empty);
+            }
+            for (i = 0; i < options.length; i++) {
+                var option = document.createElement('option');
+                option.value = options[i];
+                option.selected = listHas(field.defaults, options[i]);
+                option.appendChild(document.createTextNode(options[i]));
+                select.appendChild(option);
+            }
+            wrap.appendChild(select);
+        } else if (field.type === 'textarea') {
+            var area = document.createElement('textarea');
+            area.value = (field.defaults && field.defaults.length) ? field.defaults[0] : '';
+            wrap.appendChild(area);
+        } else {
+            var text = document.createElement('input');
+            text.type = portalInputKind(field.type);
+            text.value = (field.defaults && field.defaults.length) ? field.defaults[0] : '';
+            wrap.appendChild(text);
+        }
+        return wrap;
+    }
+
+    function buildDynSection(block) {
+        var section = document.createElement('div');
+        section.className = 'cp-dyn-block';
+        section.setAttribute('data-sdf-block', block.id || 'block');
+        if (trim(block.title)) {
+            var title = document.createElement('h3');
+            title.appendChild(document.createTextNode(trim(block.title)));
+            section.appendChild(title);
+        }
+        var visible = visibility(block.fields, {});
+        var i;
+        for (i = 0; i < block.fields.length; i++) {
+            var node = buildDynField(block.fields[i], block.id || 'block');
+            if (!visible[block.fields[i].id]) {
+                node.className += ' cp-hidden';
+                node.setAttribute('data-sdf-shown', '0');
+            } else {
+                node.setAttribute('data-sdf-shown', '1');
+            }
+            section.appendChild(node);
+        }
+        return section;
+    }
+
+    function readDynField(node) {
+        var type = node.getAttribute('data-sdf-type');
+        var values = [];
+        var i;
+        if (type === 'checkbox' || type === 'radio') {
+            var inputs = node.getElementsByTagName('input');
+            for (i = 0; i < inputs.length; i++) {
+                if (inputs[i].checked) {
+                    values.push(inputs[i].value);
+                }
+            }
+        } else if (type === 'select' || type === 'multiselect') {
+            var select = node.getElementsByTagName('select')[0];
+            if (select && select.multiple) {
+                for (i = 0; i < select.options.length; i++) {
+                    if (select.options[i].selected && select.options[i].value) {
+                        values.push(select.options[i].value);
+                    }
+                }
+            } else if (select && select.value) {
+                values.push(select.value);
+            }
+        } else if (type === 'textarea') {
+            var area = node.getElementsByTagName('textarea')[0];
+            if (area && trim(area.value)) {
+                values.push(trim(area.value));
+            }
+        } else {
+            var text = node.getElementsByTagName('input')[0];
+            if (text && trim(text.value)) {
+                values.push(trim(text.value));
+            }
+        }
+        return values;
+    }
+
+    function readDynValues(rootNode, onlyVisible) {
+        var result = {};
+        var nodes = rootNode.querySelectorAll('[data-sdf-field]');
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            if (onlyVisible && (' ' + nodes[i].className + ' ').indexOf(' cp-hidden ') !== -1) {
+                continue;
+            }
+            result[nodes[i].getAttribute('data-sdf-field')] = readDynField(nodes[i]);
+        }
+        return result;
+    }
+
+    function clearDynNode(node) {
+        var inputs = node.getElementsByTagName('input');
+        var i;
+        for (i = 0; i < inputs.length; i++) {
+            if (inputs[i].type === 'checkbox' || inputs[i].type === 'radio') {
+                inputs[i].checked = false;
+            } else {
+                inputs[i].value = '';
+            }
+        }
+        var areas = node.getElementsByTagName('textarea');
+        for (i = 0; i < areas.length; i++) {
+            areas[i].value = '';
+        }
+        var selects = node.getElementsByTagName('select');
+        for (i = 0; i < selects.length; i++) {
+            if (selects[i].multiple) {
+                var n;
+                for (n = 0; n < selects[i].options.length; n++) {
+                    selects[i].options[n].selected = false;
+                }
+            } else {
+                selects[i].selectedIndex = 0;
+            }
+        }
+    }
+
+    function applyDynVisibility(section, block) {
+        var values = readDynValues(section, false);
+        var visible = visibility(block.fields, values);
+        var nodes = section.querySelectorAll('[data-sdf-field]');
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            var show = !!visible[node.getAttribute('data-sdf-field')];
+            var was = node.getAttribute('data-sdf-shown') === '1';
+            if (!show && was && block.clearOnHide !== false) {
+                clearDynNode(node);
+            }
+            node.setAttribute('data-sdf-shown', show ? '1' : '0');
+            if (show) {
+                node.className = node.className.replace(/\bcp-hidden\b/g, '').replace(/\s+/g, ' ').replace(/^\s|\s$/g, '');
+            } else if ((' ' + node.className + ' ').indexOf(' cp-hidden ') === -1) {
+                node.className += (node.className ? ' ' : '') + 'cp-hidden';
+            }
+        }
+    }
+
+    function collectDynBlocks(formEl) {
+        var blocks = {};
+        var sections = formEl.querySelectorAll('[data-sdf-block]');
+        var i;
+        for (i = 0; i < sections.length; i++) {
+            var id = sections[i].getAttribute('data-sdf-block');
+            blocks[id] = readDynValues(sections[i], true);
+        }
+        return blocks;
+    }
+
+    function optionValue(opt) {
+        if (opt == null) {
+            return '';
+        }
+        if (typeof opt === 'string' || typeof opt === 'number') {
+            return String(opt);
+        }
+        if (opt.value != null) {
+            return String(opt.value);
+        }
+        if (opt.id != null) {
+            return String(opt.id);
+        }
+        if (opt.name != null) {
+            return String(opt.name);
+        }
+        return '';
+    }
+
+    function optionLabel(opt) {
+        if (opt == null) {
+            return '';
+        }
+        if (typeof opt === 'string' || typeof opt === 'number') {
+            return String(opt);
+        }
+        return String(opt.label || opt.value || opt.name || opt.id || '');
+    }
+
+    function schemaType(field) {
+        return (field.jiraSchema && field.jiraSchema.type) || 'string';
+    }
+
+    function schemaItems(field) {
+        return field.jiraSchema && field.jiraSchema.items;
+    }
+
+    function renderJiraField(field) {
+        if (!field || field.displayed !== true && field.displayed !== undefined && !field.required && field.displayed === false) {
+            // still show when displayed is true or undefined with name
+        }
+        if (field.displayed === false) {
+            return '';
+        }
+        var id = field.fieldId;
+        var name = field.name || id;
+        var required = field.required ? ' <span aria-hidden="true">*</span>' : '';
+        var help = field.description ? '<p class="cp-help">' + escapeHtml(field.description) + '</p>' : '';
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        var valid = field.validValues || [];
+        var html = '<div class="cp-field" data-field-id="' + escapeHtml(id) + '">';
+        html += '<label for="cp-f-' + escapeHtml(id) + '">' + escapeHtml(name) + required + '</label>';
+
+        if (type === 'option' || (type === 'array' && items === 'option') || valid.length) {
+            var multi = type === 'array';
+            html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '"' + (multi ? ' multiple' : '') + '>';
+            if (!multi && !field.required) {
+                html += '<option value="">Не выбрано</option>';
+            }
+            var i;
+            for (i = 0; i < valid.length; i++) {
+                html += '<option value="' + escapeHtml(optionValue(valid[i])) + '">' + escapeHtml(optionLabel(valid[i])) + '</option>';
+            }
+            html += '</select>';
+        } else if (type === 'string' && field.jiraSchema && field.jiraSchema.system === 'description') {
+            html += '<textarea id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" rows="5"></textarea>';
+        } else if (type === 'string' || type === 'number' || type === 'date' || type === 'datetime') {
+            var inputType = type === 'number' ? 'number' : (type === 'date' ? 'date' : (type === 'datetime' ? 'datetime-local' : 'text'));
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="' + inputType + '"/>';
+        } else if (type === 'array' && items === 'string') {
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text" placeholder="через запятую"/>';
+        } else if (id === 'attachment') {
+            html += '<p class="cp-help">Вложения на этом портале пока не поддерживаются — добавьте их в заявке после создания.</p>';
+        } else {
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text"/>';
+            html += '<p class="cp-help">Поле типа «' + escapeHtml(type) + '» передаётся как текст.</p>';
+        }
+        html += help + '</div>';
+        return html;
+    }
+
+    function readJiraValues(formEl) {
+        var values = {};
+        var fields = formEl.querySelectorAll('.cp-field[data-field-id]');
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            var id = fields[i].getAttribute('data-field-id');
+            var select = fields[i].querySelector('select');
+            var area = fields[i].querySelector('textarea');
+            var input = fields[i].querySelector('input');
+            if (select) {
+                if (select.multiple) {
+                    var list = [];
+                    var o;
+                    for (o = 0; o < select.options.length; o++) {
+                        if (select.options[o].selected && select.options[o].value) {
+                            list.push({ id: select.options[o].value, value: select.options[o].text });
+                        }
+                    }
+                    if (list.length) {
+                        values[id] = list;
+                    }
+                } else if (select.value) {
+                    values[id] = { id: select.value };
+                }
+            } else if (area && trim(area.value)) {
+                values[id] = trim(area.value);
+            } else if (input && trim(input.value)) {
+                if (input.type === 'number') {
+                    values[id] = Number(input.value);
+                } else if (id && input.getAttribute('placeholder') === 'через запятую') {
+                    values[id] = trim(input.value).split(/\s*,\s*/);
+                } else {
+                    values[id] = trim(input.value);
+                }
+            }
+        }
+        return values;
+    }
+
+    function renderHome() {
+        loading('Загрузка порталов…');
+        loadDesks(function (err, desks) {
+            if (err) {
+                fail(err);
+                return;
+            }
+            var tiles = '';
+            var i;
+            for (i = 0; i < desks.length; i++) {
+                tiles += ''
+                    + '<a class="cp-tile" href="#/desk/' + encodeURIComponent(desks[i].id) + '">'
+                    +   '<h3>' + escapeHtml(desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id)) + '</h3>'
+                    +   '<p>' + escapeHtml(desks[i].description || desks[i].projectKey || 'Открыть типы запросов') + '</p>'
+                    + '</a>';
+            }
+            if (!tiles) {
+                tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
+            }
+            var html = ''
+                + '<section class="cp-hero">'
+                +   '<h1 class="cp-hero-brand">' + escapeHtml(brandName) + '</h1>'
+                +   '<p class="cp-hero-copy">' + escapeHtml(tagline) + '</p>'
+                + '</section>'
+                + '<section class="cp-section">'
+                +   '<h2>Куда обратиться</h2>'
+                +   '<p class="cp-lead">Те же проекты и типы запросов Jira Service Management — в собственной оболочке.</p>'
+                +   '<div class="cp-grid">' + tiles + '</div>'
+                + '</section>';
+            render(shell(html, { nav: 'home' }));
+        });
+    }
+
+    function findDesk(desks, id) {
+        var i;
+        for (i = 0; i < desks.length; i++) {
+            if (String(desks[i].id) === String(id)) {
+                return desks[i];
+            }
+        }
+        return null;
+    }
+
+    function findType(types, id) {
+        var i;
+        for (i = 0; i < types.length; i++) {
+            if (String(types[i].id) === String(id)) {
+                return types[i];
+            }
+        }
+        return null;
+    }
+
+    function renderDesk(deskId) {
+        loading('Загрузка типов запросов…');
+        loadDesks(function (err, desks) {
+            if (err) {
+                fail(err);
+                return;
+            }
+            var desk = findDesk(desks, deskId);
+            loadRequestTypes(deskId, function (err2, types) {
+                if (err2) {
+                    fail(err2);
+                    return;
+                }
+                var tiles = '';
+                var i;
+                for (i = 0; i < types.length; i++) {
+                    tiles += ''
+                        + '<a class="cp-tile" href="#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(types[i].id) + '">'
+                        +   '<h3>' + escapeHtml(types[i].name || ('Тип ' + types[i].id)) + '</h3>'
+                        +   '<p>' + escapeHtml(types[i].description || 'Создать заявку') + '</p>'
+                        + '</a>';
+                }
+                if (!tiles) {
+                    tiles = '<p class="cp-empty">Нет доступных типов запросов.</p>';
+                }
+                var title = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
+                var html = ''
+                    + '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
+                    + '<section class="cp-section">'
+                    +   '<h2>' + escapeHtml(title) + '</h2>'
+                    +   '<p class="cp-lead">Выберите тип запроса.</p>'
+                    +   '<div class="cp-grid">' + tiles + '</div>'
+                    + '</section>';
+                render(shell(html, { nav: 'home' }));
+            });
+        });
+    }
+
+    function wireDyn(formEl) {
+        function onEvent(e) {
+            var node = e.target;
+            while (node && node !== formEl) {
+                if (node.getAttribute && node.getAttribute('data-sdf-block')) {
+                    var blocks = blocksOf(formConfig);
+                    var i;
+                    for (i = 0; i < blocks.length; i++) {
+                        if (blocks[i].id === node.getAttribute('data-sdf-block')) {
+                            applyDynVisibility(node, blocks[i]);
+                            break;
+                        }
+                    }
+                    return;
+                }
+                node = node.parentNode;
+            }
+        }
+        formEl.addEventListener('change', onEvent);
+        formEl.addEventListener('input', onEvent);
+    }
+
+    function mountDynamic(formEl, fields) {
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            if (!isDynamicField(fields[i])) {
+                continue;
+            }
+            var host = formEl.querySelector('.cp-field[data-field-id="' + fields[i].fieldId + '"]');
+            if (!host) {
+                continue;
+            }
+            clear(host);
+            var label = document.createElement('label');
+            label.appendChild(document.createTextNode(fields[i].name || 'Дополнительно'));
+            host.appendChild(label);
+            var blocks = blocksForField(fields[i].fieldId);
+            var b;
+            for (b = 0; b < blocks.length; b++) {
+                host.appendChild(buildDynSection(blocks[b]));
+            }
+            if (!blocks.length) {
+                var empty = document.createElement('p');
+                empty.className = 'cp-help';
+                empty.appendChild(document.createTextNode('Для этого поля пока нет вопросов в конструкторе.'));
+                host.appendChild(empty);
+            }
+        }
+        wireDyn(formEl);
+    }
+
+    function renderCreate(deskId, requestTypeId) {
+        loading('Загрузка формы…');
+        loadDesks(function (err, desks) {
+            if (err) {
+                fail(err);
+                return;
+            }
+            var desk = findDesk(desks, deskId);
+            loadRequestTypes(deskId, function (err2, types) {
+                if (err2) {
+                    fail(err2);
+                    return;
+                }
+                var type = findType(types, requestTypeId);
+                loadFormConfig(function () {
+                    loadFields(deskId, requestTypeId, function (err3, fields) {
+                        if (err3) {
+                            fail(err3);
+                            return;
+                        }
+                        var deskTitle = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
+                        var typeTitle = type ? type.name : ('Тип ' + requestTypeId);
+                        var fieldsHtml = '';
+                        var i;
+                        for (i = 0; i < fields.length; i++) {
+                            if (fields[i].fieldId === 'attachment') {
+                                fieldsHtml += renderJiraField(fields[i]);
+                                continue;
+                            }
+                            fieldsHtml += renderJiraField(fields[i]);
+                        }
+                        var html = ''
+                            + '<div class="cp-crumb">'
+                            +   '<a href="#/">Порталы</a><span>/</span>'
+                            +   '<a href="#/desk/' + encodeURIComponent(deskId) + '">' + escapeHtml(deskTitle) + '</a><span>/</span>'
+                            +   '<span>' + escapeHtml(typeTitle) + '</span>'
+                            + '</div>'
+                            + '<section class="cp-section">'
+                            +   '<h2>' + escapeHtml(typeTitle) + '</h2>'
+                            +   '<p class="cp-lead">' + escapeHtml((type && type.description) || 'Заполните поля и отправьте заявку.') + '</p>'
+                            +   '<div class="cp-panel">'
+                            +     '<form id="cp-create-form" class="cp-form" data-desk="' + escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId) + '">'
+                            +       fieldsHtml
+                            +       '<div class="cp-actions">'
+                            +         '<button type="submit" class="cp-btn cp-btn-primary">Отправить</button>'
+                            +         '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
+                            +       '</div>'
+                            +       '<div id="cp-form-status"></div>'
+                            +     '</form>'
+                            +   '</div>'
+                            + '</section>';
+                        render(shell(html, { nav: 'home' }));
+                        var formEl = document.getElementById('cp-create-form');
+                        if (formEl) {
+                            mountDynamic(formEl, fields);
+                            formEl.addEventListener('submit', onCreateSubmit);
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    function onCreateSubmit(e) {
+        e.preventDefault();
+        var formEl = e.target;
+        var deskId = formEl.getAttribute('data-desk');
+        var requestTypeId = formEl.getAttribute('data-type');
+        var status = document.getElementById('cp-form-status');
+        var button = formEl.querySelector('button[type="submit"]');
+        var values = readJiraValues(formEl);
+        var dynBlocks = collectDynBlocks(formEl);
+        // Dynamic custom fields: put a short summary so JSM accepts required portal fields
+        var dynHosts = formEl.querySelectorAll('.cp-field[data-field-id]');
+        var i;
+        for (i = 0; i < dynHosts.length; i++) {
+            if (dynHosts[i].querySelector('[data-sdf-block]')) {
+                var fieldId = dynHosts[i].getAttribute('data-field-id');
+                values[fieldId] = summaryFromBlocks(dynBlocks);
+            }
+        }
+        if (button) {
+            button.disabled = true;
+        }
+        if (status) {
+            status.className = 'cp-status';
+            status.textContent = 'Отправка…';
+        }
+        sendJson('POST', api('/rest/servicedeskapi/request'), {
+            serviceDeskId: String(deskId),
+            requestTypeId: String(requestTypeId),
+            requestFieldValues: values
+        }, function (code, text) {
+            if (code < 200 || code >= 300) {
+                if (button) {
+                    button.disabled = false;
+                }
+                if (status) {
+                    status.className = 'cp-status cp-error';
+                    status.textContent = extractError(text) || ('Не удалось создать заявку (' + code + ')');
+                }
+                return;
+            }
+            var issueKey = null;
+            try {
+                var body = JSON.parse(text);
+                issueKey = body.issueKey || body.key || null;
+            } catch (err) {
+                issueKey = null;
+            }
+            if (!issueKey) {
+                if (status) {
+                    status.className = 'cp-status cp-error';
+                    status.textContent = 'Заявка создана, но ключ не получен.';
+                }
+                return;
+            }
+            saveAnswers(issueKey, dynBlocks, function () {
+                go('/request/' + issueKey);
+            });
+        });
+    }
+
+    function summaryFromBlocks(blocks) {
+        var lines = [];
+        var id;
+        for (id in blocks) {
+            if (!blocks.hasOwnProperty(id)) {
+                continue;
+            }
+            var values = blocks[id] || {};
+            var fieldId;
+            for (fieldId in values) {
+                if (!values.hasOwnProperty(fieldId)) {
+                    continue;
+                }
+                var list = values[fieldId] || [];
+                if (list.length) {
+                    lines.push(list.join(', '));
+                }
+            }
+        }
+        return lines.join('\n');
+    }
+
+    function saveAnswers(issueKey, blocks, done) {
+        var empty = true;
+        var id;
+        for (id in blocks) {
+            if (blocks.hasOwnProperty(id)) {
+                var values = blocks[id] || {};
+                var fieldId;
+                for (fieldId in values) {
+                    if (values.hasOwnProperty(fieldId) && values[fieldId] && values[fieldId].length) {
+                        empty = false;
+                    }
+                }
+            }
+        }
+        if (empty) {
+            done();
+            return;
+        }
+        sendJson('PUT', api('/rest/dynamic-fields/1.0/answers/' + encodeURIComponent(issueKey)), { blocks: blocks }, function () {
+            done();
+        });
+    }
+
+    function extractError(text) {
+        try {
+            var body = JSON.parse(text);
+            if (body.errorMessage) {
+                return body.errorMessage;
+            }
+            if (body.error) {
+                return body.error;
+            }
+            if (body.message) {
+                return body.message;
+            }
+            if (body.errorMessages && body.errorMessages.length) {
+                return body.errorMessages.join(' ');
+            }
+        } catch (e) {
+            // ignore
+        }
+        return '';
+    }
+
+    function renderRequests() {
+        loading('Загрузка заявок…');
+        getJson(api('/rest/servicedeskapi/request?limit=50'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                fail('Не удалось загрузить заявки (' + status + ')');
+                return;
+            }
+            var values = [];
+            try {
+                values = pageValues(JSON.parse(text));
+            } catch (e) {
+                fail('Некорректный ответ списка заявок');
+                return;
+            }
+            var rows = '';
+            var i;
+            for (i = 0; i < values.length; i++) {
+                var item = values[i];
+                rows += ''
+                    + '<a href="#/request/' + encodeURIComponent(item.issueKey || item.key) + '">'
+                    +   '<strong>' + escapeHtml(item.issueKey || item.key) + '</strong> — '
+                    +   escapeHtml(item.summary || (item.requestType && item.requestType.name) || 'Заявка')
+                    +   '<div class="cp-meta">' + escapeHtml((item.currentStatus && item.currentStatus.status) || '') + '</div>'
+                    + '</a>';
+            }
+            if (!rows) {
+                rows = '<p class="cp-empty">Заявок пока нет.</p>';
+            }
+            var html = ''
+                + '<section class="cp-section">'
+                +   '<h2>Мои заявки</h2>'
+                +   '<p class="cp-lead">Заявки, созданные через JSM — в том числе с этого портала.</p>'
+                +   '<div class="cp-list">' + rows + '</div>'
+                + '</section>';
+            render(shell(html, { nav: 'requests' }));
+        });
+    }
+
+    function renderRequest(issueKey) {
+        loading('Загрузка заявки…');
+        getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey)), function (status, text) {
+            if (status < 200 || status >= 300) {
+                fail('Не удалось открыть заявку (' + status + ')');
+                return;
+            }
+            var item;
+            try {
+                item = JSON.parse(text);
+            } catch (e) {
+                fail('Некорректный ответ заявки');
+                return;
+            }
+            getJson(api('/rest/dynamic-fields/1.0/answers/' + encodeURIComponent(issueKey)), function (aStatus, aText) {
+                var rows = [];
+                if (aStatus === 200) {
+                    try {
+                        rows = (JSON.parse(aText).rows) || [];
+                    } catch (e2) {
+                        rows = [];
+                    }
+                }
+                var details = '';
+                details += '<dt>Ключ</dt><dd>' + escapeHtml(item.issueKey || issueKey) + '</dd>';
+                details += '<dt>Статус</dt><dd>' + escapeHtml((item.currentStatus && item.currentStatus.status) || '—') + '</dd>';
+                if (item.requestType) {
+                    details += '<dt>Тип</dt><dd>' + escapeHtml(item.requestType.name || '') + '</dd>';
+                }
+                if (item.createdDate && item.createdDate.friendly) {
+                    details += '<dt>Создано</dt><dd>' + escapeHtml(item.createdDate.friendly) + '</dd>';
+                }
+                var i;
+                for (i = 0; i < rows.length; i++) {
+                    details += '<dt>' + escapeHtml(rows[i].label || rows[i].fieldId || '') + '</dt>';
+                    details += '<dd>' + escapeHtml(rows[i].value || '') + '</dd>';
+                }
+                var commentsHtml = '';
+                loadComments(issueKey, function (comments) {
+                    var c;
+                    for (c = 0; c < comments.length; c++) {
+                        commentsHtml += ''
+                            + '<div class="cp-comment">'
+                            +   '<div class="cp-comment-meta">' + escapeHtml((comments[c].author && (comments[c].author.displayName || comments[c].author.name)) || 'Участник')
+                            +   (comments[c].created && comments[c].created.friendly ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
+                            +   '</div>'
+                            +   '<div>' + escapeHtml(comments[c].body || '') + '</div>'
+                            + '</div>';
+                    }
+                    if (!commentsHtml) {
+                        commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
+                    }
+                    var html = ''
+                        + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>' + escapeHtml(item.issueKey || issueKey) + '</span></div>'
+                        + '<section class="cp-section">'
+                        +   '<h2>' + escapeHtml(item.summary || item.issueKey || issueKey) + '</h2>'
+                        +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                        +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
+                        +   '<div class="cp-comments">' + commentsHtml + '</div>'
+                        +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="' + escapeHtml(issueKey) + '">'
+                        +     '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
+                        +     '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                        +     '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
+                        +     '<div id="cp-comment-status"></div>'
+                        +   '</form>'
+                        + '</section>';
+                    render(shell(html, { nav: 'requests' }));
+                    var form = document.getElementById('cp-comment-form');
+                    if (form) {
+                        form.addEventListener('submit', onCommentSubmit);
+                    }
+                });
+            });
+        });
+    }
+
+    function loadComments(issueKey, cb) {
+        getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/comment?limit=50'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                cb([]);
+                return;
+            }
+            try {
+                cb(pageValues(JSON.parse(text)));
+            } catch (e) {
+                cb([]);
+            }
+        });
+    }
+
+    function onCommentSubmit(e) {
+        e.preventDefault();
+        var form = e.target;
+        var key = form.getAttribute('data-key');
+        var area = form.querySelector('textarea');
+        var status = document.getElementById('cp-comment-status');
+        var body = area ? trim(area.value) : '';
+        if (!body) {
+            return;
+        }
+        sendJson('POST', api('/rest/servicedeskapi/request/' + encodeURIComponent(key) + '/comment'), {
+            body: body,
+            public: true
+        }, function (code, text) {
+            if (code < 200 || code >= 300) {
+                if (status) {
+                    status.className = 'cp-status cp-error';
+                    status.textContent = extractError(text) || ('Не удалось отправить комментарий (' + code + ')');
+                }
+                return;
+            }
+            renderRequest(key);
+        });
+    }
+
+    function route() {
+        state.route = parseRoute();
+        if (state.route.name === 'desk') {
+            renderDesk(state.route.deskId);
+            return;
+        }
+        if (state.route.name === 'create') {
+            renderCreate(state.route.deskId, state.route.requestTypeId);
+            return;
+        }
+        if (state.route.name === 'requests') {
+            renderRequests();
+            return;
+        }
+        if (state.route.name === 'request') {
+            renderRequest(state.route.issueKey);
+            return;
+        }
+        renderHome();
+    }
+
+    window.addEventListener('hashchange', route);
+    route();
+})();
