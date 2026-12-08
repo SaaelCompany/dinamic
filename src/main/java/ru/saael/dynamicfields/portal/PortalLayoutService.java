@@ -31,10 +31,31 @@ public class PortalLayoutService {
     public String getJson() {
         PluginSettings settings = pluginSettingsFactory.createSettingsForKey(PortalBrandingService.PLUGIN_KEY);
         Object raw = settings.get(SETTINGS_KEY);
-        if (raw == null || String.valueOf(raw).trim().isEmpty()) {
+        if (raw == null || String.valueOf(raw).trim().isEmpty() || isEmptyLayout(String.valueOf(raw))) {
             return defaultJson();
         }
         return String.valueOf(raw);
+    }
+
+    private boolean isEmptyLayout(String json) {
+        try {
+            ObjectNode root = (ObjectNode) MAPPER.readTree(json);
+            if (root.get("pages") == null || !root.get("pages").isObject()) {
+                return true;
+            }
+            ObjectNode pages = (ObjectNode) root.get("pages");
+            java.util.Iterator<String> names = pages.getFieldNames();
+            while (names.hasNext()) {
+                org.codehaus.jackson.JsonNode page = pages.get(names.next());
+                if (page != null && page.get("elements") != null && page.get("elements").isArray()
+                        && page.get("elements").size() > 0) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     public String saveJson(String body) throws IOException {

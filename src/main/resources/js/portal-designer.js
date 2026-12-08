@@ -5,18 +5,11 @@
 (function () {
     'use strict';
 
-    var root = document.getElementById('pd-app');
-    if (!root) {
-        return;
-    }
-
-    var contextPath = root.getAttribute('data-context-path') || '';
-    var portalPath = root.getAttribute('data-portal-path') || (contextPath + '/plugins/servlet/custom-portal');
-    var branding = safeParse(root.getAttribute('data-branding'), {});
-    var doc = safeParse(root.getAttribute('data-layout'), null) || defaultDoc();
-    if (!doc.pages) {
-        doc = defaultDoc();
-    }
+    var root = null;
+    var contextPath = '';
+    var portalPath = '';
+    var branding = {};
+    var doc = null;
     var pageId = 'home';
     var selectedId = null;
     var zoom = 0.85;
@@ -27,11 +20,11 @@
     var dirty = false;
 
     var PAGE_LABELS = {
-        home: 'Home',
-        desk: 'Desk',
-        create: 'Create',
-        requests: 'Requests',
-        request: 'Request'
+        home: 'Главная',
+        desk: 'Портал',
+        create: 'Создание',
+        requests: 'Мои заявки',
+        request: 'Заявка'
     };
 
     var TYPE_LABELS = {
@@ -56,19 +49,86 @@
         }
     }
 
-    function defaultDoc() {
+    function block(type, x, y, w, h, z, props) {
+        return {
+            id: type + '-' + z + '-' + x,
+            type: type,
+            name: TYPE_LABELS[type] || type,
+            x: x,
+            y: y,
+            w: w,
+            h: h,
+            z: z,
+            locked: false,
+            hidden: false,
+            props: props || {}
+        };
+    }
+
+    function starterTemplate() {
         return {
             version: 1,
             artboardWidth: 1200,
-            artboardHeight: 900,
+            artboardHeight: 980,
             pages: {
-                home: { elements: [] },
-                desk: { elements: [] },
-                create: { elements: [] },
-                requests: { elements: [] },
-                request: { elements: [] }
+                home: { elements: [
+                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('hero', 40, 108, 1120, 340, 20, {
+                        useBrand: true,
+                        borderRadius: 28,
+                        padding: 36,
+                        color: '#F7FBFC',
+                        background: 'linear-gradient(160deg,#163A45,#0E5F5A 60%,#1FA7A0)'
+                    }),
+                    block('portalGrid', 40, 472, 1120, 460, 30, {
+                        title: 'Куда обратиться',
+                        lead: 'Те же проекты и типы запросов Jira Service Management.'
+                    })
+                ] },
+                desk: { elements: [
+                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('text', 40, 108, 1120, 48, 20, { text: 'Типы запросов', fontSize: 28, fontWeight: 700, color: '#102A33' }),
+                    block('requestTypeGrid', 40, 172, 1120, 720, 30, { title: 'Выберите тип запроса' })
+                ] },
+                create: { elements: [
+                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('text', 40, 108, 720, 48, 20, { text: 'Новая заявка', fontSize: 28, fontWeight: 700, color: '#102A33' }),
+                    block('createForm', 40, 172, 760, 720, 30, {})
+                ] },
+                requests: { elements: [
+                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('text', 40, 108, 1120, 48, 20, { text: 'Мои заявки', fontSize: 28, fontWeight: 700, color: '#102A33' }),
+                    block('requestList', 40, 172, 1120, 720, 30, {})
+                ] },
+                request: { elements: [
+                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('requestDetail', 40, 108, 1120, 800, 20, {})
+                ] }
             }
         };
+    }
+
+    function isBlank(layout) {
+        var pages;
+        var name;
+        if (!layout || !layout.pages) {
+            return true;
+        }
+        pages = layout.pages;
+        for (name in pages) {
+            if (pages.hasOwnProperty(name) && pages[name].elements && pages[name].elements.length) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function readJsonScript(id) {
+        var node = document.getElementById(id);
+        if (!node) {
+            return null;
+        }
+        return safeParse(node.textContent || node.innerText || '', null);
     }
 
     function uid(prefix) {
@@ -172,6 +232,7 @@
             +     '<button type="button" class="pd-btn" id="pd-redo">↪</button>'
             +     '<button type="button" class="pd-btn" id="pd-zoom-out">−</button>'
             +     '<button type="button" class="pd-btn" id="pd-zoom-in">+</button>'
+            +     '<button type="button" class="pd-btn" id="pd-reset">Шаблон портала</button>'
             +     '<a class="pd-btn" href="' + portalPath + '" target="_blank" rel="noopener">Открыть портал</a>'
             +     '<button type="button" class="pd-btn pd-btn-primary" id="pd-save">Сохранить</button>'
             +   '</div>'
@@ -771,6 +832,15 @@
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         document.getElementById('pd-save').addEventListener('click', saveAll);
+        document.getElementById('pd-reset').addEventListener('click', function () {
+            pushHistory();
+            doc = starterTemplate();
+            selectedId = null;
+            pageId = 'home';
+            dirty = true;
+            renderAll();
+            setStatus('Подставлен текущий вид портала. Нажмите «Сохранить».');
+        });
         document.getElementById('pd-undo').addEventListener('click', undo);
         document.getElementById('pd-redo').addEventListener('click', redo);
         document.getElementById('pd-zoom-in').addEventListener('click', function () {
@@ -816,10 +886,32 @@
         return tag === 'input' || tag === 'textarea' || node.isContentEditable;
     }
 
-    shell();
-    bind();
-    pushHistory();
-    dirty = false;
-    renderAll();
-    setStatus('Готово к редактированию');
+    function boot() {
+        root = document.getElementById('pd-app');
+        if (!root || root.getAttribute('data-booted') === '1') {
+            return;
+        }
+        root.setAttribute('data-booted', '1');
+        contextPath = root.getAttribute('data-context-path') || '';
+        portalPath = root.getAttribute('data-portal-path') || (contextPath + '/plugins/servlet/custom-portal');
+        branding = readJsonScript('pd-branding-json') || safeParse(root.getAttribute('data-branding'), {}) || {};
+        doc = readJsonScript('pd-layout-json') || safeParse(root.getAttribute('data-layout'), null);
+        if (!doc || !doc.pages || isBlank(doc)) {
+            doc = starterTemplate();
+        }
+        shell();
+        bind();
+        pushHistory();
+        dirty = false;
+        renderAll();
+        setStatus('Открыт текущий вид портала');
+    }
+
+    if (window.AJS && AJS.$) {
+        AJS.$(boot);
+    } else if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
 })();
