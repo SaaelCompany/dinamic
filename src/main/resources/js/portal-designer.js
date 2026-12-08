@@ -14,6 +14,9 @@
     var portalPath = root.getAttribute('data-portal-path') || (contextPath + '/plugins/servlet/custom-portal');
     var branding = safeParse(root.getAttribute('data-branding'), {});
     var doc = safeParse(root.getAttribute('data-layout'), null) || defaultDoc();
+    if (!doc.pages) {
+        doc = defaultDoc();
+    }
     var pageId = 'home';
     var selectedId = null;
     var zoom = 0.85;

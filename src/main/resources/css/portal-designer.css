@@ -1,15 +1,8 @@
-.pd-body #footer,
-.pd-body .aui-page-header,
-.pd-body .aui-page-panel {
-    display: none !important;
-}
-
-.pd-body #content,
-.pd-body .aui-page-panel-content,
-.pd-body .aui-page-panel-inner {
-    margin: 0 !important;
-    padding: 0 !important;
-    max-width: none !important;
+html, body.pd-body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: #0B1216;
 }
 
 .pd-app {
@@ -19,7 +12,7 @@
     --pd-accent: #2DD4BF;
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 1;
     display: grid;
     grid-template-rows: 52px 40px 1fr;
     grid-template-columns: 240px 1fr 300px;

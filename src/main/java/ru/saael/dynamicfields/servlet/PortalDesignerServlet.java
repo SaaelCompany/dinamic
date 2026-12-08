@@ -71,8 +71,11 @@ public class PortalDesignerServlet extends HttpServlet {
         context.put("brandingJson", CustomPortalServlet.escapeHtml(brandingService.toJson(brandingService.get())));
         context.put("layoutJson", CustomPortalServlet.escapeHtml(layoutService.getJson()));
 
+        // Standalone page (no atl.admin decorator): resources are linked from the template.
+        // Still require them so transformers/caching stay consistent with other plugin pages.
         pageBuilderService.assembler().resources().requireWebResource(RESOURCES);
         response.setContentType("text/html;charset=utf-8");
+        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         templateRenderer.render(TEMPLATE, context, response.getWriter());
     }
 
