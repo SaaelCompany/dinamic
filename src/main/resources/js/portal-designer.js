@@ -1,6 +1,6 @@
 /**
  * WYSIWYG portal designer — canvas, layers, inspector, drag/resize.
- * ES5 + AJS.$ when available.
+ * ES5 + AJS.$ when available. AUI button/form classes for Jira admin look.
  */
 (function () {
     'use strict';
@@ -12,12 +12,14 @@
     var doc = null;
     var pageId = 'home';
     var selectedId = null;
-    var zoom = 0.85;
+    var zoom = 1;
+    var fitMode = true;
     var tool = 'select';
     var drag = null;
     var history = [];
     var historyIndex = -1;
     var dirty = false;
+    var MAX_IMAGE_BYTES = 450000;
 
     var PAGE_LABELS = {
         home: 'Главная',
@@ -75,29 +77,48 @@
                     block('nav', 40, 24, 1120, 64, 10, {}),
                     block('hero', 40, 108, 1120, 340, 20, {
                         useBrand: true,
-                        borderRadius: 28,
+                        borderRadius: 3,
                         padding: 36,
-                        color: '#F7FBFC',
-                        background: 'linear-gradient(160deg,#163A45,#0E5F5A 60%,#1FA7A0)'
+                        color: '#FFFFFF',
+                        background: 'linear-gradient(135deg,#0052CC,#0747A6)',
+                        gradientAngle: 135,
+                        gradientFrom: '#0052CC',
+                        gradientTo: '#0747A6'
                     }),
                     block('portalGrid', 40, 472, 1120, 460, 30, {
                         title: 'Куда обратиться',
-                        lead: 'Те же проекты и типы запросов Jira Service Management.'
+                        lead: 'Те же проекты и типы запросов Jira Service Management.',
+                        tileBackground: '#FFFFFF',
+                        tileColor: '#172B4D',
+                        tileTitleColor: '#172B4D',
+                        tileBorder: '1px solid #DFE1E6',
+                        tileBorderRadius: 3,
+                        tilePadding: 16,
+                        tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
                     })
                 ] },
                 desk: { elements: [
                     block('nav', 40, 24, 1120, 64, 10, {}),
-                    block('text', 40, 108, 1120, 48, 20, { text: 'Типы запросов', fontSize: 28, fontWeight: 700, color: '#102A33' }),
-                    block('requestTypeGrid', 40, 172, 1120, 720, 30, { title: 'Выберите тип запроса' })
+                    block('text', 40, 108, 1120, 48, 20, { text: 'Типы запросов', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
+                    block('requestTypeGrid', 40, 172, 1120, 720, 30, {
+                        title: 'Выберите тип запроса',
+                        tileBackground: '#FFFFFF',
+                        tileColor: '#172B4D',
+                        tileTitleColor: '#172B4D',
+                        tileBorder: '1px solid #DFE1E6',
+                        tileBorderRadius: 3,
+                        tilePadding: 16,
+                        tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
+                    })
                 ] },
                 create: { elements: [
                     block('nav', 40, 24, 1120, 64, 10, {}),
-                    block('text', 40, 108, 720, 48, 20, { text: 'Новая заявка', fontSize: 28, fontWeight: 700, color: '#102A33' }),
+                    block('text', 40, 108, 720, 48, 20, { text: 'Новая заявка', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
                     block('createForm', 40, 172, 760, 720, 30, {})
                 ] },
                 requests: { elements: [
                     block('nav', 40, 24, 1120, 64, 10, {}),
-                    block('text', 40, 108, 1120, 48, 20, { text: 'Мои заявки', fontSize: 28, fontWeight: 700, color: '#102A33' }),
+                    block('text', 40, 108, 1120, 48, 20, { text: 'Мои заявки', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
                     block('requestList', 40, 172, 1120, 720, 30, {})
                 ] },
                 request: { elements: [
@@ -221,6 +242,30 @@
         }
     }
 
+    function zoomPercent() {
+        return Math.round(zoom * 100) + '%';
+    }
+
+    function updateZoomLabel() {
+        var node = document.getElementById('pd-zoom-label');
+        if (node) {
+            node.textContent = zoomPercent();
+        }
+    }
+
+    function fitZoom() {
+        var wrap = document.querySelector('.pd-canvas-wrap');
+        var aw = doc.artboardWidth || 1200;
+        if (!wrap) {
+            zoom = 0.7;
+            return;
+        }
+        var avail = Math.max(180, wrap.clientWidth - 32);
+        zoom = Math.max(0.2, Math.min(1, avail / aw));
+        fitMode = true;
+        updateZoomLabel();
+    }
+
     function shell() {
         root.innerHTML = ''
             + '<div class="pd-top">'
@@ -228,13 +273,15 @@
             +   '<div class="pd-tools" id="pd-tools"></div>'
             +   '<div class="pd-actions">'
             +     '<span class="pd-status" id="pd-status"></span>'
-            +     '<button type="button" class="pd-btn" id="pd-undo">↩</button>'
-            +     '<button type="button" class="pd-btn" id="pd-redo">↪</button>'
-            +     '<button type="button" class="pd-btn" id="pd-zoom-out">−</button>'
-            +     '<button type="button" class="pd-btn" id="pd-zoom-in">+</button>'
-            +     '<button type="button" class="pd-btn" id="pd-reset">Шаблон портала</button>'
-            +     '<a class="pd-btn" href="' + portalPath + '" target="_blank" rel="noopener">Открыть портал</a>'
-            +     '<button type="button" class="pd-btn pd-btn-primary" id="pd-save">Сохранить</button>'
+            +     '<button type="button" class="aui-button" id="pd-undo" title="Отменить">↩</button>'
+            +     '<button type="button" class="aui-button" id="pd-redo" title="Повторить">↪</button>'
+            +     '<button type="button" class="aui-button" id="pd-zoom-out" title="Уменьшить">−</button>'
+            +     '<span class="pd-zoom-label" id="pd-zoom-label">100%</span>'
+            +     '<button type="button" class="aui-button" id="pd-zoom-in" title="Увеличить">+</button>'
+            +     '<button type="button" class="aui-button" id="pd-zoom-fit" title="Вписать по ширине">Вписать</button>'
+            +     '<button type="button" class="aui-button" id="pd-reset">Шаблон портала</button>'
+            +     '<a class="aui-button" href="' + portalPath + '" target="_blank" rel="noopener">Открыть портал</a>'
+            +     '<button type="button" class="aui-button aui-button-primary" id="pd-save">Сохранить</button>'
             +   '</div>'
             + '</div>'
             + '<div class="pd-pages" id="pd-pages"></div>'
@@ -264,7 +311,7 @@
         var html = '';
         var i;
         for (i = 0; i < tools.length; i++) {
-            html += '<button type="button" class="pd-btn' + (tool === tools[i][0] ? ' pd-active' : '')
+            html += '<button type="button" class="aui-button' + (tool === tools[i][0] ? ' pd-active' : '')
                 + '" data-tool="' + tools[i][0] + '">' + tools[i][1] + '</button>';
         }
         host.innerHTML = html;
@@ -276,7 +323,7 @@
         var html = '';
         var i;
         for (i = 0; i < ids.length; i++) {
-            html += '<button type="button" class="' + (pageId === ids[i] ? 'pd-active' : '')
+            html += '<button type="button" class="aui-button' + (pageId === ids[i] ? ' pd-active' : '')
                 + '" data-page="' + ids[i] + '">' + PAGE_LABELS[ids[i]] + '</button>';
         }
         host.innerHTML = html;
@@ -284,6 +331,53 @@
 
     function propsOf(el) {
         return el.props || (el.props = {});
+    }
+
+    function hexForPicker(value, fallback) {
+        var raw = String(value || '').trim();
+        if (/^#[0-9A-Fa-f]{6}$/.test(raw)) {
+            return raw;
+        }
+        if (/^#[0-9A-Fa-f]{3}$/.test(raw)) {
+            return '#' + raw.charAt(1) + raw.charAt(1) + raw.charAt(2) + raw.charAt(2) + raw.charAt(3) + raw.charAt(3);
+        }
+        return fallback || '#0052CC';
+    }
+
+    function parseGradient(bg) {
+        var raw = String(bg || '');
+        var angle = 135;
+        var from = '#0052CC';
+        var to = '#0747A6';
+        var m = raw.match(/linear-gradient\(\s*([\d.]+)deg\s*,\s*(#[0-9A-Fa-f]{3,8})[^,]*,\s*(#[0-9A-Fa-f]{3,8})/i);
+        if (m) {
+            angle = parseFloat(m[1]) || 135;
+            from = hexForPicker(m[2], from);
+            to = hexForPicker(m[3], to);
+        }
+        return { angle: angle, from: from, to: to };
+    }
+
+    function buildGradient(angle, from, to) {
+        return 'linear-gradient(' + (angle || 135) + 'deg,' + (from || '#0052CC') + ',' + (to || '#0747A6') + ')';
+    }
+
+    function ensureGradientProps(p) {
+        if (!p.gradientFrom || !p.gradientTo) {
+            var g = parseGradient(p.background || '');
+            if (!p.gradientAngle && p.gradientAngle !== 0) {
+                p.gradientAngle = g.angle;
+            }
+            if (!p.gradientFrom) {
+                p.gradientFrom = g.from;
+            }
+            if (!p.gradientTo) {
+                p.gradientTo = g.to;
+            }
+        }
+        if (p.useGradient !== false && (p.background || '').indexOf('linear-gradient') === 0) {
+            p.useGradient = true;
+        }
     }
 
     function renderElement(el) {
@@ -304,30 +398,55 @@
         return node;
     }
 
+    function tilePreviewHtml(p) {
+        var style = 'background:' + (p.tileBackground || '#FFFFFF')
+            + ';color:' + (p.tileColor || '#172B4D')
+            + ';border:' + (p.tileBorder || '1px solid #DFE1E6')
+            + ';border-radius:' + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + 'px'
+            + ';padding:' + (p.tilePadding != null ? p.tilePadding : 16) + 'px'
+            + ';box-shadow:' + (p.tileShadow || 'none');
+        var titleColor = p.tileTitleColor || p.tileColor || '#172B4D';
+        return '<div class="pd-tile-preview">'
+            + '<div class="pd-tile" style="' + style + '"><strong style="color:' + titleColor + '">IT Support</strong><span>Пример проекта</span></div>'
+            + '<div class="pd-tile" style="' + style + '"><strong style="color:' + titleColor + '">HR Help</strong><span>Пример проекта</span></div>'
+            + '</div>';
+    }
+
     function fillPreview(node, el) {
         var p = propsOf(el);
         if (el.type === 'nav') {
-            node.innerHTML = '<strong>' + esc(branding.brandName || 'Brand') + '</strong><span>Порталы · Мои заявки</span>';
+            var logo = branding.logoUrl
+                ? '<img src="' + esc(branding.logoUrl) + '" alt=""/>'
+                : '<span class="pd-brand-mark" style="width:28px;height:28px;background:'
+                    + esc(branding.accentColor || '#0052CC') + '">'
+                    + esc((branding.brandName || 'B').charAt(0)) + '</span>';
+            node.innerHTML = '<div class="pd-nav-brand">' + logo + '<strong>'
+                + esc(branding.brandName || 'Brand') + '</strong></div><span>Порталы · Мои заявки</span>';
             return;
         }
         if (el.type === 'hero') {
+            ensureGradientProps(p);
             var title = p.useBrand !== false ? (branding.brandName || 'Brand') : (p.title || 'Hero');
             var sub = p.useBrand !== false ? (branding.tagline || '') : (p.subtitle || '');
-            node.style.background = p.background || '';
-            node.style.color = p.color || '#fff';
-            node.style.borderRadius = (p.borderRadius || 0) + 'px';
+            var bg = p.useGradient ? buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo) : (p.background || branding.accentColor || '#0052CC');
+            if (p.useGradient) {
+                p.background = bg;
+            }
+            node.style.background = bg;
+            node.style.color = p.color || '#FFFFFF';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 3) + 'px';
             node.style.padding = (p.padding || 24) + 'px';
             node.innerHTML = '<h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p>';
             return;
         }
         if (el.type === 'text') {
-            node.style.color = p.color || '#102A33';
+            node.style.color = p.color || '#172B4D';
             node.style.fontSize = (p.fontSize || 16) + 'px';
             node.style.fontWeight = p.fontWeight || 400;
-            node.style.fontFamily = p.fontFamily || 'Manrope, sans-serif';
+            node.style.fontFamily = p.fontFamily || 'inherit';
             node.style.textAlign = p.align || 'left';
             node.style.background = p.background || 'transparent';
-            node.style.borderRadius = (p.borderRadius || 0) + 'px';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 0) + 'px';
             node.style.padding = (p.padding || 0) + 'px';
             node.textContent = p.text || 'Текст';
             return;
@@ -335,28 +454,37 @@
         if (el.type === 'image') {
             if (p.src) {
                 node.style.backgroundImage = 'url("' + String(p.src).replace(/"/g, '') + '")';
+                node.textContent = '';
+            } else {
+                node.style.backgroundImage = '';
+                node.textContent = 'Загрузите изображение';
             }
-            node.style.borderRadius = (p.borderRadius || 12) + 'px';
-            if (!p.src) {
-                node.textContent = 'Image';
-                node.style.display = 'grid';
-                node.style.placeItems = 'center';
-            }
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 3) + 'px';
             return;
         }
         if (el.type === 'rect') {
-            node.style.background = p.background || 'rgba(255,255,255,0.7)';
-            node.style.borderRadius = (p.borderRadius || 12) + 'px';
+            ensureGradientProps(p);
+            node.style.background = p.useGradient
+                ? buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo)
+                : (p.background || '#FAFBFC');
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 3) + 'px';
             return;
         }
         if (el.type === 'button') {
             node.style.display = 'grid';
             node.style.placeItems = 'center';
-            node.style.background = p.background || (branding.accentColor || '#1FA7A0');
-            node.style.color = p.color || '#fff';
-            node.style.borderRadius = (p.borderRadius || 999) + 'px';
-            node.style.fontWeight = 700;
+            node.style.background = p.background || (branding.accentColor || '#0052CC');
+            node.style.color = p.color || '#FFFFFF';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 3) + 'px';
+            node.style.fontWeight = 600;
             node.textContent = p.text || 'Кнопка';
+            return;
+        }
+        if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
+            node.className += ' pd-el-widget';
+            node.innerHTML = '<h3>' + esc(p.title || TYPE_LABELS[el.type]) + '</h3>'
+                + '<p>' + esc(p.lead || 'Превью плиток проектов') + '</p>'
+                + tilePreviewHtml(p);
             return;
         }
         node.className += ' pd-el-widget';
@@ -385,15 +513,23 @@
 
     function renderCanvas() {
         var board = document.getElementById('pd-artboard');
-        board.style.width = (doc.artboardWidth || 1200) + 'px';
-        board.style.height = (doc.artboardHeight || 900) + 'px';
+        var stage = document.getElementById('pd-stage');
+        var aw = doc.artboardWidth || 1200;
+        var ah = doc.artboardHeight || 900;
+        board.style.width = aw + 'px';
+        board.style.height = ah + 'px';
         board.style.transform = 'scale(' + zoom + ')';
+        board.style.transformOrigin = 'top left';
+        // Size stage to scaled artboard so the wrap does not force scrollbars for overflow from transform.
+        stage.style.width = Math.ceil(aw * zoom) + 'px';
+        stage.style.height = Math.ceil(ah * zoom) + 'px';
         board.innerHTML = '';
         var list = sorted();
         var i;
         for (i = 0; i < list.length; i++) {
             board.appendChild(renderElement(list[i]));
         }
+        updateZoomLabel();
     }
 
     function renderLayers() {
@@ -418,22 +554,59 @@
         return '<label>' + esc(label) + '</label>' + html;
     }
 
+    function colorField(label, id, value, fallback) {
+        var hex = hexForPicker(value, fallback || '#0052CC');
+        return field(label,
+            '<div class="pd-color-row">'
+            + '<input type="color" id="' + id + '-swatch" value="' + esc(hex) + '"/>'
+            + '<input class="text" type="text" id="' + id + '" value="' + esc(value || hex) + '"/>'
+            + '</div>');
+    }
+
+    function radiusField(value) {
+        var n = value != null ? value : 3;
+        return field('Скругление (радиус)',
+            '<div class="pd-range-row">'
+            + '<input type="range" id="pd-radius-range" min="0" max="64" step="1" value="' + n + '"/>'
+            + '<input class="text" type="number" id="pd-radius" min="0" max="999" value="' + n + '"/>'
+            + '</div>');
+    }
+
+    function brandPreviewHtml() {
+        var accent = branding.accentColor || '#0052CC';
+        var mark = branding.logoUrl
+            ? '<img src="' + esc(branding.logoUrl) + '" alt=""/>'
+            : '<div class="pd-brand-mark" style="background:' + esc(accent) + '">'
+                + esc((branding.brandName || 'B').charAt(0)) + '</div>';
+        return '<div class="pd-brand-preview">' + mark
+            + '<div><strong>' + esc(branding.brandName || 'Brand') + '</strong>'
+            + '<span>' + esc(branding.tagline || 'Подзаголовок бренда') + '</span></div></div>';
+    }
+
     function renderInspector() {
         var host = document.getElementById('pd-inspector');
         var html = '';
-        html += '<div class="pd-panel-title">Сайт</div>';
-        html += field('Название', '<input type="text" id="pd-brand" value="' + esc(branding.brandName || '') + '"/>');
-        html += field('Подзаголовок', '<input type="text" id="pd-tagline" value="' + esc(branding.tagline || '') + '"/>');
+        html += '<div class="pd-panel-title">Бренд</div>';
+        html += brandPreviewHtml();
+        html += field('Название', '<input class="text" type="text" id="pd-brand" value="' + esc(branding.brandName || '') + '"/>');
+        html += field('Подзаголовок', '<input class="text" type="text" id="pd-tagline" value="' + esc(branding.tagline || '') + '"/>');
         html += '<div class="pd-row">'
-            + field('Акцент', '<input type="text" id="pd-accent" value="' + esc(branding.accentColor || '') + '"/>')
-            + field('Текст', '<input type="text" id="pd-ink" value="' + esc(branding.inkColor || '') + '"/>')
+            + colorField('Акцент', 'pd-accent', branding.accentColor || '', '#0052CC')
+            + colorField('Текст', 'pd-ink', branding.inkColor || '', '#172B4D')
             + '</div>';
-        html += field('Логотип URL', '<input type="text" id="pd-logo" value="' + esc(branding.logoUrl || '') + '"/>');
-        html += field('Свой CSS', '<textarea id="pd-css">' + esc(branding.customCss || '') + '</textarea>');
-        html += '<label><input type="checkbox" id="pd-redirect"' + (branding.redirectStockPortal ? ' checked' : '') + '/> '
-            + 'Редирект /servicedesk/customer → кастомный портал</label>';
-        html += field('Ширина артборда', '<input type="number" id="pd-aw" value="' + (doc.artboardWidth || 1200) + '"/>');
-        html += field('Высота артборда', '<input type="number" id="pd-ah" value="' + (doc.artboardHeight || 900) + '"/>');
+        html += field('Логотип URL', '<input class="text" type="text" id="pd-logo" value="' + esc(branding.logoUrl || '') + '"/>');
+        html += '<div class="pd-file-row">'
+            + '<label>Загрузить логотип</label>'
+            + '<input type="file" id="pd-logo-file" accept="image/*"/>'
+            + '</div>';
+        html += field('Свой CSS', '<textarea class="textarea" id="pd-css">' + esc(branding.customCss || '') + '</textarea>');
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-redirect"'
+            + (branding.redirectStockPortal ? ' checked' : '') + '/> '
+            + 'Редирект /servicedesk/customer → кастомный портал</label></div>';
+        html += '<div class="pd-row">'
+            + field('Ширина артборда', '<input class="text" type="number" id="pd-aw" value="' + (doc.artboardWidth || 1200) + '"/>')
+            + field('Высота артборда', '<input class="text" type="number" id="pd-ah" value="' + (doc.artboardHeight || 900) + '"/>')
+            + '</div>';
 
         var el = selectedId ? find(selectedId) : null;
         if (!el) {
@@ -444,43 +617,85 @@
         }
         var p = propsOf(el);
         html += '<div class="pd-panel-title" style="margin-top:1rem">Объект · ' + esc(TYPE_LABELS[el.type] || el.type) + '</div>';
-        html += field('Имя слоя', '<input type="text" id="pd-name" value="' + esc(el.name || '') + '"/>');
+        html += field('Имя слоя', '<input class="text" type="text" id="pd-name" value="' + esc(el.name || '') + '"/>');
         html += '<div class="pd-row">'
-            + field('X', '<input type="number" id="pd-x" value="' + (el.x || 0) + '"/>')
-            + field('Y', '<input type="number" id="pd-y" value="' + (el.y || 0) + '"/>')
+            + field('X', '<input class="text" type="number" id="pd-x" value="' + (el.x || 0) + '"/>')
+            + field('Y', '<input class="text" type="number" id="pd-y" value="' + (el.y || 0) + '"/>')
             + '</div><div class="pd-row">'
-            + field('W', '<input type="number" id="pd-w" value="' + (el.w || 0) + '"/>')
-            + field('H', '<input type="number" id="pd-h" value="' + (el.h || 0) + '"/>')
+            + field('W', '<input class="text" type="number" id="pd-w" value="' + (el.w || 0) + '"/>')
+            + field('H', '<input class="text" type="number" id="pd-h" value="' + (el.h || 0) + '"/>')
             + '</div>';
-        html += field('Z-index', '<input type="number" id="pd-z" value="' + (el.z || 1) + '"/>');
+        html += field('Z-index', '<input class="text" type="number" id="pd-z" value="' + (el.z || 1) + '"/>');
         if (el.type === 'text' || el.type === 'button') {
-            html += field('Текст', '<textarea id="pd-text">' + esc(p.text || '') + '</textarea>');
+            html += field('Текст', '<textarea class="textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
         }
         if (el.type === 'hero') {
-            html += '<label><input type="checkbox" id="pd-use-brand"' + (p.useBrand !== false ? ' checked' : '') + '/> Брать название/слоган из бренда</label>';
-            html += field('Заголовок', '<input type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
-            html += field('Подзаголовок', '<input type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
+            html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-brand"'
+                + (p.useBrand !== false ? ' checked' : '') + '/> Брать название/слоган из бренда</label></div>';
+            html += field('Заголовок', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+            html += field('Подзаголовок', '<input class="text" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
         }
         if (el.type === 'image') {
-            html += field('URL картинки', '<input type="text" id="pd-src" value="' + esc(p.src || '') + '"/>');
+            html += field('URL картинки', '<input class="text" type="text" id="pd-src" value="' + esc(p.src || '') + '"/>');
+            html += '<div class="pd-file-row">'
+                + '<label>Загрузить картинку</label>'
+                + '<input type="file" id="pd-image-file" accept="image/*"/>'
+                + '</div>';
         }
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
-            html += field('Заголовок секции', '<input type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
-            html += field('Описание', '<input type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
+            html += field('Заголовок секции', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+            html += field('Описание', '<input class="text" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
+            html += '<div class="pd-panel-title" style="margin-top:0.85rem">Плитки проектов</div>';
+            html += colorField('Фон плитки', 'pd-tile-bg', p.tileBackground || '#FFFFFF', '#FFFFFF');
+            html += colorField('Цвет текста', 'pd-tile-color', p.tileColor || '#172B4D', '#172B4D');
+            html += colorField('Цвет заголовка', 'pd-tile-title', p.tileTitleColor || '#172B4D', '#172B4D');
+            html += field('Рамка', '<input class="text" type="text" id="pd-tile-border" value="' + esc(p.tileBorder || '1px solid #DFE1E6') + '"/>');
+            html += field('Тень', '<input class="text" type="text" id="pd-tile-shadow" value="' + esc(p.tileShadow || '') + '"/>');
+            html += field('Отступ плитки', '<input class="text" type="number" id="pd-tile-padding" value="'
+                + (p.tilePadding != null ? p.tilePadding : 16) + '"/>');
+            html += field('Скругление плитки',
+                '<div class="pd-range-row">'
+                + '<input type="range" id="pd-tile-radius-range" min="0" max="48" step="1" value="'
+                + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
+                + '<input class="text" type="number" id="pd-tile-radius" min="0" max="999" value="'
+                + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
+                + '</div>');
+        }
+        if (el.type === 'hero' || el.type === 'rect') {
+            ensureGradientProps(p);
+            html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-gradient"'
+                + (p.useGradient !== false && (p.background || '').indexOf('linear-gradient') === 0 ? ' checked' : (p.useGradient ? ' checked' : ''))
+                + '/> Использовать градиент</label></div>';
+            html += '<div class="pd-gradient-box">'
+                + '<div class="pd-gradient-swatch" id="pd-grad-swatch" style="background:'
+                + esc(buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo)) + '"></div>'
+                + field('Угол °', '<input class="text" type="range" id="pd-grad-angle" min="0" max="360" value="'
+                    + (p.gradientAngle != null ? p.gradientAngle : 135) + '"/>')
+                + colorField('Цвет 1', 'pd-grad-from', p.gradientFrom || '#0052CC', '#0052CC')
+                + colorField('Цвет 2', 'pd-grad-to', p.gradientTo || '#0747A6', '#0747A6')
+                + '</div>';
+        }
+        html += colorField('Цвет', 'pd-color', p.color || '', '#172B4D');
+        if (!(el.type === 'hero' || el.type === 'rect') || p.useGradient === false) {
+            html += colorField('Фон', 'pd-bg', p.background || '', '#FFFFFF');
+        } else {
+            html += '<input type="hidden" id="pd-bg" value="' + esc(p.background || '') + '"/>';
         }
         html += '<div class="pd-row">'
-            + field('Цвет', '<input type="text" id="pd-color" value="' + esc(p.color || '') + '"/>')
-            + field('Фон', '<input type="text" id="pd-bg" value="' + esc(p.background || '') + '"/>')
+            + field('Шрифт px', '<input class="text" type="number" id="pd-fs" value="' + (p.fontSize || 16) + '"/>')
             + '</div>';
-        html += '<div class="pd-row">'
-            + field('Шрифт px', '<input type="number" id="pd-fs" value="' + (p.fontSize || 16) + '"/>')
-            + field('Радиус', '<input type="number" id="pd-radius" value="' + (p.borderRadius || 0) + '"/>')
-            + '</div>';
-        html += field('Прозрачность', '<input type="number" id="pd-opacity" min="0" max="1" step="0.05" value="' + (p.opacity == null ? 1 : p.opacity) + '"/>');
-        html += '<div style="margin-top:0.85rem;display:flex;gap:0.4rem;flex-wrap:wrap">'
-            + '<button type="button" class="pd-btn" id="pd-front">Наверх</button>'
-            + '<button type="button" class="pd-btn" id="pd-back">Вниз</button>'
-            + '<button type="button" class="pd-btn" id="pd-delete">Удалить</button>'
+        html += radiusField(p.borderRadius != null ? p.borderRadius : (el.type === 'button' ? 3 : 3));
+        html += field('Прозрачность',
+            '<div class="pd-range-row">'
+            + '<input type="range" id="pd-opacity-range" min="0" max="1" step="0.05" value="'
+            + (p.opacity == null ? 1 : p.opacity) + '"/>'
+            + '<input class="text" type="number" id="pd-opacity" min="0" max="1" step="0.05" value="'
+            + (p.opacity == null ? 1 : p.opacity) + '"/>'
+            + '</div>');
+        html += '<div class="pd-actions-inline">'
+            + '<button type="button" class="aui-button" id="pd-front">Наверх</button>'
+            + '<button type="button" class="aui-button" id="pd-back">Вниз</button>'
+            + '<button type="button" class="aui-button" id="pd-delete">Удалить</button>'
             + '</div>';
         host.innerHTML = html;
         wireSiteFields();
@@ -503,13 +718,76 @@
         return node ? node.value : '';
     }
 
+    function fireInput(node) {
+        var evt;
+        if (!node) {
+            return;
+        }
+        if (typeof Event === 'function') {
+            try {
+                node.dispatchEvent(new Event('input', { bubbles: true }));
+                return;
+            } catch (e) {
+                // fall through for older engines
+            }
+        }
+        if (document.createEvent) {
+            evt = document.createEvent('HTMLEvents');
+            evt.initEvent('input', true, false);
+            node.dispatchEvent(evt);
+        }
+    }
+
+    function syncColorPair(textId) {
+        var text = document.getElementById(textId);
+        var swatch = document.getElementById(textId + '-swatch');
+        if (!text || !swatch) {
+            return;
+        }
+        swatch.addEventListener('input', function () {
+            text.value = swatch.value;
+            fireInput(text);
+        });
+        text.addEventListener('input', function () {
+            swatch.value = hexForPicker(text.value, swatch.value);
+        });
+    }
+
+    function readFileAsDataUrl(file, done) {
+        if (!file) {
+            return;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+            setStatus('Файл слишком большой (макс ~450 КБ)');
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+            done(String(reader.result || ''));
+        };
+        reader.onerror = function () {
+            setStatus('Не удалось прочитать файл');
+        };
+        reader.readAsDataURL(file);
+    }
+
     function wireSiteFields() {
         function onSite() {
             readBrandingFromForm();
             doc.artboardWidth = parseInt(val('pd-aw'), 10) || 1200;
             doc.artboardHeight = parseInt(val('pd-ah'), 10) || 900;
             dirty = true;
+            if (fitMode) {
+                fitZoom();
+            }
             renderCanvas();
+            var preview = document.querySelector('.pd-brand-preview');
+            if (preview) {
+                // Refresh brand preview without wiping the whole inspector (keeps focus).
+                var tmp = document.createElement('div');
+                tmp.innerHTML = brandPreviewHtml();
+                preview.parentNode.replaceChild(tmp.firstChild, preview);
+            }
         }
         ['pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah'].forEach(function (id) {
             var node = document.getElementById(id);
@@ -518,6 +796,8 @@
                 node.addEventListener('input', onSite);
             }
         });
+        syncColorPair('pd-accent');
+        syncColorPair('pd-ink');
         var redirect = document.getElementById('pd-redirect');
         if (redirect) {
             redirect.addEventListener('change', function () {
@@ -526,11 +806,35 @@
                 setStatus(redirect.checked ? 'Редирект будет включён после сохранения' : 'Редирект будет выключен после сохранения');
             });
         }
+        var logoFile = document.getElementById('pd-logo-file');
+        if (logoFile) {
+            logoFile.addEventListener('change', function () {
+                readFileAsDataUrl(logoFile.files && logoFile.files[0], function (dataUrl) {
+                    branding.logoUrl = dataUrl;
+                    var logoInput = document.getElementById('pd-logo');
+                    if (logoInput) {
+                        logoInput.value = dataUrl;
+                    }
+                    dirty = true;
+                    renderCanvas();
+                    renderInspector();
+                    setStatus('Логотип загружен — нажмите «Сохранить»');
+                });
+            });
+        }
     }
 
     function wireObjectFields(el) {
-        function apply() {
-            pushHistory();
+        var applying = false;
+
+        function apply(fromHistory) {
+            if (applying) {
+                return;
+            }
+            applying = true;
+            if (!fromHistory) {
+                pushHistory();
+            }
             el.name = val('pd-name') || el.type;
             el.x = parseInt(val('pd-x'), 10) || 0;
             el.y = parseInt(val('pd-y'), 10) || 0;
@@ -556,25 +860,189 @@
             if (document.getElementById('pd-use-brand')) {
                 p.useBrand = document.getElementById('pd-use-brand').checked;
             }
-            p.color = val('pd-color');
-            p.background = val('pd-bg');
+            if (document.getElementById('pd-use-gradient')) {
+                p.useGradient = document.getElementById('pd-use-gradient').checked;
+            }
+            if (document.getElementById('pd-grad-angle')) {
+                p.gradientAngle = parseInt(val('pd-grad-angle'), 10) || 0;
+                p.gradientFrom = val('pd-grad-from') || '#0052CC';
+                p.gradientTo = val('pd-grad-to') || '#0747A6';
+                if (p.useGradient) {
+                    p.background = buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo);
+                    var sw = document.getElementById('pd-grad-swatch');
+                    if (sw) {
+                        sw.style.background = p.background;
+                    }
+                    var bgHidden = document.getElementById('pd-bg');
+                    if (bgHidden) {
+                        bgHidden.value = p.background;
+                    }
+                }
+            }
+            if (document.getElementById('pd-tile-bg')) {
+                p.tileBackground = val('pd-tile-bg');
+                p.tileColor = val('pd-tile-color');
+                p.tileTitleColor = val('pd-tile-title');
+                p.tileBorder = val('pd-tile-border');
+                p.tileShadow = val('pd-tile-shadow');
+                p.tilePadding = parseInt(val('pd-tile-padding'), 10);
+                if (isNaN(p.tilePadding)) {
+                    p.tilePadding = 16;
+                }
+                p.tileBorderRadius = parseInt(val('pd-tile-radius'), 10);
+                if (isNaN(p.tileBorderRadius)) {
+                    p.tileBorderRadius = 3;
+                }
+            }
+            if (!p.useGradient) {
+                p.color = val('pd-color');
+                if (document.getElementById('pd-bg') && document.getElementById('pd-bg').type !== 'hidden') {
+                    p.background = val('pd-bg');
+                } else if (!p.useGradient && document.getElementById('pd-bg')) {
+                    p.background = val('pd-bg');
+                }
+            } else {
+                p.color = val('pd-color');
+            }
+            if (!p.useGradient && document.getElementById('pd-bg')) {
+                p.background = val('pd-bg');
+            }
             p.fontSize = parseInt(val('pd-fs'), 10) || 16;
-            p.borderRadius = parseInt(val('pd-radius'), 10) || 0;
+            var radiusRaw = val('pd-radius');
+            p.borderRadius = radiusRaw === '' ? 0 : (parseInt(radiusRaw, 10) || 0);
             p.opacity = parseFloat(val('pd-opacity'));
             if (isNaN(p.opacity)) {
                 p.opacity = 1;
             }
             renderCanvas();
             renderLayers();
+            applying = false;
         }
+
+        function liveApply() {
+            // Avoid flooding history while dragging sliders: update canvas only.
+            applying = true;
+            var p = propsOf(el);
+            if (document.getElementById('pd-radius')) {
+                p.borderRadius = parseInt(val('pd-radius'), 10) || 0;
+            }
+            if (document.getElementById('pd-opacity')) {
+                p.opacity = parseFloat(val('pd-opacity'));
+                if (isNaN(p.opacity)) {
+                    p.opacity = 1;
+                }
+            }
+            if (document.getElementById('pd-grad-angle')) {
+                p.gradientAngle = parseInt(val('pd-grad-angle'), 10) || 0;
+                p.gradientFrom = val('pd-grad-from') || p.gradientFrom;
+                p.gradientTo = val('pd-grad-to') || p.gradientTo;
+                if (document.getElementById('pd-use-gradient')) {
+                    p.useGradient = document.getElementById('pd-use-gradient').checked;
+                }
+                if (p.useGradient) {
+                    p.background = buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo);
+                    var sw = document.getElementById('pd-grad-swatch');
+                    if (sw) {
+                        sw.style.background = p.background;
+                    }
+                }
+            }
+            if (document.getElementById('pd-tile-radius')) {
+                p.tileBorderRadius = parseInt(val('pd-tile-radius'), 10) || 0;
+            }
+            if (document.getElementById('pd-tile-bg')) {
+                p.tileBackground = val('pd-tile-bg');
+                p.tileColor = val('pd-tile-color');
+                p.tileTitleColor = val('pd-tile-title');
+                p.tileBorder = val('pd-tile-border');
+                p.tileShadow = val('pd-tile-shadow');
+                p.tilePadding = parseInt(val('pd-tile-padding'), 10) || 16;
+            }
+            if (document.getElementById('pd-color')) {
+                p.color = val('pd-color');
+            }
+            if (document.getElementById('pd-bg') && document.getElementById('pd-bg').type !== 'hidden' && !p.useGradient) {
+                p.background = val('pd-bg');
+            }
+            if (document.getElementById('pd-src')) {
+                p.src = val('pd-src');
+            }
+            if (document.getElementById('pd-text')) {
+                p.text = val('pd-text');
+            }
+            if (document.getElementById('pd-title')) {
+                p.title = val('pd-title');
+            }
+            if (document.getElementById('pd-subtitle')) {
+                p.subtitle = val('pd-subtitle');
+            }
+            if (document.getElementById('pd-lead')) {
+                p.lead = val('pd-lead');
+            }
+            if (document.getElementById('pd-use-brand')) {
+                p.useBrand = document.getElementById('pd-use-brand').checked;
+            }
+            dirty = true;
+            renderCanvas();
+            applying = false;
+        }
+
         var ids = ['pd-name', 'pd-x', 'pd-y', 'pd-w', 'pd-h', 'pd-z', 'pd-text', 'pd-title', 'pd-subtitle',
-            'pd-lead', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand'];
+            'pd-lead', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
+            'pd-use-gradient', 'pd-grad-angle', 'pd-grad-from', 'pd-grad-to',
+            'pd-tile-bg', 'pd-tile-color', 'pd-tile-title', 'pd-tile-border', 'pd-tile-shadow',
+            'pd-tile-padding', 'pd-tile-radius'];
         ids.forEach(function (id) {
             var node = document.getElementById(id);
             if (node) {
-                node.addEventListener('change', apply);
+                node.addEventListener('change', function () {
+                    apply(false);
+                });
+                node.addEventListener('input', liveApply);
             }
         });
+
+        ['pd-color', 'pd-bg', 'pd-grad-from', 'pd-grad-to', 'pd-tile-bg', 'pd-tile-color', 'pd-tile-title'].forEach(syncColorPair);
+
+        function linkRange(rangeId, inputId) {
+            var range = document.getElementById(rangeId);
+            var input = document.getElementById(inputId);
+            if (!range || !input) {
+                return;
+            }
+            range.addEventListener('input', function () {
+                input.value = range.value;
+                liveApply();
+            });
+            range.addEventListener('change', function () {
+                input.value = range.value;
+                apply(false);
+            });
+            input.addEventListener('input', function () {
+                range.value = input.value;
+            });
+        }
+        linkRange('pd-radius-range', 'pd-radius');
+        linkRange('pd-opacity-range', 'pd-opacity');
+        linkRange('pd-tile-radius-range', 'pd-tile-radius');
+
+        var imageFile = document.getElementById('pd-image-file');
+        if (imageFile) {
+            imageFile.addEventListener('change', function () {
+                readFileAsDataUrl(imageFile.files && imageFile.files[0], function (dataUrl) {
+                    pushHistory();
+                    propsOf(el).src = dataUrl;
+                    var src = document.getElementById('pd-src');
+                    if (src) {
+                        src.value = dataUrl;
+                    }
+                    dirty = true;
+                    renderCanvas();
+                    setStatus('Картинка загружена — нажмите «Сохранить»');
+                });
+            });
+        }
+
         var del = document.getElementById('pd-delete');
         if (del) {
             del.addEventListener('click', function () {
@@ -610,14 +1078,44 @@
 
     function createElement(type, x, y) {
         var defaults = {
-            text: { w: 360, h: 48, props: { text: 'Новый текст', fontSize: 28, fontFamily: 'Fraunces, Georgia, serif', fontWeight: 700, color: '#102A33' } },
-            hero: { w: 1120, h: 320, props: { useBrand: true, borderRadius: 28, padding: 36, color: '#F7FBFC', background: 'linear-gradient(160deg,#163A45,#0E5F5A 60%,#1FA7A0)' } },
-            rect: { w: 240, h: 160, props: { background: 'rgba(255,255,255,0.8)', borderRadius: 16 } },
-            image: { w: 320, h: 200, props: { src: '', borderRadius: 12 } },
-            button: { w: 160, h: 44, props: { text: 'Действие', borderRadius: 999, background: branding.accentColor || '#1FA7A0', color: '#fff' } },
+            text: { w: 360, h: 48, props: { text: 'Новый текст', fontSize: 24, fontWeight: 600, color: '#172B4D' } },
+            hero: {
+                w: 1120, h: 320, props: {
+                    useBrand: true, borderRadius: 3, padding: 36, color: '#FFFFFF',
+                    useGradient: true, gradientAngle: 135, gradientFrom: '#0052CC', gradientTo: '#0747A6',
+                    background: 'linear-gradient(135deg,#0052CC,#0747A6)'
+                }
+            },
+            rect: {
+                w: 240, h: 160, props: {
+                    background: '#FAFBFC', borderRadius: 3, useGradient: false,
+                    gradientAngle: 135, gradientFrom: '#DEEBFF', gradientTo: '#FFFFFF'
+                }
+            },
+            image: { w: 320, h: 200, props: { src: '', borderRadius: 3 } },
+            button: {
+                w: 160, h: 44, props: {
+                    text: 'Действие', borderRadius: 3,
+                    background: branding.accentColor || '#0052CC', color: '#FFFFFF'
+                }
+            },
             nav: { w: 1120, h: 56, props: {} },
-            portalGrid: { w: 1120, h: 280, props: { title: 'Куда обратиться', lead: '' } },
-            requestTypeGrid: { w: 1120, h: 360, props: { title: 'Типы запросов' } },
+            portalGrid: {
+                w: 1120, h: 280, props: {
+                    title: 'Куда обратиться', lead: '',
+                    tileBackground: '#FFFFFF', tileColor: '#172B4D', tileTitleColor: '#172B4D',
+                    tileBorder: '1px solid #DFE1E6', tileBorderRadius: 3, tilePadding: 16,
+                    tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
+                }
+            },
+            requestTypeGrid: {
+                w: 1120, h: 360, props: {
+                    title: 'Типы запросов',
+                    tileBackground: '#FFFFFF', tileColor: '#172B4D', tileTitleColor: '#172B4D',
+                    tileBorder: '1px solid #DFE1E6', tileBorderRadius: 3, tilePadding: 16,
+                    tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
+                }
+            },
             createForm: { w: 720, h: 560, props: {} },
             requestList: { w: 1120, h: 480, props: {} },
             requestDetail: { w: 1120, h: 640, props: {} }
@@ -652,7 +1150,6 @@
     }
 
     function onBoardMouseDown(evt) {
-        var board = document.getElementById('pd-artboard');
         var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
         var node = evt.target.closest ? evt.target.closest('.pd-el') : null;
         if (!node && evt.target.className && String(evt.target.className).indexOf('pd-el') !== -1) {
@@ -838,18 +1335,31 @@
             selectedId = null;
             pageId = 'home';
             dirty = true;
+            fitZoom();
             renderAll();
             setStatus('Подставлен текущий вид портала. Нажмите «Сохранить».');
         });
         document.getElementById('pd-undo').addEventListener('click', undo);
         document.getElementById('pd-redo').addEventListener('click', redo);
         document.getElementById('pd-zoom-in').addEventListener('click', function () {
-            zoom = Math.min(1.5, zoom + 0.1);
+            fitMode = false;
+            zoom = Math.min(1.5, Math.round((zoom + 0.1) * 10) / 10);
             renderCanvas();
         });
         document.getElementById('pd-zoom-out').addEventListener('click', function () {
-            zoom = Math.max(0.4, zoom - 0.1);
+            fitMode = false;
+            zoom = Math.max(0.2, Math.round((zoom - 0.1) * 10) / 10);
             renderCanvas();
+        });
+        document.getElementById('pd-zoom-fit').addEventListener('click', function () {
+            fitZoom();
+            renderCanvas();
+        });
+        window.addEventListener('resize', function () {
+            if (fitMode) {
+                fitZoom();
+                renderCanvas();
+            }
         });
         window.addEventListener('keydown', function (evt) {
             if ((evt.metaKey || evt.ctrlKey) && evt.key === 's') {
@@ -903,8 +1413,12 @@
         bind();
         pushHistory();
         dirty = false;
-        renderAll();
-        setStatus('Открыт текущий вид портала');
+        // Fit after layout so canvas width is known.
+        setTimeout(function () {
+            fitZoom();
+            renderAll();
+            setStatus('Открыт текущий вид портала');
+        }, 0);
     }
 
     if (window.AJS && AJS.$) {

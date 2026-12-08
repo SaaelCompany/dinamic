@@ -58,6 +58,57 @@
         });
     }
 
+    function findElementProps(pageName, type) {
+        var els = pageElements(pageName);
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i].type === type) {
+                return els[i].props || {};
+            }
+        }
+        return {};
+    }
+
+    function tileStyleAttr(p) {
+        var styles = [];
+        if (!p) {
+            return '';
+        }
+        if (p.tileBackground) {
+            styles.push('background:' + p.tileBackground);
+        }
+        if (p.tileColor) {
+            styles.push('color:' + p.tileColor);
+        }
+        if (p.tileBorderRadius != null && p.tileBorderRadius !== '') {
+            styles.push('border-radius:' + p.tileBorderRadius + 'px');
+        }
+        if (p.tileBorder) {
+            styles.push('border:' + p.tileBorder);
+        }
+        if (p.tileShadow) {
+            styles.push('box-shadow:' + p.tileShadow);
+        }
+        if (p.tilePadding != null && p.tilePadding !== '') {
+            styles.push('padding:' + p.tilePadding + 'px');
+        }
+        return styles.length ? ' style="' + escapeHtml(styles.join(';')) + '"' : '';
+    }
+
+    function tileTitleStyle(p) {
+        if (p && p.tileTitleColor) {
+            return ' style="color:' + escapeHtml(p.tileTitleColor) + '"';
+        }
+        return '';
+    }
+
+    function renderPortalTile(href, title, lead, tileProps) {
+        return '<a class="cp-tile" href="' + href + '"' + tileStyleAttr(tileProps) + '>'
+            + '<h3' + tileTitleStyle(tileProps) + '>' + escapeHtml(title) + '</h3>'
+            + '<p>' + escapeHtml(lead) + '</p>'
+            + '</a>';
+    }
+
     function renderLayoutShell(pageName, widgetHtml) {
         var els = pageElements(pageName);
         if (!els.length) {
@@ -771,20 +822,24 @@
                     fail(err);
                     return;
                 }
+                var tileProps = findElementProps('home', 'portalGrid');
+                var gridTitle = tileProps.title || 'Куда обратиться';
+                var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
                 var tiles = '';
                 var i;
                 for (i = 0; i < desks.length; i++) {
-                    tiles += ''
-                        + '<a class="cp-tile" href="#/desk/' + encodeURIComponent(desks[i].id) + '">'
-                        +   '<h3>' + escapeHtml(desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id)) + '</h3>'
-                        +   '<p>' + escapeHtml(desks[i].description || desks[i].projectKey || 'Открыть типы запросов') + '</p>'
-                        + '</a>';
+                    tiles += renderPortalTile(
+                        '#/desk/' + encodeURIComponent(desks[i].id),
+                        desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id),
+                        desks[i].description || desks[i].projectKey || 'Открыть типы запросов',
+                        tileProps
+                    );
                 }
                 if (!tiles) {
                     tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
                 }
-                var grid = '<div class="cp-section" style="margin:0"><h2>Куда обратиться</h2>'
-                    + '<p class="cp-lead">Те же проекты и типы запросов Jira Service Management — в собственной оболочке.</p>'
+                var grid = '<div class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
+                    + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
                     + '<div class="cp-grid">' + tiles + '</div></div>';
                 var layout = renderLayoutShell('home', { portalGrid: grid });
                 if (layout) {
@@ -835,23 +890,27 @@
                     fail(err2);
                     return;
                 }
-                var tiles = '';
-                var i;
-                for (i = 0; i < types.length; i++) {
-                    tiles += ''
-                        + '<a class="cp-tile" href="#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(types[i].id) + '">'
-                        +   '<h3>' + escapeHtml(types[i].name || ('Тип ' + types[i].id)) + '</h3>'
-                        +   '<p>' + escapeHtml(types[i].description || 'Создать заявку') + '</p>'
-                        + '</a>';
-                }
-                if (!tiles) {
-                    tiles = '<p class="cp-empty">Нет доступных типов запросов.</p>';
-                }
                 var title = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
-                var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
-                    + '<section class="cp-section" style="margin:0"><h2>' + escapeHtml(title) + '</h2>'
-                    + '<p class="cp-lead">Выберите тип запроса.</p><div class="cp-grid">' + tiles + '</div></section>';
                 loadLayout(function () {
+                    var tileProps = findElementProps('desk', 'requestTypeGrid');
+                    var tiles = '';
+                    var i;
+                    for (i = 0; i < types.length; i++) {
+                        tiles += renderPortalTile(
+                            '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(types[i].id),
+                            types[i].name || ('Тип ' + types[i].id),
+                            types[i].description || 'Создать заявку',
+                            tileProps
+                        );
+                    }
+                    if (!tiles) {
+                        tiles = '<p class="cp-empty">Нет доступных типов запросов.</p>';
+                    }
+                    var sectionTitle = tileProps.title || title;
+                    var sectionLead = tileProps.lead || 'Выберите тип запроса.';
+                    var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
+                        + '<section class="cp-section" style="margin:0"><h2>' + escapeHtml(sectionTitle) + '</h2>'
+                        + '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p><div class="cp-grid">' + tiles + '</div></section>';
                     var layout = renderLayoutShell('desk', { requestTypeGrid: grid });
                     if (layout) {
                         render('<div class="cp-shell">' + layout + '</div>');

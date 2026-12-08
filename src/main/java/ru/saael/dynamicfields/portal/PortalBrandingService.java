@@ -113,7 +113,8 @@ public class PortalBrandingService {
         out.setTagline(clip(out.getTagline(), 240, PortalBranding.DEFAULT_TAGLINE));
         out.setAccentColor(safeColor(out.getAccentColor(), PortalBranding.DEFAULT_ACCENT));
         out.setInkColor(safeColor(out.getInkColor(), PortalBranding.DEFAULT_INK));
-        out.setLogoUrl(clip(nullToEmpty(out.getLogoUrl()), 500, ""));
+        // Allow data-URL logos from the designer (base64). Hard cap keeps PluginSettings payload bounded.
+        out.setLogoUrl(clip(nullToEmpty(out.getLogoUrl()), 1500000, ""));
         out.setCustomCss(clip(nullToEmpty(out.getCustomCss()), 20000, ""));
         return out;
     }

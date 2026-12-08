@@ -113,11 +113,7 @@
         <link linkId="portal-designer-admin-link">/plugins/servlet/dynamic-fields/portal-designer</link>
     </web-item>
 
-    <web-item key="portal-branding-admin-link" name="Custom portal branding link"
-              section="admin_plugins_menu/dynamic-fields-section" weight="20">
-        <label key="ru.saael.dynamicfields.portal.branding.title"/>
-        <link linkId="portal-branding-admin-link">/plugins/servlet/dynamic-fields/portal-branding</link>
-    </web-item>
+    <!-- Branding servlet kept for ?simple=1 fallback; menu item removed to avoid duplicate with designer. -->
 
     <web-resource key="admin-resources" name="Dynamic fields - admin page resources">
         <dependency>com.atlassian.auiplugin:ajs</dependency>

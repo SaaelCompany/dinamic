@@ -11,12 +11,20 @@
         <div class="aui-page-header-main">
             <h1>$i18n.getText("ru.saael.dynamicfields.portal.designer.title")</h1>
         </div>
+        <div class="aui-page-header-actions">
+            <div class="aui-buttons">
+                <a class="aui-button" href="$portalPath" target="_blank" rel="noopener">$i18n.getText("ru.saael.dynamicfields.portal.branding.open")</a>
+            </div>
+        </div>
     </div>
 </header>
 <div class="aui-page-panel">
     <div class="aui-page-panel-inner">
         <section class="aui-page-panel-content">
-            <p>$i18n.getText("ru.saael.dynamicfields.portal.designer.intro")</p>
+            <div class="aui-message aui-message-info" style="margin-top:0">
+                <p class="title"><strong>$i18n.getText("ru.saael.dynamicfields.portal.designer.title")</strong></p>
+                <p>$i18n.getText("ru.saael.dynamicfields.portal.designer.intro")</p>
+            </div>
             <div id="pd-app"
                  class="pd-app"
                  data-context-path="$contextPath"

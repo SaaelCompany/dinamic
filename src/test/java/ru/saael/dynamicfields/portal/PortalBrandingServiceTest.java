@@ -50,4 +50,16 @@ public class PortalBrandingServiceTest {
         assertEquals(PortalBranding.DEFAULT_BRAND, branding.getBrandName());
         assertFalse(branding.isRedirectStockPortal());
     }
+
+    @Test
+    public void normalizeKeepsDataUrlLogo() {
+        StringBuilder sb = new StringBuilder("data:image/png;base64,");
+        for (int i = 0; i < 2000; i++) {
+            sb.append('A');
+        }
+        PortalBranding branding = new PortalBranding();
+        branding.setLogoUrl(sb.toString());
+        PortalBranding cleaned = service.normalize(branding);
+        assertEquals(sb.toString(), cleaned.getLogoUrl());
+    }
 }

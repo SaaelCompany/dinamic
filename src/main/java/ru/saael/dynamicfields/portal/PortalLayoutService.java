@@ -19,7 +19,7 @@ public class PortalLayoutService {
 
     static final String SETTINGS_KEY = "portal-layout";
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final int MAX_JSON = 500000;
+    private static final int MAX_JSON = 2000000;
 
     private final PluginSettingsFactory pluginSettingsFactory;
 
