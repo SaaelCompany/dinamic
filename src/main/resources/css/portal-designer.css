@@ -1,0 +1,331 @@
+.pd-body #footer,
+.pd-body .aui-page-header,
+.pd-body .aui-page-panel {
+    display: none !important;
+}
+
+.pd-body #content,
+.pd-body .aui-page-panel-content,
+.pd-body .aui-page-panel-inner {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+}
+
+.pd-app {
+    --pd-ink: #18242B;
+    --pd-panel: #111A1F;
+    --pd-line: rgba(255, 255, 255, 0.08);
+    --pd-accent: #2DD4BF;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    grid-template-rows: 52px 40px 1fr;
+    grid-template-columns: 240px 1fr 300px;
+    grid-template-areas:
+        "top top top"
+        "pages pages pages"
+        "layers canvas props";
+    background: #0B1216;
+    color: #E8EEF1;
+    font-family: "Manrope", "Segoe UI", sans-serif;
+}
+
+.pd-top {
+    grid-area: top;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0 0.85rem;
+    border-bottom: 1px solid var(--pd-line);
+    background: #0E171C;
+}
+
+.pd-brand {
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.pd-tools,
+.pd-actions {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.pd-btn {
+    appearance: none;
+    border: 1px solid var(--pd-line);
+    background: #162229;
+    color: inherit;
+    border-radius: 8px;
+    padding: 0.35rem 0.65rem;
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.pd-btn:hover,
+.pd-btn.pd-active {
+    border-color: rgba(45, 212, 191, 0.55);
+    background: #1A2C33;
+}
+
+.pd-btn-primary {
+    background: var(--pd-accent);
+    color: #06221F;
+    border-color: transparent;
+    font-weight: 700;
+}
+
+.pd-pages {
+    grid-area: pages;
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+    padding: 0 0.85rem;
+    border-bottom: 1px solid var(--pd-line);
+    background: #10181D;
+}
+
+.pd-pages button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: rgba(232, 238, 241, 0.65);
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+.pd-pages button.pd-active {
+    color: #fff;
+    background: #18242B;
+}
+
+.pd-layers,
+.pd-props {
+    background: var(--pd-panel);
+    border-right: 1px solid var(--pd-line);
+    overflow: auto;
+    padding: 0.75rem;
+}
+
+.pd-props {
+    grid-area: props;
+    border-right: 0;
+    border-left: 1px solid var(--pd-line);
+}
+
+.pd-layers {
+    grid-area: layers;
+}
+
+.pd-panel-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.55;
+    margin: 0 0 0.65rem;
+}
+
+.pd-layer {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.45rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.86rem;
+}
+
+.pd-layer:hover,
+.pd-layer.pd-active {
+    background: rgba(45, 212, 191, 0.12);
+}
+
+.pd-layer-eye,
+.pd-layer-lock {
+    opacity: 0.55;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.pd-canvas-wrap {
+    grid-area: canvas;
+    position: relative;
+    overflow: auto;
+    background:
+        radial-gradient(circle at 20% 0%, rgba(45, 212, 191, 0.08), transparent 35%),
+        #151E24;
+}
+
+.pd-canvas-stage {
+    position: relative;
+    min-width: 100%;
+    min-height: 100%;
+    padding: 48px;
+}
+
+.pd-artboard {
+    position: relative;
+    margin: 0 auto;
+    background:
+        radial-gradient(900px 500px at 10% -10%, rgba(31, 167, 160, 0.16), transparent 55%),
+        linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 45%, #F7F1EA 100%);
+    color: #102A33;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    transform-origin: top center;
+}
+
+.pd-el {
+    position: absolute;
+    box-sizing: border-box;
+    outline: 1px solid transparent;
+    cursor: move;
+    user-select: none;
+}
+
+.pd-el.pd-selected {
+    outline: 2px solid #2DD4BF;
+    z-index: 10000 !important;
+}
+
+.pd-el.pd-hidden-el {
+    opacity: 0.25 !important;
+}
+
+.pd-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: #2DD4BF;
+    border: 1px solid #06221F;
+    border-radius: 2px;
+    z-index: 2;
+}
+
+.pd-handle.n { top: -5px; left: 50%; margin-left: -5px; cursor: ns-resize; }
+.pd-handle.s { bottom: -5px; left: 50%; margin-left: -5px; cursor: ns-resize; }
+.pd-handle.e { right: -5px; top: 50%; margin-top: -5px; cursor: ew-resize; }
+.pd-handle.w { left: -5px; top: 50%; margin-top: -5px; cursor: ew-resize; }
+.pd-handle.ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.pd-handle.nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.pd-handle.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+.pd-handle.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+
+.pd-el-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1rem;
+    background: rgba(255, 255, 255, 0.72);
+    border-radius: 14px;
+    border: 1px solid rgba(16, 42, 51, 0.08);
+}
+
+.pd-el-hero {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 2rem;
+    border-radius: 28px;
+    color: #F7FBFC;
+    background: linear-gradient(160deg, #163A45, #0E5F5A 60%, #1FA7A0);
+}
+
+.pd-el-hero h1 {
+    margin: 0 0 0.5rem;
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 3rem;
+    line-height: 1;
+}
+
+.pd-el-hero p {
+    margin: 0;
+    max-width: 34rem;
+}
+
+.pd-el-text {
+    font-family: "Fraunces", Georgia, serif;
+    white-space: pre-wrap;
+}
+
+.pd-el-rect {
+    border: 1px dashed rgba(16, 42, 51, 0.2);
+}
+
+.pd-el-image {
+    background: #d9e2e6 center/cover no-repeat;
+    border-radius: 12px;
+}
+
+.pd-el-widget {
+    border: 1px dashed rgba(31, 167, 160, 0.55);
+    background: rgba(255, 255, 255, 0.7);
+    border-radius: 16px;
+    padding: 1rem;
+}
+
+.pd-el-widget h3 {
+    margin: 0 0 0.35rem;
+    font-size: 1rem;
+}
+
+.pd-el-widget p {
+    margin: 0;
+    opacity: 0.65;
+    font-size: 0.85rem;
+}
+
+.pd-props label {
+    display: block;
+    font-size: 0.75rem;
+    opacity: 0.65;
+    margin: 0.65rem 0 0.25rem;
+}
+
+.pd-props input[type="text"],
+.pd-props input[type="number"],
+.pd-props input[type="color"],
+.pd-props select,
+.pd-props textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 8px;
+    border: 1px solid var(--pd-line);
+    background: #0E171C;
+    color: inherit;
+    padding: 0.45rem 0.55rem;
+    font: inherit;
+}
+
+.pd-props textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+.pd-props .pd-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem;
+}
+
+.pd-status {
+    font-size: 0.8rem;
+    opacity: 0.7;
+}
+
+.pd-boot {
+    grid-column: 1 / -1;
+    display: grid;
+    place-items: center;
+}

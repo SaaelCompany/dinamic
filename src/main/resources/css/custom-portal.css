@@ -449,6 +449,32 @@
     }
 }
 
+.cp-layout {
+    position: relative;
+    margin: 0 auto;
+    max-width: 100%;
+}
+
+.cp-layout-el {
+    position: absolute;
+    box-sizing: border-box;
+    overflow: auto;
+}
+
+.cp-layout-el .cp-hero,
+.cp-layout-el .cp-top,
+.cp-layout-el .cp-section,
+.cp-layout-el .cp-panel,
+.cp-layout-el .cp-form {
+    height: 100%;
+    margin: 0;
+    box-sizing: border-box;
+}
+
+.cp-layout-el .cp-hero {
+    min-height: 100%;
+}
+
 @media (max-width: 720px) {
     .cp-top {
         flex-direction: column;
@@ -457,5 +483,19 @@
 
     .cp-detail dl {
         grid-template-columns: 1fr;
+    }
+
+    .cp-layout-el {
+        position: relative !important;
+        left: auto !important;
+        top: auto !important;
+        width: 100% !important;
+        height: auto !important;
+        margin-bottom: 1rem;
+    }
+
+    .cp-layout {
+        min-height: 0 !important;
+        padding: 1rem;
     }
 }

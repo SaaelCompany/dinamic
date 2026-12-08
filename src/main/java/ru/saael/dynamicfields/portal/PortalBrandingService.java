@@ -17,31 +17,57 @@ import java.util.regex.Pattern;
 @Named
 public class PortalBrandingService {
 
+    public static final String PLUGIN_KEY = "ru.saael.jira.portal-dynamic-fields";
     static final String SETTINGS_KEY = "portal-branding";
+    private static final long CACHE_MS = 3000L;
     private static final Pattern HEX = Pattern.compile("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final PluginSettingsFactory pluginSettingsFactory;
+    private volatile PortalBranding cached;
+    private volatile long cachedAt;
 
     @Inject
     public PortalBrandingService(@ComponentImport PluginSettingsFactory pluginSettingsFactory) {
         this.pluginSettingsFactory = pluginSettingsFactory;
     }
 
+    public boolean isRedirectStockPortal() {
+        return get().isRedirectStockPortal();
+    }
+
     public PortalBranding get() {
-        PluginSettings settings = pluginSettingsFactory.createGlobalSettings();
+        long now = System.currentTimeMillis();
+        PortalBranding hit = cached;
+        if (hit != null && now - cachedAt < CACHE_MS) {
+            return hit;
+        }
+        PluginSettings settings = pluginSettings();
         Object raw = settings.get(SETTINGS_KEY);
         if (raw == null) {
-            return new PortalBranding();
+            Object legacy = pluginSettingsFactory.createGlobalSettings().get(SETTINGS_KEY);
+            if (legacy != null) {
+                settings.put(SETTINGS_KEY, String.valueOf(legacy));
+                raw = legacy;
+            }
         }
-        return parse(String.valueOf(raw));
+        PortalBranding branding = raw == null ? new PortalBranding() : parse(String.valueOf(raw));
+        cached = branding;
+        cachedAt = now;
+        return branding;
     }
 
     public PortalBranding save(PortalBranding incoming) {
         PortalBranding cleaned = normalize(incoming == null ? new PortalBranding() : incoming);
-        PluginSettings settings = pluginSettingsFactory.createGlobalSettings();
-        settings.put(SETTINGS_KEY, toJson(cleaned));
+        pluginSettings().put(SETTINGS_KEY, toJson(cleaned));
+        cached = cleaned;
+        cachedAt = System.currentTimeMillis();
         return cleaned;
+    }
+
+    public void invalidateCache() {
+        cached = null;
+        cachedAt = 0L;
     }
 
     public String toJson(PortalBranding branding) {
@@ -74,7 +100,7 @@ public class PortalBrandingService {
             branding.setInkColor(text(node, "inkColor", PortalBranding.DEFAULT_INK));
             branding.setLogoUrl(text(node, "logoUrl", ""));
             branding.setCustomCss(text(node, "customCss", ""));
-            branding.setRedirectStockPortal(node.path("redirectStockPortal").asBoolean(false));
+            branding.setRedirectStockPortal(bool(node, "redirectStockPortal"));
             return normalize(branding);
         } catch (Exception e) {
             return new PortalBranding();
@@ -90,6 +116,21 @@ public class PortalBrandingService {
         out.setLogoUrl(clip(nullToEmpty(out.getLogoUrl()), 500, ""));
         out.setCustomCss(clip(nullToEmpty(out.getCustomCss()), 20000, ""));
         return out;
+    }
+
+    private PluginSettings pluginSettings() {
+        return pluginSettingsFactory.createSettingsForKey(PLUGIN_KEY);
+    }
+
+    private static boolean bool(ObjectNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return false;
+        }
+        if (node.get(field).isBoolean()) {
+            return node.get(field).getBooleanValue();
+        }
+        String raw = node.get(field).asText();
+        return "true".equalsIgnoreCase(raw) || "1".equals(raw) || "yes".equalsIgnoreCase(raw);
     }
 
     private static String text(ObjectNode node, String field, String fallback) {

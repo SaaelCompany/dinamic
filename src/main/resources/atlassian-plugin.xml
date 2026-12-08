@@ -19,10 +19,13 @@
         <transformation extension="js">
             <transformer key="jsI18n"/>
         </transformation>
+        <!-- redirect first: catches stock SPA even if the servlet filter misses a hit -->
+        <resource type="download" name="stock-portal-redirect.js" location="/js/stock-portal-redirect.js"/>
         <resource type="download" name="portal-dynamic-fields.js" location="/js/portal-dynamic-fields.js"/>
         <resource type="download" name="portal-dynamic-fields.css" location="/css/portal-dynamic-fields.css"/>
         <context>customerportal</context>
         <context>servicedesk.portal.requestcreate</context>
+        <context>servicedesk.portal</context>
     </web-resource>
 
     <customfield-type key="portal-form" name="Dynamic fields" i18n-name-key="ru.saael.dynamicfields.field.type" class="ru.saael.dynamicfields.field.PortalFormCFType">
@@ -55,11 +58,12 @@
 
     <servlet-filter key="stock-portal-redirect-filter" name="Redirect stock portal to custom portal"
                     class="ru.saael.dynamicfields.servlet.StockPortalRedirectFilter"
-                    location="before-dispatch" weight="50">
+                    location="after-encoding" weight="1">
         <description>Optional redirect from /servicedesk/customer onto the parallel portal.</description>
         <url-pattern>/servicedesk/customer</url-pattern>
         <url-pattern>/servicedesk/customer/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
+        <dispatcher>FORWARD</dispatcher>
     </servlet-filter>
 
     <!-- ===================== REST ===================== -->
@@ -76,6 +80,11 @@
     <servlet key="portal-branding-servlet" name="Custom portal branding admin"
              class="ru.saael.dynamicfields.servlet.PortalBrandingServlet">
         <url-pattern>/dynamic-fields/portal-branding</url-pattern>
+    </servlet>
+
+    <servlet key="portal-designer-servlet" name="Custom portal WYSIWYG designer"
+             class="ru.saael.dynamicfields.servlet.PortalDesignerServlet">
+        <url-pattern>/dynamic-fields/portal-designer</url-pattern>
     </servlet>
 
     <servlet-filter key="configure-field-filter" name="Dynamic fields configure filter"
@@ -96,6 +105,12 @@
               section="admin_plugins_menu/dynamic-fields-section" weight="10">
         <label key="ru.saael.dynamicfields.admin.title"/>
         <link linkId="dynamic-fields-admin-link">/plugins/servlet/dynamic-fields/admin</link>
+    </web-item>
+
+    <web-item key="portal-designer-admin-link" name="Custom portal designer link"
+              section="admin_plugins_menu/dynamic-fields-section" weight="15">
+        <label key="ru.saael.dynamicfields.portal.designer.title"/>
+        <link linkId="portal-designer-admin-link">/plugins/servlet/dynamic-fields/portal-designer</link>
     </web-item>
 
     <web-item key="portal-branding-admin-link" name="Custom portal branding link"
@@ -119,5 +134,11 @@
         <dependency>com.atlassian.auiplugin:aui-flag</dependency>
         <resource type="download" name="portal-branding.js" location="/js/portal-branding.js"/>
         <resource type="download" name="portal-branding.css" location="/css/portal-branding.css"/>
+    </web-resource>
+
+    <web-resource key="portal-designer-resources" name="Custom portal WYSIWYG designer resources">
+        <dependency>com.atlassian.auiplugin:ajs</dependency>
+        <resource type="download" name="portal-designer.js" location="/js/portal-designer.js"/>
+        <resource type="download" name="portal-designer.css" location="/css/portal-designer.css"/>
     </web-resource>
 </atlassian-plugin>

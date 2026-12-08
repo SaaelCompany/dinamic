@@ -61,6 +61,12 @@ public class PortalBrandingServlet extends HttpServlet {
             return;
         }
 
+        // Full visual editing lives in the WYSIWYG designer; keep this page as a simple fallback.
+        if (!"1".equals(request.getParameter("simple"))) {
+            response.sendRedirect(request.getContextPath() + "/plugins/servlet/dynamic-fields/portal-designer");
+            return;
+        }
+
         PortalBranding branding = brandingService.get();
         Map<String, Object> context = new HashMap<String, Object>();
         context.put("contextPath", request.getContextPath());

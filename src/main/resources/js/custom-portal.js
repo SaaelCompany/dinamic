@@ -17,6 +17,7 @@
     var userName = root.getAttribute('data-user-name') || '';
     var dynamicType = root.getAttribute('data-dynamic-type') || '';
     var formConfig = null;
+    var layoutDoc = null;
     var state = { route: parseRoute(), cache: {} };
 
     try {
@@ -29,6 +30,100 @@
         }
     } catch (brandingErr) {
         // ignore malformed branding payload
+    }
+
+    function loadLayout(cb) {
+        if (layoutDoc) {
+            cb(layoutDoc);
+            return;
+        }
+        getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
+            if (status >= 200 && status < 300) {
+                try {
+                    layoutDoc = JSON.parse(text);
+                } catch (e) {
+                    layoutDoc = null;
+                }
+            }
+            cb(layoutDoc);
+        });
+    }
+
+    function pageElements(pageName) {
+        if (!layoutDoc || !layoutDoc.pages || !layoutDoc.pages[pageName]) {
+            return [];
+        }
+        return (layoutDoc.pages[pageName].elements || []).slice().sort(function (a, b) {
+            return (a.z || 0) - (b.z || 0);
+        });
+    }
+
+    function renderLayoutShell(pageName, widgetHtml) {
+        var els = pageElements(pageName);
+        if (!els.length) {
+            return null;
+        }
+        var width = layoutDoc.artboardWidth || 1200;
+        var height = layoutDoc.artboardHeight || 900;
+        var html = '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:' + height + 'px">';
+        var i;
+        for (i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.hidden) {
+                continue;
+            }
+            html += '<div class="cp-layout-el cp-layout-' + escapeHtml(el.type) + '" data-type="' + escapeHtml(el.type) + '"'
+                + ' style="left:' + (el.x || 0) + 'px;top:' + (el.y || 0) + 'px;width:' + (el.w || 100) + 'px;height:'
+                + (el.h || 40) + 'px;z-index:' + (el.z || 1) + ';opacity:' + ((el.props && el.props.opacity != null) ? el.props.opacity : 1) + '">'
+                + layoutElementHtml(el, widgetHtml)
+                + '</div>';
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function layoutElementHtml(el, widgetHtml) {
+        var p = el.props || {};
+        if (el.type === 'nav') {
+            var logo = logoUrl
+                ? '<img class="cp-logo" src="' + escapeHtml(logoUrl) + '" alt=""/>'
+                : '<div class="cp-logo-mark">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
+            return '<div class="cp-top" style="margin:0">'
+                + '<a class="cp-brand-lockup" href="#/">' + logo + '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span></a>'
+                + '<nav class="cp-nav"><a href="#/">Порталы</a><a href="#/requests">Мои заявки</a>'
+                + (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '') + '</nav></div>';
+        }
+        if (el.type === 'hero') {
+            var title = p.useBrand !== false ? brandName : (p.title || brandName);
+            var sub = p.useBrand !== false ? tagline : (p.subtitle || '');
+            return '<section class="cp-hero" style="min-height:100%;border-radius:' + (p.borderRadius || 28) + 'px;background:'
+                + escapeHtml(p.background || '') + ';color:' + escapeHtml(p.color || '#fff') + ';padding:' + (p.padding || 36) + 'px">'
+                + '<h1 class="cp-hero-brand">' + escapeHtml(title) + '</h1>'
+                + '<p class="cp-hero-copy">' + escapeHtml(sub) + '</p></section>';
+        }
+        if (el.type === 'text') {
+            return '<div class="cp-el-text" style="font-size:' + (p.fontSize || 16) + 'px;color:' + escapeHtml(p.color || 'inherit')
+                + ';font-weight:' + (p.fontWeight || 400) + ';text-align:' + escapeHtml(p.align || 'left')
+                + ';background:' + escapeHtml(p.background || 'transparent') + ';border-radius:' + (p.borderRadius || 0)
+                + 'px;padding:' + (p.padding || 0) + 'px;height:100%;box-sizing:border-box">' + escapeHtml(p.text || '') + '</div>';
+        }
+        if (el.type === 'image') {
+            return '<div style="width:100%;height:100%;border-radius:' + (p.borderRadius || 12)
+                + 'px;background:#d9e2e6 center/cover no-repeat;' + (p.src ? 'background-image:url(\'' + escapeHtml(p.src) + '\')' : '') + '"></div>';
+        }
+        if (el.type === 'rect') {
+            return '<div style="width:100%;height:100%;background:' + escapeHtml(p.background || 'rgba(255,255,255,0.7)')
+                + ';border-radius:' + (p.borderRadius || 12) + 'px"></div>';
+        }
+        if (el.type === 'button') {
+            return '<a class="cp-btn cp-btn-primary" href="' + escapeHtml(p.href || '#/') + '" style="display:grid;place-items:center;height:100%;border-radius:'
+                + (p.borderRadius || 999) + 'px;background:' + escapeHtml(p.background || '') + ';color:' + escapeHtml(p.color || '#fff') + '">'
+                + escapeHtml(p.text || 'Кнопка') + '</a>';
+        }
+        if (widgetHtml && widgetHtml[el.type]) {
+            return widgetHtml[el.type];
+        }
+        return '<div class="cp-panel" style="height:100%;box-sizing:border-box">' + escapeHtml(p.title || el.type) + '</div>';
     }
 
     function trim(value) {
@@ -670,34 +765,40 @@
 
     function renderHome() {
         loading('Загрузка порталов…');
-        loadDesks(function (err, desks) {
-            if (err) {
-                fail(err);
-                return;
-            }
-            var tiles = '';
-            var i;
-            for (i = 0; i < desks.length; i++) {
-                tiles += ''
-                    + '<a class="cp-tile" href="#/desk/' + encodeURIComponent(desks[i].id) + '">'
-                    +   '<h3>' + escapeHtml(desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id)) + '</h3>'
-                    +   '<p>' + escapeHtml(desks[i].description || desks[i].projectKey || 'Открыть типы запросов') + '</p>'
-                    + '</a>';
-            }
-            if (!tiles) {
-                tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
-            }
-            var html = ''
-                + '<section class="cp-hero">'
-                +   '<h1 class="cp-hero-brand">' + escapeHtml(brandName) + '</h1>'
-                +   '<p class="cp-hero-copy">' + escapeHtml(tagline) + '</p>'
-                + '</section>'
-                + '<section class="cp-section">'
-                +   '<h2>Куда обратиться</h2>'
-                +   '<p class="cp-lead">Те же проекты и типы запросов Jira Service Management — в собственной оболочке.</p>'
-                +   '<div class="cp-grid">' + tiles + '</div>'
-                + '</section>';
-            render(shell(html, { nav: 'home' }));
+        loadLayout(function () {
+            loadDesks(function (err, desks) {
+                if (err) {
+                    fail(err);
+                    return;
+                }
+                var tiles = '';
+                var i;
+                for (i = 0; i < desks.length; i++) {
+                    tiles += ''
+                        + '<a class="cp-tile" href="#/desk/' + encodeURIComponent(desks[i].id) + '">'
+                        +   '<h3>' + escapeHtml(desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id)) + '</h3>'
+                        +   '<p>' + escapeHtml(desks[i].description || desks[i].projectKey || 'Открыть типы запросов') + '</p>'
+                        + '</a>';
+                }
+                if (!tiles) {
+                    tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
+                }
+                var grid = '<div class="cp-section" style="margin:0"><h2>Куда обратиться</h2>'
+                    + '<p class="cp-lead">Те же проекты и типы запросов Jira Service Management — в собственной оболочке.</p>'
+                    + '<div class="cp-grid">' + tiles + '</div></div>';
+                var layout = renderLayoutShell('home', { portalGrid: grid });
+                if (layout) {
+                    render('<div class="cp-shell">' + layout + '</div>');
+                    return;
+                }
+                var html = ''
+                    + '<section class="cp-hero">'
+                    +   '<h1 class="cp-hero-brand">' + escapeHtml(brandName) + '</h1>'
+                    +   '<p class="cp-hero-copy">' + escapeHtml(tagline) + '</p>'
+                    + '</section>'
+                    + grid;
+                render(shell(html, { nav: 'home' }));
+            });
         });
     }
 
@@ -747,14 +848,17 @@
                     tiles = '<p class="cp-empty">Нет доступных типов запросов.</p>';
                 }
                 var title = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
-                var html = ''
-                    + '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
-                    + '<section class="cp-section">'
-                    +   '<h2>' + escapeHtml(title) + '</h2>'
-                    +   '<p class="cp-lead">Выберите тип запроса.</p>'
-                    +   '<div class="cp-grid">' + tiles + '</div>'
-                    + '</section>';
-                render(shell(html, { nav: 'home' }));
+                var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
+                    + '<section class="cp-section" style="margin:0"><h2>' + escapeHtml(title) + '</h2>'
+                    + '<p class="cp-lead">Выберите тип запроса.</p><div class="cp-grid">' + tiles + '</div></section>';
+                loadLayout(function () {
+                    var layout = renderLayoutShell('desk', { requestTypeGrid: grid });
+                    if (layout) {
+                        render('<div class="cp-shell">' + layout + '</div>');
+                        return;
+                    }
+                    render(shell(grid, { nav: 'home' }));
+                });
             });
         });
     }

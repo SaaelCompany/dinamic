@@ -15,6 +15,7 @@ import java.io.IOException;
 
 /**
  * Optional redirect from the stock JSM customer portal onto the parallel portal.
+ * Runs early ({@code after-encoding}) and is backed by a customerportal JS redirect.
  */
 public class StockPortalRedirectFilter implements Filter {
 
@@ -39,29 +40,65 @@ public class StockPortalRedirectFilter implements Filter {
         }
         HttpServletRequest http = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
-        if (!brandingService.get().isRedirectStockPortal()) {
+        if (!brandingService.isRedirectStockPortal()) {
             chain.doFilter(request, response);
             return;
         }
-        String path = http.getRequestURI();
-        String context = http.getContextPath() == null ? "" : http.getContextPath();
-        String relative = path.startsWith(context) ? path.substring(context.length()) : path;
-        if (relative.startsWith("/servicedesk/customer")
-                && !relative.startsWith("/servicedesk/customer/user/")
-                && !relative.contains("/assets/")
-                && !relative.endsWith(".js")
-                && !relative.endsWith(".css")
-                && !relative.endsWith(".png")
-                && !relative.endsWith(".svg")) {
-            String target = context + CustomPortalServlet.PATH;
-            String hash = mapStockPath(relative);
-            if (hash != null && !hash.isEmpty()) {
-                target = target + "#" + hash;
-            }
-            httpResponse.sendRedirect(target);
+        String relative = relativePath(http);
+        if (!shouldRedirect(relative)) {
+            chain.doFilter(request, response);
             return;
         }
-        chain.doFilter(request, response);
+        String context = http.getContextPath() == null ? "" : http.getContextPath();
+        String target = context + CustomPortalServlet.PATH;
+        String hash = mapStockPath(relative);
+        if (hash != null && !hash.isEmpty()) {
+            target = target + "#" + hash;
+        }
+        httpResponse.setStatus(HttpServletResponse.SC_MOVED_TEMPORARILY);
+        httpResponse.setHeader("Location", httpResponse.encodeRedirectURL(target));
+        httpResponse.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    }
+
+    static boolean shouldRedirect(String relative) {
+        if (relative == null || relative.isEmpty()) {
+            return false;
+        }
+        if (!relative.startsWith("/servicedesk/customer")) {
+            return false;
+        }
+        // Keep login / signup / profile / REST-ish customer APIs on stock JSM.
+        if (relative.startsWith("/servicedesk/customer/user/")) {
+            return false;
+        }
+        if (relative.startsWith("/servicedesk/customer/api/")
+                || relative.startsWith("/servicedesk/customer/assets/")
+                || relative.contains("/download/")
+                || relative.endsWith(".js")
+                || relative.endsWith(".css")
+                || relative.endsWith(".map")
+                || relative.endsWith(".png")
+                || relative.endsWith(".svg")
+                || relative.endsWith(".jpg")
+                || relative.endsWith(".jpeg")
+                || relative.endsWith(".gif")
+                || relative.endsWith(".woff")
+                || relative.endsWith(".woff2")
+                || relative.endsWith(".ttf")
+                || relative.endsWith(".ico")) {
+            return false;
+        }
+        return true;
+    }
+
+    static String relativePath(HttpServletRequest http) {
+        String path = http.getRequestURI();
+        String context = http.getContextPath() == null ? "" : http.getContextPath();
+        String relative = path != null && path.startsWith(context) ? path.substring(context.length()) : path;
+        if (relative == null || relative.isEmpty()) {
+            return "/";
+        }
+        return relative;
     }
 
     static String mapStockPath(String relative) {
