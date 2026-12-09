@@ -71,8 +71,9 @@
 
     <!-- ===================== REST ===================== -->
     <rest key="rest" path="/dynamic-fields" version="1.0">
-        <description>Dynamic fields rules REST API</description>
+        <description>Dynamic fields, portal branding/layout and built-in portal SLA</description>
         <package>ru.saael.dynamicfields.rest</package>
+        <package>ru.saael.dynamicfields.sla.rest</package>
     </rest>
 
     <!-- ===================== Administration ===================== -->

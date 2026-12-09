@@ -9,6 +9,8 @@
     var contextPath = '';
     var portalPath = '';
     var branding = {};
+    var slaLayout = null;
+    var slaDirty = false;
     var doc = null;
     var pageId = 'home';
     var selectedId = null;
@@ -846,6 +848,227 @@
             + '<span>' + esc(branding.tagline || 'Подзаголовок бренда') + '</span></div></div>';
     }
 
+    function defaultSlaLayout() {
+        return {
+            version: 1,
+            enabled: true,
+            hoursPerDay: 0,
+            daysPerWeek: 0,
+            blocks: [{
+                id: 'sla-main',
+                variant: 'portal',
+                zone: 'sidebar-bottom',
+                title: 'SLA',
+                collapsed: false,
+                showName: true,
+                showStatus: false,
+                showPauseIcon: true,
+                showBreachTime: true,
+                timeMode: 'remaining',
+                timeStyle: 'precise',
+                textSource: 'portal',
+                metricMode: 'customer-visible',
+                metricIds: [],
+                riskPercent: 20,
+                refreshSeconds: 60,
+                hideWhenEmpty: true,
+                customSelector: '',
+                customPosition: 'after'
+            }],
+            selectors: {}
+        };
+    }
+
+    function ensureSlaLayout() {
+        if (!slaLayout || !slaLayout.blocks || !slaLayout.blocks.length) {
+            slaLayout = defaultSlaLayout();
+        }
+        if (!slaLayout.blocks[0]) {
+            slaLayout.blocks = defaultSlaLayout().blocks;
+        }
+        return slaLayout.blocks[0];
+    }
+
+    function slaEditorHtml() {
+        var block = ensureSlaLayout();
+        var html = '<div class="pd-panel-title" style="margin-top:0.85rem">SLA на портале</div>';
+        html += '<p class="pd-status">Общие настройки для всех проектов. Блок показывается на карточке заявки и в «Мои заявки».</p>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-enabled"'
+            + (slaLayout.enabled ? ' checked' : '') + '/> Показывать SLA клиентам</label></div>';
+        html += field('Заголовок', '<input class="text" type="text" id="pd-sla-title" value="'
+            + esc(block.title || 'SLA') + '"/>');
+        html += field('Как показывать',
+            '<select class="select" id="pd-sla-variant">'
+            + slaOption('portal', 'Как в портале', block.variant)
+            + slaOption('plain', 'Одной фразой', block.variant)
+            + slaOption('when', 'Дата срока', block.variant)
+            + slaOption('facts', 'Осталось и срок', block.variant)
+            + slaOption('compact', 'Компактный список', block.variant)
+            + slaOption('badges', 'Плашки', block.variant)
+            + slaOption('progress', 'Полоса', block.variant)
+            + slaOption('cards', 'Подробно', block.variant)
+            + slaOption('timeline', 'Хронология', block.variant)
+            + slaOption('status-strip', 'В одну строку', block.variant)
+            + slaOption('clock', 'Часы', block.variant)
+            + slaOption('traffic', 'Светофор', block.variant)
+            + '</select>');
+        html += field('Какие SLA',
+            '<select class="select" id="pd-sla-metric-mode">'
+            + slaOption('customer-visible', 'Только отмеченные на портале', block.metricMode)
+            + slaOption('all', 'Все SLA проекта', block.metricMode)
+            + '</select>');
+        html += field('Какое время',
+            '<select class="select" id="pd-sla-time-mode">'
+            + slaOption('remaining', 'Осталось', block.timeMode)
+            + slaOption('elapsed', 'Прошло', block.timeMode)
+            + slaOption('goal', 'Цель', block.timeMode)
+            + '</select>');
+        html += field('Формат времени',
+            '<select class="select" id="pd-sla-time-style">'
+            + slaOption('precise', 'Две единицы (1 д. 2 ч.)', block.timeStyle)
+            + slaOption('largest', 'Крупная единица (1 д.)', block.timeStyle)
+            + slaOption('spoken', 'Словами', block.timeStyle)
+            + '</select>');
+        html += field('Откуда текст',
+            '<select class="select" id="pd-sla-text-source">'
+            + slaOption('portal', 'Стиль портала', block.textSource)
+            + slaOption('jira', 'Формат Jira', block.textSource)
+            + '</select>');
+        html += '<div class="pd-row">'
+            + field('Порог «истекает», %', '<input class="text" type="number" id="pd-sla-risk" min="1" max="99" value="'
+                + (block.riskPercent != null ? block.riskPercent : 20) + '"/>')
+            + field('Обновление, сек', '<input class="text" type="number" id="pd-sla-refresh" min="15" max="600" value="'
+                + (block.refreshSeconds != null ? block.refreshSeconds : 60) + '"/>')
+            + '</div>';
+        html += '<div class="pd-row">'
+            + field('Часов в дне (0 = Jira)', '<input class="text" type="number" id="pd-sla-hpd" min="0" max="24" value="'
+                + (slaLayout.hoursPerDay != null ? slaLayout.hoursPerDay : 0) + '"/>')
+            + field('Дней в неделе (0 = Jira)', '<input class="text" type="number" id="pd-sla-dpw" min="0" max="7" value="'
+                + (slaLayout.daysPerWeek != null ? slaLayout.daysPerWeek : 0) + '"/>')
+            + '</div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-show-name"'
+            + (block.showName !== false ? ' checked' : '') + '/> Имена метрик</label></div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-pause"'
+            + (block.showPauseIcon !== false ? ' checked' : '') + '/> Значок паузы</label></div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-breach"'
+            + (block.showBreachTime !== false ? ' checked' : '') + '/> Дата срока</label></div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-collapsed"'
+            + (block.collapsed ? ' checked' : '') + '/> Свёрнут по умолчанию</label></div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-hide-empty"'
+            + (block.hideWhenEmpty !== false ? ' checked' : '') + '/> Скрывать, если SLA нет</label></div>';
+        html += '<div class="pd-actions-inline" style="margin-top:8px">'
+            + '<button type="button" class="aui-button" id="pd-sla-reset">Сбросить SLA</button>'
+            + '</div>';
+        return html;
+    }
+
+    function slaOption(value, label, current) {
+        return '<option value="' + esc(value) + '"'
+            + (String(current || '') === value ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }
+
+    function readSlaFromForm() {
+        if (!document.getElementById('pd-sla-enabled')) {
+            return;
+        }
+        var block = ensureSlaLayout();
+        slaLayout.enabled = !!document.getElementById('pd-sla-enabled').checked;
+        slaLayout.hoursPerDay = parseInt(val('pd-sla-hpd'), 10);
+        if (isNaN(slaLayout.hoursPerDay)) {
+            slaLayout.hoursPerDay = 0;
+        }
+        slaLayout.daysPerWeek = parseInt(val('pd-sla-dpw'), 10);
+        if (isNaN(slaLayout.daysPerWeek)) {
+            slaLayout.daysPerWeek = 0;
+        }
+        block.title = val('pd-sla-title') || 'SLA';
+        block.variant = val('pd-sla-variant') || 'portal';
+        block.metricMode = val('pd-sla-metric-mode') || 'customer-visible';
+        block.timeMode = val('pd-sla-time-mode') || 'remaining';
+        block.timeStyle = val('pd-sla-time-style') || 'precise';
+        block.textSource = val('pd-sla-text-source') || 'portal';
+        block.riskPercent = parseInt(val('pd-sla-risk'), 10);
+        if (isNaN(block.riskPercent)) {
+            block.riskPercent = 20;
+        }
+        block.refreshSeconds = parseInt(val('pd-sla-refresh'), 10);
+        if (isNaN(block.refreshSeconds)) {
+            block.refreshSeconds = 60;
+        }
+        block.showName = !!document.getElementById('pd-sla-show-name').checked;
+        block.showPauseIcon = !!document.getElementById('pd-sla-pause').checked;
+        block.showBreachTime = !!document.getElementById('pd-sla-breach').checked;
+        block.collapsed = !!document.getElementById('pd-sla-collapsed').checked;
+        block.hideWhenEmpty = !!document.getElementById('pd-sla-hide-empty').checked;
+        block.zone = 'sidebar-bottom';
+        block.metricIds = block.metricIds || [];
+        slaDirty = true;
+    }
+
+    function wireSlaFields() {
+        if (!document.getElementById('pd-sla-enabled')) {
+            return;
+        }
+        function onSla() {
+            readSlaFromForm();
+            dirty = true;
+        }
+        ['pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-metric-mode', 'pd-sla-time-mode',
+            'pd-sla-time-style', 'pd-sla-text-source', 'pd-sla-risk', 'pd-sla-refresh', 'pd-sla-hpd', 'pd-sla-dpw',
+            'pd-sla-show-name', 'pd-sla-pause', 'pd-sla-breach', 'pd-sla-collapsed', 'pd-sla-hide-empty']
+            .forEach(function (id) {
+                var node = document.getElementById(id);
+                if (node) {
+                    node.addEventListener('change', onSla);
+                    node.addEventListener('input', onSla);
+                }
+            });
+        var reset = document.getElementById('pd-sla-reset');
+        if (reset) {
+            reset.onclick = function () {
+                if (!window.confirm('Вернуть настройки SLA по умолчанию?')) {
+                    return;
+                }
+                slaLayout = defaultSlaLayout();
+                slaDirty = true;
+                dirty = true;
+                renderInspector();
+                setStatus('SLA сброшен — нажмите «Сохранить»');
+            };
+        }
+    }
+
+    function loadSlaConfig(done) {
+        getJson(api('/rest/dynamic-fields/1.0/portal-sla/config'), function (text) {
+            var body = safeParse(text, null) || {};
+            slaLayout = body.layout || defaultSlaLayout();
+            ensureSlaLayout();
+            slaDirty = false;
+            if (done) {
+                done();
+            }
+        }, function () {
+            slaLayout = defaultSlaLayout();
+            if (done) {
+                done();
+            }
+        });
+    }
+
+    function saveSlaConfig(done, fail) {
+        readSlaFromForm();
+        putJson(api('/rest/dynamic-fields/1.0/portal-sla/config'), slaLayout, function (text) {
+            var body = safeParse(text, null) || {};
+            if (body.layout) {
+                slaLayout = body.layout;
+            }
+            slaDirty = false;
+            if (done) {
+                done();
+            }
+        }, fail);
+    }
+
     function defaultPageBackground() {
         return 'linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%)';
     }
@@ -1031,12 +1254,14 @@
             + field('Ширина артборда', '<input class="text" type="number" id="pd-aw" value="' + (doc.artboardWidth || 1200) + '"/>')
             + field('Высота артборда', '<input class="text" type="number" id="pd-ah" value="' + (doc.artboardHeight || 900) + '"/>')
             + '</div>';
+        html += slaEditorHtml();
 
         var el = selectedId ? find(selectedId) : null;
         if (!el) {
             html += '<p class="pd-status" style="margin-top:1rem">Выберите объект на холсте.</p>';
             host.innerHTML = html;
             wireSiteFields();
+            wireSlaFields();
             return;
         }
         var p = propsOf(el);
@@ -1146,6 +1371,7 @@
             + '</div>';
         host.innerHTML = html;
         wireSiteFields();
+        wireSlaFields();
         wireObjectFields(el);
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             wireIconMap(el);
@@ -2341,6 +2567,7 @@
 
     function saveAll() {
         readBrandingFromForm();
+        readSlaFromForm();
         syncChromeToAllPages();
         setStatus('Сохранение…');
         putJson(api('/rest/dynamic-fields/1.0/portal-branding'), branding, function (brandText) {
@@ -2350,10 +2577,14 @@
             }
             putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
                 doc = ensureProfilePage(safeParse(text, doc) || doc);
-                dirty = false;
-                renderCanvas();
-                renderInspector();
-                setStatus('Сохранено. Откройте портал и нажмите F5, чтобы увидеть изменения.');
+                saveSlaConfig(function () {
+                    dirty = false;
+                    renderCanvas();
+                    renderInspector();
+                    setStatus('Сохранено. Откройте портал и нажмите F5, чтобы увидеть изменения.');
+                }, function (status) {
+                    setStatus('Макет сохранён, SLA нет (' + status + ')');
+                });
             }, function (status) {
                 setStatus('Макет не сохранён (' + status + ')');
             });
@@ -2507,12 +2738,14 @@
         bind();
         pushHistory();
         dirty = false;
-        // Fit after layout so canvas width is known.
-        setTimeout(function () {
-            fitZoom();
-            renderAll();
-            setStatus('Открыт текущий вид портала');
-        }, 0);
+        loadSlaConfig(function () {
+            // Fit after layout so canvas width is known.
+            setTimeout(function () {
+                fitZoom();
+                renderAll();
+                setStatus('Открыт текущий вид портала');
+            }, 0);
+        });
     }
 
     if (window.AJS && AJS.$) {

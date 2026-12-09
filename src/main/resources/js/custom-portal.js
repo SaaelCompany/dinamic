@@ -745,7 +745,8 @@
     }
 
     function slaApi(path) {
-        return api('/rest/portal-sla/1.0' + path);
+        // Built into this plugin (merged SLA); no separate portal-sla jar required.
+        return api('/rest/dynamic-fields/1.0/portal-sla' + path);
     }
 
     function slaRenderAvailable() {

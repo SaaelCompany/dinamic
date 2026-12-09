@@ -6,6 +6,10 @@ import ru.saael.dynamicfields.portal.PortalBranding;
 import ru.saael.dynamicfields.portal.PortalBrandingService;
 import ru.saael.dynamicfields.portal.PortalLayoutService;
 import ru.saael.dynamicfields.service.AdminAccess;
+import ru.saael.dynamicfields.sla.layout.LayoutCodec;
+import ru.saael.dynamicfields.sla.layout.LayoutSanitizer;
+import ru.saael.dynamicfields.sla.layout.PortalSlaLayout;
+import ru.saael.dynamicfields.sla.service.LayoutStore;
 
 import javax.inject.Inject;
 import javax.ws.rs.Consumes;
@@ -29,14 +33,17 @@ public class PortalBackupResource {
 
     private final PortalBrandingService brandingService;
     private final PortalLayoutService layoutService;
+    private final LayoutStore slaLayoutStore;
     private final AdminAccess adminAccess;
 
     @Inject
     public PortalBackupResource(PortalBrandingService brandingService,
                                 PortalLayoutService layoutService,
+                                LayoutStore slaLayoutStore,
                                 AdminAccess adminAccess) {
         this.brandingService = brandingService;
         this.layoutService = layoutService;
+        this.slaLayoutStore = slaLayoutStore;
         this.adminAccess = adminAccess;
     }
 
@@ -51,6 +58,7 @@ public class PortalBackupResource {
             out.put("exportedAt", System.currentTimeMillis());
             out.put("branding", MAPPER.readTree(brandingService.toJson(brandingService.get())));
             out.put("layout", MAPPER.readTree(layoutService.getJson()));
+            out.put("sla", MAPPER.readTree(slaLayoutStore.getJson()));
             return Response.ok(MAPPER.writeValueAsString(out))
                     .header("Content-Disposition", "attachment; filename=\"portal-backup.json\"")
                     .build();
@@ -73,6 +81,14 @@ public class PortalBackupResource {
             }
             if (root.has("layout")) {
                 layoutService.saveJson(root.get("layout").toString());
+            }
+            if (root.has("sla")) {
+                PortalSlaLayout sla = LayoutCodec.parse(root.get("sla").toString());
+                LayoutSanitizer.Result cleaned = LayoutSanitizer.sanitize(sla);
+                if (!cleaned.ok()) {
+                    throw new IllegalArgumentException("Invalid SLA layout");
+                }
+                slaLayoutStore.saveGlobal(cleaned.layout);
             }
             ObjectNode out = MAPPER.createObjectNode();
             out.put("ok", true);

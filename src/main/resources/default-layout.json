@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "enabled": true,
+  "hoursPerDay": 0,
+  "daysPerWeek": 0,
+  "blocks": [
+    {
+      "id": "sla-main",
+      "variant": "portal",
+      "zone": "sidebar-bottom",
+      "title": "SLA",
+      "collapsed": false,
+      "showName": true,
+      "showStatus": false,
+      "showPauseIcon": true,
+      "showBreachTime": true,
+      "timeMode": "remaining",
+      "timeStyle": "precise",
+      "textSource": "portal",
+      "metricMode": "customer-visible",
+      "metricIds": [],
+      "riskPercent": 20,
+      "refreshSeconds": 60,
+      "hideWhenEmpty": true,
+      "customSelector": "",
+      "customPosition": "after"
+    }
+  ],
+  "selectors": {}
+}
