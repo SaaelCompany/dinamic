@@ -16,11 +16,12 @@
     var logoUrl = root.getAttribute('data-logo-url') || '';
     var userName = root.getAttribute('data-user-name') || '';
     var profileUrl = root.getAttribute('data-profile-url')
-        || (contextPath + '/servicedesk/customer/user/profile');
+        || (contextPath + '/plugins/servlet/custom-portal#/profile');
     var dynamicType = root.getAttribute('data-dynamic-type') || '';
     var formConfig = null;
     var layoutDoc = null;
     var branding = {};
+    var userAvatarUrl = '';
     var state = { route: parseRoute(), cache: {} };
 
     try {
@@ -227,7 +228,39 @@
         var icon = type.icon;
         var links = icon._links || icon.links || {};
         var urls = links.iconUrls || icon.iconUrls || icon.urls || {};
-        return safeUrl(urls['48x48'] || urls['24x24'] || urls['16x16'] || urls['32x32'] || '');
+        // Prefer larger bitmaps; CSS uses object-fit:contain so edges are not cropped.
+        return safeUrl(urls['96x96'] || urls['48x48'] || urls['32x32'] || urls['24x24'] || urls['16x16'] || '');
+    }
+
+    function pickAvatarUrl(urls) {
+        if (!urls || typeof urls !== 'object') {
+            return '';
+        }
+        return safeUrl(urls['48x48'] || urls['32x32'] || urls['24x24'] || urls['16x16'] || '');
+    }
+
+    function authorAvatarUrl(author) {
+        if (!author) {
+            return '';
+        }
+        var direct = pickAvatarUrl(author.avatarUrls);
+        if (direct) {
+            return direct;
+        }
+        var links = author._links || author.links || {};
+        return pickAvatarUrl(links.avatarUrls) || safeUrl(links.avatarUrl || author.avatarUrl || '');
+    }
+
+    function avatarHtml(url, name, extraClass) {
+        var cls = 'cp-avatar' + (extraClass ? ' ' + extraClass : '');
+        var label = name || '';
+        if (url) {
+            return '<img class="' + cls + '" src="' + escapeHtml(url) + '" alt=""'
+                + (label ? ' title="' + escapeHtml(label) + '"' : '') + '/>';
+        }
+        var letter = (label || '?').charAt(0).toUpperCase();
+        return '<span class="' + cls + ' cp-avatar-fallback" aria-hidden="true">'
+            + escapeHtml(letter) + '</span>';
     }
 
     function displayModeOf(tileProps) {
@@ -623,9 +656,11 @@
             requests: '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '" style="'
                 + escapeHtml(opts.nav === 'requests' ? activeStyle : idleStyle) + '">Мои заявки</a>',
             profile: userName
-                ? '<a class="cp-user" href="' + escapeHtml(safeUrl(profileUrl) || profileUrl)
-                    + '" title="Профиль" style="' + escapeHtml(idleStyle) + '">'
-                    + escapeHtml(userName) + '</a>'
+                ? '<a class="cp-user' + (opts.nav === 'profile' ? ' cp-active' : '')
+                    + '" href="#/profile" title="Профиль" style="'
+                    + escapeHtml(opts.nav === 'profile' ? activeStyle : idleStyle) + '">'
+                    + avatarHtml(userAvatarUrl, userName, 'cp-avatar-nav')
+                    + '<span>' + escapeHtml(userName) + '</span></a>'
                 : ''
         };
         var navHtml = '';
@@ -851,6 +886,9 @@
         }
         if (/^\/requests/.test(hash)) {
             return { name: 'requests' };
+        }
+        if (/^\/profile/.test(hash)) {
+            return { name: 'profile' };
         }
         return { name: 'home' };
     }
@@ -1969,11 +2007,21 @@
             var i;
             for (i = 0; i < values.length; i++) {
                 var item = values[i];
+                var reporter = item.reporter || item.reporterAccount || null;
+                var reporterName = (reporter && (reporter.displayName || reporter.name)) || userName || '';
+                var reporterAvatar = authorAvatarUrl(reporter) || userAvatarUrl;
                 rows += ''
-                    + '<a href="#/request/' + encodeURIComponent(item.issueKey || item.key) + '">'
-                    +   '<strong>' + escapeHtml(item.issueKey || item.key) + '</strong> — '
-                    +   escapeHtml(item.summary || (item.requestType && item.requestType.name) || 'Заявка')
-                    +   '<div class="cp-meta">' + escapeHtml((item.currentStatus && item.currentStatus.status) || '') + '</div>'
+                    + '<a class="cp-request-row" href="#/request/'
+                    +   encodeURIComponent(item.issueKey || item.key) + '">'
+                    +   avatarHtml(reporterAvatar, reporterName, 'cp-avatar-request')
+                    +   '<span class="cp-request-row-body">'
+                    +     '<strong>' + escapeHtml(item.issueKey || item.key) + '</strong> — '
+                    +     escapeHtml(item.summary || (item.requestType && item.requestType.name) || 'Заявка')
+                    +     '<div class="cp-meta">'
+                    +       escapeHtml((item.currentStatus && item.currentStatus.status) || '')
+                    +       (reporterName ? ' · ' + escapeHtml(reporterName) : '')
+                    +     '</div>'
+                    +   '</span>'
                     + '</a>';
             }
             if (!rows) {
@@ -2022,6 +2070,13 @@
                 if (item.requestType) {
                     details += '<dt>Тип</dt><dd>' + escapeHtml(item.requestType.name || '') + '</dd>';
                 }
+                var reporter = item.reporter || null;
+                if (reporter) {
+                    var reporterLabel = reporter.displayName || reporter.name || 'Автор';
+                    details += '<dt>Автор</dt><dd class="cp-person">'
+                        + avatarHtml(authorAvatarUrl(reporter), reporterLabel, 'cp-avatar-inline')
+                        + '<span>' + escapeHtml(reporterLabel) + '</span></dd>';
+                }
                 if (item.createdDate && item.createdDate.friendly) {
                     details += '<dt>Создано</dt><dd>' + escapeHtml(item.createdDate.friendly) + '</dd>';
                 }
@@ -2035,10 +2090,16 @@
                         var commentsHtml = '';
                         var c;
                         for (c = 0; c < comments.length; c++) {
+                            var author = comments[c].author || {};
+                            var authorName = author.displayName || author.name || 'Участник';
                             commentsHtml += ''
                                 + '<div class="cp-comment">'
-                                +   '<div class="cp-comment-meta">' + escapeHtml((comments[c].author && (comments[c].author.displayName || comments[c].author.name)) || 'Участник')
-                                +   (comments[c].created && comments[c].created.friendly ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
+                                +   '<div class="cp-comment-head">'
+                                +     avatarHtml(authorAvatarUrl(author), authorName, 'cp-avatar-comment')
+                                +     '<div class="cp-comment-meta">' + escapeHtml(authorName)
+                                +     (comments[c].created && comments[c].created.friendly
+                                    ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
+                                +     '</div>'
                                 +   '</div>'
                                 +   '<div class="cp-comment-body">' + formatCommentBody(comments[c].body || '', attachmentIndex)
                                 +     renderCommentAttachments(comments[c], attachmentIndex) + '</div>'
@@ -2201,6 +2262,69 @@
         });
     }
 
+    function renderProfile() {
+        loading('Загрузка профиля…');
+        getJson(api('/rest/api/2/myself'), function (status, text) {
+            var me = null;
+            if (status >= 200 && status < 300) {
+                try {
+                    me = JSON.parse(text);
+                } catch (e) {
+                    me = null;
+                }
+            }
+            if (me) {
+                if (me.displayName) {
+                    userName = String(me.displayName);
+                }
+                userAvatarUrl = pickAvatarUrl(me.avatarUrls) || userAvatarUrl;
+            }
+            var name = (me && me.displayName) || userName || 'Пользователь';
+            var email = (me && (me.emailAddress || me.email)) || '';
+            var key = (me && (me.name || me.key || me.accountId)) || '';
+            var avatar = pickAvatarUrl(me && me.avatarUrls) || userAvatarUrl;
+            var html = ''
+                + '<section class="cp-section" style="margin:0">'
+                +   '<h2>Профиль</h2>'
+                +   '<p class="cp-lead">Данные вашей учётной записи в Jira.</p>'
+                +   '<div class="cp-panel cp-profile">'
+                +     '<div class="cp-profile-head">'
+                +       avatarHtml(avatar, name, 'cp-avatar-profile')
+                +       '<div>'
+                +         '<div class="cp-profile-name">' + escapeHtml(name) + '</div>'
+                +         (email ? '<div class="cp-meta">' + escapeHtml(email) + '</div>' : '')
+                +         (key ? '<div class="cp-meta">' + escapeHtml(String(key)) + '</div>' : '')
+                +       '</div>'
+                +     '</div>'
+                +     '<p class="cp-lead" style="margin:1rem 0 0">Профиль открывается внутри кастомного портала,'
+                +       ' без перехода на штатный JSM.</p>'
+                +   '</div>'
+                + '</section>';
+            loadLayout(function () {
+                render(shell(html, { nav: 'profile' }));
+            });
+        });
+    }
+
+    function loadCurrentUser(done) {
+        getJson(api('/rest/api/2/myself'), function (status, text) {
+            if (status >= 200 && status < 300) {
+                try {
+                    var me = JSON.parse(text);
+                    if (me && me.displayName) {
+                        userName = String(me.displayName);
+                    }
+                    userAvatarUrl = pickAvatarUrl(me && me.avatarUrls) || '';
+                } catch (e) {
+                    // keep servlet-provided name
+                }
+            }
+            if (done) {
+                done();
+            }
+        });
+    }
+
     function route() {
         state.route = parseRoute();
         if (state.route.name === 'desk') {
@@ -2219,12 +2343,18 @@
             renderRequest(state.route.issueKey);
             return;
         }
+        if (state.route.name === 'profile') {
+            renderProfile();
+            return;
+        }
         renderHome();
     }
 
     window.addEventListener('hashchange', route);
     // Always refresh branding from REST so designer saves show up after reload.
     loadBranding(function () {
-        route();
+        loadCurrentUser(function () {
+            route();
+        });
     });
 })();

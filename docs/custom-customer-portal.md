@@ -1,6 +1,6 @@
 # Отдельный пользовательский портал JSM через плагин
 
-## Статус (2.50.3)
+## Статус (2.50.4)
 
 Чеклист продакшена: [production-checklist.md](./production-checklist.md).
 
@@ -20,7 +20,7 @@
 
 Работает в два слоя:
 
-1. **Servlet filter** `after-encoding` на `/servicedesk/customer*` — 302 на кастомный портал (логин `/user/` и ассеты не трогаем).
+1. **Servlet filter** `after-encoding` на `/servicedesk/customer*` — 302 на кастомный портал (логин `/user/login` и ассеты не трогаем; `/user/profile` → `#/profile`).
 2. **JS** `stock-portal-redirect.js` в контексте `customerportal` — запасной путь для SPA, если HTML-хит filter не поймал.
 
 После включения сохраните конструктор и откройте штатный портал в новой вкладке (лучше с очисткой кэша).

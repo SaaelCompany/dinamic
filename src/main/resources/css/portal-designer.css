@@ -470,10 +470,40 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    object-fit: cover;
+    object-fit: contain;
+    object-position: center;
+    padding: 3px;
+    box-sizing: border-box;
     flex: 0 0 auto;
     border: 1px solid var(--pd-line);
     background: #fff;
+}
+
+.pd-page-bg-box {
+    display: grid;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid var(--pd-line);
+    border-radius: 8px;
+    background: #fff;
+    margin-bottom: 8px;
+}
+
+.pd-page-bg-preview {
+    height: 56px;
+    border-radius: 8px;
+    border: 1px solid var(--pd-line);
+    background: #F3F7F8;
+}
+
+.pd-page-bg-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.pd-page-bg-presets button {
+    min-width: 0;
 }
 
 .pd-tile-icon-fallback {

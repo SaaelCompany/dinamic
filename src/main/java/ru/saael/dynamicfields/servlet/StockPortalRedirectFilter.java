@@ -67,9 +67,10 @@ public class StockPortalRedirectFilter implements Filter {
         if (!relative.startsWith("/servicedesk/customer")) {
             return false;
         }
-        // Keep login / signup / profile / REST-ish customer APIs on stock JSM.
+        // Keep login / signup / REST-ish customer APIs on stock JSM.
+        // Profile itself is mapped onto the parallel portal (#/profile).
         if (relative.startsWith("/servicedesk/customer/user/")) {
-            return false;
+            return relative.startsWith("/servicedesk/customer/user/profile");
         }
         if (relative.startsWith("/servicedesk/customer/api/")
                 || relative.startsWith("/servicedesk/customer/assets/")
@@ -125,6 +126,9 @@ public class StockPortalRedirectFilter implements Filter {
         }
         if (relative.contains("/user/requests") || relative.endsWith("/requests")) {
             return "/requests";
+        }
+        if (relative.startsWith("/servicedesk/customer/user/profile")) {
+            return "/profile";
         }
         return "";
     }

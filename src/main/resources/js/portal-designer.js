@@ -808,6 +808,93 @@
             + '<span>' + esc(branding.tagline || 'Подзаголовок бренда') + '</span></div></div>';
     }
 
+    function defaultPageBackground() {
+        return 'linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%)';
+    }
+
+    function pageBackgroundPresets() {
+        return [
+            { label: 'Светлый', value: defaultPageBackground() },
+            { label: 'Бирюза', value: 'linear-gradient(160deg, #E8F6F5 0%, #F3F7F8 55%, #EEF2F6 100%)' },
+            { label: 'Серый', value: '#EEF1F4' },
+            { label: 'Белый', value: '#FFFFFF' },
+            { label: 'Тёплый', value: 'linear-gradient(165deg, #F7F1EA 0%, #F3F7F8 55%, #E7EEF1 100%)' }
+        ];
+    }
+
+    function pageBackgroundMode(bg) {
+        var raw = String(bg || '');
+        if (raw.indexOf('linear-gradient') === 0) {
+            return 'gradient';
+        }
+        if (/^#|^rgb|^hsl/i.test(raw)) {
+            return 'solid';
+        }
+        return raw ? 'custom' : 'gradient';
+    }
+
+    function pageBackgroundEditorHtml() {
+        var bg = branding.pageBackground || defaultPageBackground();
+        var mode = pageBackgroundMode(bg);
+        var g = parseGradient(mode === 'gradient' ? bg : '');
+        var solid = mode === 'solid' ? bg : '#F3F7F8';
+        var presets = pageBackgroundPresets();
+        var html = '<div class="pd-panel-title" style="margin-top:0.75rem">Фон портала</div>';
+        html += '<p class="pd-status">Цвет или градиент всей страницы (не шапки). Сразу видно на артборде.</p>';
+        html += '<div class="pd-page-bg-box">';
+        html += '<div class="pd-page-bg-preview" id="pd-page-bg-preview" style="background:'
+            + esc(bg) + '"></div>';
+        html += '<div class="pd-page-bg-presets" id="pd-page-bg-presets">';
+        var i;
+        for (i = 0; i < presets.length; i++) {
+            html += '<button type="button" class="aui-button" data-page-bg-preset="'
+                + esc(presets[i].value) + '">' + esc(presets[i].label) + '</button>';
+        }
+        html += '</div>';
+        html += '<div class="checkbox"><label><input type="radio" name="pd-page-bg-mode" id="pd-page-bg-mode-solid"'
+            + (mode === 'solid' ? ' checked' : '') + ' value="solid"/> Сплошной цвет</label></div>';
+        html += '<div class="checkbox"><label><input type="radio" name="pd-page-bg-mode" id="pd-page-bg-mode-gradient"'
+            + (mode !== 'solid' ? ' checked' : '') + ' value="gradient"/> Градиент</label></div>';
+        html += '<div id="pd-page-bg-solid-wrap"' + (mode === 'solid' ? '' : ' style="display:none"') + '>'
+            + colorField('Цвет фона', 'pd-page-bg-solid', solid, '#F3F7F8')
+            + '</div>';
+        html += '<div id="pd-page-bg-grad-wrap"' + (mode === 'solid' ? ' style="display:none"' : '') + '>'
+            + '<div class="pd-gradient-box">'
+            + field('Угол °', '<input class="text" type="range" id="pd-page-bg-angle" min="0" max="360" value="'
+                + g.angle + '"/>')
+            + colorField('Цвет 1', 'pd-page-bg-from', g.from, '#F3F7F8')
+            + colorField('Цвет 2', 'pd-page-bg-to', g.to, '#E7EEF1')
+            + '</div></div>';
+        html += field('CSS background (дополнительно)',
+            '<textarea class="textarea" id="pd-page-bg" rows="2" placeholder="или вставьте свой CSS background">'
+            + esc(branding.pageBackground || '') + '</textarea>');
+        html += '</div>';
+        return html;
+    }
+
+    function composePageBackgroundFromControls() {
+        var solidMode = document.getElementById('pd-page-bg-mode-solid');
+        if (solidMode && solidMode.checked) {
+            return val('pd-page-bg-solid') || '#F3F7F8';
+        }
+        var angle = parseInt(val('pd-page-bg-angle'), 10);
+        if (isNaN(angle)) {
+            angle = 165;
+        }
+        return buildGradient(angle, val('pd-page-bg-from') || '#F3F7F8', val('pd-page-bg-to') || '#E7EEF1');
+    }
+
+    function syncPageBackgroundPreview(value) {
+        var preview = document.getElementById('pd-page-bg-preview');
+        if (preview) {
+            preview.style.background = value || defaultPageBackground();
+        }
+        var area = document.getElementById('pd-page-bg');
+        if (area && area.value !== value) {
+            area.value = value || '';
+        }
+    }
+
     function navOrderLabels() {
         return { portals: 'Порталы', requests: 'Мои заявки', profile: 'Профиль' };
     }
@@ -875,8 +962,7 @@
             + '<label>Загрузить логотип</label>'
             + '<input type="file" id="pd-logo-file" accept="image/*"/>'
             + '</div>';
-        html += field('Фон страницы (CSS background)',
-            '<textarea class="textarea" id="pd-page-bg" rows="3">' + esc(branding.pageBackground || '') + '</textarea>');
+        html += pageBackgroundEditorHtml();
         html += '<div class="pd-panel-title" style="margin-top:0.75rem">Шапка (для всех страниц)</div>';
         html += colorField('Фон шапки', 'pd-header-bg', branding.headerBackground || 'rgba(255,255,255,0.92)', '#FFFFFF');
         html += colorField('Текст шапки', 'pd-header-color', branding.headerColor || '#172B4D', '#172B4D');
@@ -1230,7 +1316,14 @@
         if (document.getElementById('pd-css')) {
             branding.customCss = val('pd-css');
         }
-        if (document.getElementById('pd-page-bg')) {
+        if (document.activeElement && document.activeElement.id === 'pd-page-bg') {
+            branding.pageBackground = val('pd-page-bg');
+            syncPageBackgroundPreview(branding.pageBackground);
+        } else if (document.getElementById('pd-page-bg-mode-solid')
+                || document.getElementById('pd-page-bg-mode-gradient')) {
+            branding.pageBackground = composePageBackgroundFromControls();
+            syncPageBackgroundPreview(branding.pageBackground);
+        } else if (document.getElementById('pd-page-bg')) {
             branding.pageBackground = val('pd-page-bg');
         }
         if (document.getElementById('pd-header-bg')) {
@@ -1557,7 +1650,8 @@
             }
         }
         ['pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah',
-            'pd-page-bg', 'pd-header-bg', 'pd-header-color', 'pd-header-border', 'pd-header-radius',
+            'pd-page-bg', 'pd-page-bg-solid', 'pd-page-bg-from', 'pd-page-bg-to', 'pd-page-bg-angle',
+            'pd-header-bg', 'pd-header-color', 'pd-header-border', 'pd-header-radius',
             'pd-site-btn-bg', 'pd-site-btn-color', 'pd-site-btn-radius',
             'pd-show-brand-name', 'pd-brand-compact', 'pd-header-fit'].forEach(function (id) {
             var node = document.getElementById(id);
@@ -1568,10 +1662,103 @@
         });
         syncColorPair('pd-accent');
         syncColorPair('pd-ink');
+        syncColorPair('pd-page-bg-solid');
+        syncColorPair('pd-page-bg-from');
+        syncColorPair('pd-page-bg-to');
         syncColorPair('pd-header-bg');
         syncColorPair('pd-header-color');
         syncColorPair('pd-site-btn-bg');
         syncColorPair('pd-site-btn-color');
+        function setPageBgMode(mode) {
+            var solidWrap = document.getElementById('pd-page-bg-solid-wrap');
+            var gradWrap = document.getElementById('pd-page-bg-grad-wrap');
+            if (solidWrap) {
+                solidWrap.style.display = mode === 'solid' ? '' : 'none';
+            }
+            if (gradWrap) {
+                gradWrap.style.display = mode === 'solid' ? 'none' : '';
+            }
+            onSite();
+        }
+        var modeSolid = document.getElementById('pd-page-bg-mode-solid');
+        var modeGrad = document.getElementById('pd-page-bg-mode-gradient');
+        if (modeSolid) {
+            modeSolid.addEventListener('change', function () {
+                if (modeSolid.checked) {
+                    setPageBgMode('solid');
+                }
+            });
+        }
+        if (modeGrad) {
+            modeGrad.addEventListener('change', function () {
+                if (modeGrad.checked) {
+                    setPageBgMode('gradient');
+                }
+            });
+        }
+        var presetsHost = document.getElementById('pd-page-bg-presets');
+        if (presetsHost) {
+            presetsHost.onclick = function (evt) {
+                var preset = evt.target.getAttribute && evt.target.getAttribute('data-page-bg-preset');
+                if (!preset) {
+                    return;
+                }
+                branding.pageBackground = preset;
+                var area = document.getElementById('pd-page-bg');
+                if (area) {
+                    area.value = preset;
+                }
+                var isSolid = pageBackgroundMode(preset) === 'solid';
+                if (modeSolid) {
+                    modeSolid.checked = isSolid;
+                }
+                if (modeGrad) {
+                    modeGrad.checked = !isSolid;
+                }
+                if (isSolid) {
+                    var solid = document.getElementById('pd-page-bg-solid');
+                    var solidSw = document.getElementById('pd-page-bg-solid-swatch');
+                    if (solid) {
+                        solid.value = preset;
+                    }
+                    if (solidSw) {
+                        solidSw.value = hexForPicker(preset, '#F3F7F8');
+                    }
+                } else {
+                    var g = parseGradient(preset);
+                    var angle = document.getElementById('pd-page-bg-angle');
+                    var from = document.getElementById('pd-page-bg-from');
+                    var to = document.getElementById('pd-page-bg-to');
+                    var fromSw = document.getElementById('pd-page-bg-from-swatch');
+                    var toSw = document.getElementById('pd-page-bg-to-swatch');
+                    if (angle) {
+                        angle.value = g.angle;
+                    }
+                    if (from) {
+                        from.value = g.from;
+                    }
+                    if (to) {
+                        to.value = g.to;
+                    }
+                    if (fromSw) {
+                        fromSw.value = hexForPicker(g.from, '#F3F7F8');
+                    }
+                    if (toSw) {
+                        toSw.value = hexForPicker(g.to, '#E7EEF1');
+                    }
+                }
+                setPageBgMode(isSolid ? 'solid' : 'gradient');
+            };
+        }
+        var pageBgArea = document.getElementById('pd-page-bg');
+        if (pageBgArea) {
+            pageBgArea.addEventListener('change', function () {
+                branding.pageBackground = pageBgArea.value;
+                syncPageBackgroundPreview(pageBgArea.value);
+                dirty = true;
+                renderCanvas();
+            });
+        }
         function linkSiteRange(rangeId, inputId) {
             var range = document.getElementById(rangeId);
             var input = document.getElementById(inputId);

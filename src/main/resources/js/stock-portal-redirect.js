@@ -10,7 +10,9 @@
     if (path.indexOf('/servicedesk/customer') === -1) {
         return;
     }
-    if (path.indexOf('/servicedesk/customer/user/') !== -1) {
+    // Keep login/signup on stock JSM; profile is remapped onto the custom portal.
+    if (path.indexOf('/servicedesk/customer/user/') !== -1
+            && path.indexOf('/servicedesk/customer/user/profile') === -1) {
         return;
     }
     if (/\.(js|css|map|png|svg|jpe?g|gif|woff2?|ttf|ico)$/i.test(path)) {
@@ -44,6 +46,9 @@
         }
         if (/\/requests/.test(pathname)) {
             return '/requests';
+        }
+        if (/\/user\/profile/.test(pathname)) {
+            return '/profile';
         }
         return '';
     }

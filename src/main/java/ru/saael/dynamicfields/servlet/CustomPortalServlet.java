@@ -68,7 +68,8 @@ public class CustomPortalServlet extends HttpServlet {
         context.put("pageBackground", escapeHtml(branding.getPageBackground()));
         context.put("brandingJson", escapeHtml(brandingService.toJson(branding)));
         context.put("userDisplayName", escapeHtml(displayName()));
-        context.put("profileUrl", request.getContextPath() + "/servicedesk/customer/user/profile");
+        // Stay inside the parallel portal SPA — stock /user/profile opens the old JSM shell.
+        context.put("profileUrl", request.getContextPath() + CustomPortalServlet.PATH + "#/profile");
 
         pageBuilderService.assembler().resources().requireWebResource(RESOURCES);
         response.setContentType("text/html;charset=utf-8");
