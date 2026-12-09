@@ -3,6 +3,7 @@ package ru.saael.dynamicfields.service;
 import com.atlassian.event.api.EventPublisher;
 import com.atlassian.jira.event.issue.IssueEvent;
 import com.atlassian.jira.event.type.EventDispatchOption;
+import com.atlassian.jira.exception.RemoveException;
 import com.atlassian.jira.issue.CustomFieldManager;
 import com.atlassian.jira.issue.Issue;
 import com.atlassian.jira.issue.IssueManager;
@@ -10,10 +11,17 @@ import com.atlassian.jira.issue.context.GlobalIssueContext;
 import com.atlassian.jira.issue.context.JiraContextNode;
 import com.atlassian.jira.issue.customfields.CustomFieldSearcher;
 import com.atlassian.jira.issue.customfields.CustomFieldType;
+import com.atlassian.jira.issue.customfields.manager.OptionsManager;
+import com.atlassian.jira.issue.customfields.option.Option;
+import com.atlassian.jira.issue.customfields.option.Options;
 import com.atlassian.jira.issue.fields.CustomField;
+import com.atlassian.jira.issue.fields.config.FieldConfig;
+import com.atlassian.jira.issue.fields.config.FieldConfigScheme;
 import com.atlassian.jira.issue.fields.FieldManager;
 import com.atlassian.jira.issue.index.IssueIndexingService;
 import com.atlassian.jira.issue.issuetype.IssueType;
+import com.atlassian.jira.issue.priority.Priority;
+import com.atlassian.jira.ofbiz.OfBizDelegator;
 import com.atlassian.jira.user.ApplicationUser;
 import com.atlassian.plugin.spring.scanner.annotation.imports.ComponentImport;
 import org.ofbiz.core.entity.GenericEntityException;
@@ -23,57 +31,85 @@ import ru.saael.dynamicfields.model.FormBlock;
 import ru.saael.dynamicfields.model.FormField;
 import ru.saael.dynamicfields.model.RulesConfig;
 
+import org.ofbiz.core.entity.GenericValue;
+
 import javax.inject.Inject;
 import javax.inject.Named;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Turns each portal question into a Jira text field named after the question,
- * then copies the customer's answer into that field.
+ * Turns each portal question into a Jira field of the same kind, named after the question,
+ * copies the customer's answer into that field, and deletes the Jira field
+ * when the question is removed from the saved form.
+ * A field that already existed in Jira is never created again and never deleted.
  */
 @Named
 public class IssueFieldSync {
 
     private static final Logger log = LoggerFactory.getLogger(IssueFieldSync.class);
 
-    static final String TYPE_KEY = "com.atlassian.jira.plugin.system.customfieldtypes:textarea";
-    static final String SEARCHER_KEY = "com.atlassian.jira.plugin.system.customfieldtypes:textsearcher";
+    private static final String SYSTEM = "com.atlassian.jira.plugin.system.customfieldtypes:";
+
+    static final String TEXT_TYPE = SYSTEM + "textfield";
+    static final String TYPE_KEY = SYSTEM + "textarea";
+    static final String DATE_TYPE = SYSTEM + "datepicker";
+    static final String DATETIME_TYPE = SYSTEM + "datetime";
+    static final String NUMBER_TYPE = SYSTEM + "float";
+    static final String URL_TYPE = SYSTEM + "url";
+    static final String SELECT_TYPE = SYSTEM + "select";
+    static final String RADIO_TYPE = SYSTEM + "radiobuttons";
+    static final String MULTI_TYPE = SYSTEM + "multiselect";
+    static final String CHECKBOX_TYPE = SYSTEM + "multicheckboxes";
+
+    static final String SEARCHER_KEY = SYSTEM + "textsearcher";
+    static final String DATE_SEARCHER = SYSTEM + "daterange";
+    static final String DATETIME_SEARCHER = SYSTEM + "datetimerange";
+    static final String NUMBER_SEARCHER = SYSTEM + "exactnumber";
+    static final String URL_SEARCHER = SYSTEM + "exacttextsearcher";
+    static final String CHECKBOX_SEARCHER = SYSTEM + "multiselectsearcher";
 
     private final CustomFieldManager customFieldManager;
+    private final OptionsManager optionsManager;
     private final FieldManager fieldManager;
     private final IssueManager issueManager;
     private final IssueIndexingService indexingService;
     private final EventPublisher eventPublisher;
+    private final OfBizDelegator ofBizDelegator;
 
     @Inject
     public IssueFieldSync(@ComponentImport CustomFieldManager customFieldManager,
+                          @ComponentImport OptionsManager optionsManager,
                           @ComponentImport FieldManager fieldManager,
                           @ComponentImport IssueManager issueManager,
                           @ComponentImport IssueIndexingService indexingService,
-                          @ComponentImport EventPublisher eventPublisher) {
+                          @ComponentImport EventPublisher eventPublisher,
+                          @ComponentImport OfBizDelegator ofBizDelegator) {
         this.customFieldManager = customFieldManager;
+        this.optionsManager = optionsManager;
         this.fieldManager = fieldManager;
         this.issueManager = issueManager;
         this.indexingService = indexingService;
         this.eventPublisher = eventPublisher;
+        this.ofBizDelegator = ofBizDelegator;
     }
 
     /**
-     * Creates or renames the Jira field for every question and stores its id on the question.
+     * Creates or renames the Jira field for every question, stores its id on the question,
+     * then removes Jira fields whose questions are no longer in the form.
      */
     public void ensureFields(RulesConfig config) throws InvalidRulesException {
-        CustomFieldType type = customFieldManager.getCustomFieldType(TYPE_KEY);
-        CustomFieldSearcher searcher = customFieldManager.getCustomFieldSearcher(SEARCHER_KEY);
-        if (searcher == null && type != null) {
-            searcher = customFieldManager.getDefaultSearcher(type);
-        }
-        if (type == null || searcher == null) {
+        if (customFieldManager.getCustomFieldType(TYPE_KEY) == null) {
             throw new InvalidRulesException(Collections.singletonList(
                     "Jira text field type is not available, so the questions cannot become issue fields"));
         }
@@ -90,8 +126,11 @@ public class IssueFieldSync {
                     if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
                         continue;
                     }
+                    if (field.getPortalFieldId() != null && field.getPortalFieldId().trim().length() > 0) {
+                        continue;
+                    }
                     try {
-                        bind(block.getId(), field, type, searcher, reserved);
+                        bind(block.getId(), field, reserved);
                     } catch (GenericEntityException e) {
                         errors.add("Cannot create the Jira field for \"" + display(field) + "\": " + e.getMessage());
                     } catch (RuntimeException e) {
@@ -103,15 +142,132 @@ public class IssueFieldSync {
         if (!errors.isEmpty()) {
             throw new InvalidRulesException(errors);
         }
+        removeGoneFields(config, errors);
         customFieldManager.refresh();
         fieldManager.refresh();
+        if (!errors.isEmpty()) {
+            throw new InvalidRulesException(errors);
+        }
+    }
+
+    /**
+     * Deletes textarea fields this plugin created for questions that are not in {@code config}.
+     * A field is ours when its description is {@code sdf:blockId:fieldId}. Other custom fields stay.
+     */
+    private void removeGoneFields(RulesConfig config, List<String> errors) {
+        if (config == null || config.getBlocks() == null) {
+            return;
+        }
+        Set<String> kept = keptMarkers(config);
+        Set<String> existingIds = existingFieldIds(config);
+        List<CustomField> existing = customFieldManager.getCustomFieldObjects();
+        if (existing == null || existing.isEmpty()) {
+            return;
+        }
+        List<CustomField> snapshot = new ArrayList<CustomField>(existing);
+        for (int i = 0; i < snapshot.size(); i++) {
+            CustomField candidate = snapshot.get(i);
+            if (candidate == null || existingIds.contains(candidate.getId())) {
+                continue;
+            }
+            if (!ownedByPlugin(candidate) || !orphan(candidate.getDescription(), kept)) {
+                continue;
+            }
+            try {
+                customFieldManager.removeCustomField(candidate);
+                log.info("Removed Jira field {} ({}) because its portal question was deleted",
+                        candidate.getId(), candidate.getName());
+            } catch (RemoveException e) {
+                errors.add(deleteError(candidate, e.getMessage()));
+            } catch (RuntimeException e) {
+                errors.add(deleteError(candidate, e.getMessage()));
+            }
+        }
+    }
+
+    private static boolean ownedByPlugin(CustomField field) {
+        if (field.getDescription() == null || !field.getDescription().startsWith("sdf:")) {
+            return false;
+        }
+        if (field.getCustomFieldType() == null || field.getCustomFieldType().getKey() == null) {
+            return false;
+        }
+        return pluginType(field.getCustomFieldType().getKey());
+    }
+
+    private static String deleteError(CustomField field, String message) {
+        String name = field.getName() == null || field.getName().trim().isEmpty() ? field.getId() : field.getName();
+        return "Cannot delete the Jira field \"" + name + "\": " + message;
+    }
+
+    /**
+     * Markers of questions that must keep their Jira field. A blank question id was never bound.
+     */
+    static Set<String> keptMarkers(RulesConfig config) {
+        Set<String> kept = new HashSet<String>();
+        if (config == null || config.getBlocks() == null) {
+            return kept;
+        }
+        for (int b = 0; b < config.getBlocks().size(); b++) {
+            FormBlock block = config.getBlocks().get(b);
+            if (block == null || block.getFields() == null) {
+                continue;
+            }
+            for (int i = 0; i < block.getFields().size(); i++) {
+                FormField field = block.getFields().get(i);
+                if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
+                    continue;
+                }
+                kept.add(marker(block.getId(), field.getId()));
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * Jira fields placed on the canvas as existing fields. Removing the node must not delete them.
+     * Only a field this plugin created, marked {@code sdf:blockId:fieldId}, can be removed.
+     */
+    static Set<String> existingFieldIds(RulesConfig config) {
+        Set<String> ids = new HashSet<String>();
+        if (config == null || config.getBlocks() == null) {
+            return ids;
+        }
+        for (int b = 0; b < config.getBlocks().size(); b++) {
+            FormBlock block = config.getBlocks().get(b);
+            if (block == null || block.getFields() == null) {
+                continue;
+            }
+            for (int i = 0; i < block.getFields().size(); i++) {
+                FormField field = block.getFields().get(i);
+                if (field == null || field.getPortalFieldId() == null) {
+                    continue;
+                }
+                String id = field.getPortalFieldId().trim();
+                if (!id.isEmpty()) {
+                    ids.add(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * True when {@code description} is a marker of a question that is no longer saved.
+     * Descriptions this plugin did not write are never orphans.
+     */
+    static boolean orphan(String description, Set<String> kept) {
+        if (description == null || !description.startsWith("sdf:")) {
+            return false;
+        }
+        return kept == null || !kept.contains(description);
     }
 
     /**
      * Writes each answer into its Jira field and publishes an issue-updated event
      * so an automation rule can see the values.
      */
-    public void writeAnswers(Issue issue, RulesConfig form, Map<String, List<String>> values, ApplicationUser user) {
+    public void writeAnswers(Issue issue, RulesConfig form, Map<String, Map<String, List<String>>> blocks, ApplicationUser user) {
         if (issue == null || form == null || form.getBlocks() == null) {
             return;
         }
@@ -121,6 +277,7 @@ public class IssueFieldSync {
             if (block == null || block.getFields() == null) {
                 continue;
             }
+            Map<String, List<String>> values = blocks == null || block.getId() == null ? null : blocks.get(block.getId());
             for (int i = 0; i < block.getFields().size(); i++) {
                 FormField field = block.getFields().get(i);
                 if (field == null) {
@@ -130,12 +287,11 @@ public class IssueFieldSync {
                 if (customField == null) {
                     continue;
                 }
-                String next = text(values == null ? null : values.get(field.getId()));
-                if (same(customField, issue, next)) {
-                    continue;
-                }
+                List<String> selected = values == null ? null : values.get(field.getId());
                 try {
-                    update(customField, issue, next);
+                    if (!writeStored(customField, field, issue, selected)) {
+                        continue;
+                    }
                     changed = true;
                 } catch (RuntimeException e) {
                     log.warn("Cannot write portal answer into {} on {}", customField.getId(), issue.getKey(), e);
@@ -165,9 +321,52 @@ public class IssueFieldSync {
         }
     }
 
-    private void bind(String blockId, FormField field, CustomFieldType type, CustomFieldSearcher searcher, Set<String> reserved)
-            throws GenericEntityException {
+    private void bind(String blockId, FormField field, Set<String> reserved) throws GenericEntityException {
+        String wanted = fieldTypeKey(field.getType());
         CustomField current = locate(blockId, field);
+        CustomFieldType type = customFieldManager.getCustomFieldType(wanted);
+        String searcherKey = searcherKeyFor(field.getType());
+        if (type == null) {
+            type = customFieldManager.getCustomFieldType(TYPE_KEY);
+            searcherKey = SEARCHER_KEY;
+            wanted = TYPE_KEY;
+        }
+        Map<Long, List<String>> carried = null;
+        if (current != null && !sameType(current, wanted)) {
+            if (keepStoredType(typeKey(current), wanted)) {
+                log.info("Keeping {} for \"{}\" so the stored text stays", current.getId(), display(field));
+            } else {
+                Map<Long, List<String>> snapshot = snapshotValues(current);
+                if (snapshot == null || !canMove(field.getType(), snapshot, field.getOptions())) {
+                    log.warn("Keeping {} for \"{}\" so existing answers are not lost", current.getId(), display(field));
+                } else {
+                    try {
+                        customFieldManager.removeCustomField(current);
+                        log.info("Replacing {} with {} and moving {} stored answer(s) for \"{}\"",
+                                current.getId(), wanted, Integer.valueOf(snapshot.size()), display(field));
+                        carried = snapshot;
+                        current = null;
+                        customFieldManager.refresh();
+                    } catch (RemoveException e) {
+                        log.warn("Cannot replace {}: {}", current.getId(), e.getMessage());
+                    }
+                }
+            }
+        }
+        CustomFieldSearcher searcher = customFieldManager.getCustomFieldSearcher(searcherKey);
+        if (searcher == null && type != null) {
+            searcher = customFieldManager.getDefaultSearcher(type);
+        }
+        if (current != null && !sameType(current, wanted)) {
+            type = current.getCustomFieldType();
+            CustomFieldSearcher kept = type == null ? null : customFieldManager.getDefaultSearcher(type);
+            if (kept != null) {
+                searcher = kept;
+            }
+        }
+        if (type == null || searcher == null) {
+            throw new GenericEntityException("Jira field type is not available");
+        }
         Set<String> taken = new HashSet<String>(reserved);
         List<CustomField> existing = customFieldManager.getCustomFieldObjects();
         for (int i = 0; i < existing.size(); i++) {
@@ -194,6 +393,611 @@ public class IssueFieldSync {
             log.info("Renamed Jira field {} to {}", current.getId(), name);
         }
         field.setJiraFieldId(current.getId());
+        if (options(field.getType()) && optionField(current)) {
+            syncOptions(current, field.getOptions());
+        }
+        if (carried != null) {
+            restore(current, field, carried);
+        }
+    }
+
+    /**
+     * A text question that already lives in a text or text-area field stays there.
+     * Replacing it would drop the answers already stored on requests.
+     */
+    static boolean keepStoredType(String current, String wanted) {
+        return textFamily(current) && textFamily(wanted);
+    }
+
+    static boolean textFamily(String typeKey) {
+        return TEXT_TYPE.equals(typeKey) || TYPE_KEY.equals(typeKey);
+    }
+
+    /**
+     * @return {@code false} when a stored answer cannot be written into the new field type
+     */
+    static boolean canMove(String questionType, Map<Long, List<String>> snapshot, List<String> options) {
+        if (snapshot == null) {
+            return false;
+        }
+        for (List<String> stored : snapshot.values()) {
+            if (movedValues(questionType, stored, options) == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Values to write into the new field. {@code null} means at least one stored answer does not fit.
+     */
+    static List<String> movedValues(String questionType, List<String> stored, List<String> options) {
+        List<String> source = stored == null ? new ArrayList<String>() : stored;
+        if (FormField.DATE.equals(questionType)) {
+            return parses(source, true, false, false) ? source : null;
+        }
+        if (FormField.DATETIME.equals(questionType)) {
+            return parses(source, false, true, false) ? source : null;
+        }
+        if (FormField.NUMBER.equals(questionType)) {
+            return parses(source, false, false, true) ? source : null;
+        }
+        if (FormField.URL.equals(questionType)) {
+            for (int i = 0; i < source.size(); i++) {
+                String text = source.get(i) == null ? "" : source.get(i).trim();
+                if (!text.isEmpty() && !looksLikeUrl(text)) {
+                    return null;
+                }
+            }
+            return source;
+        }
+        if (options(questionType)) {
+            return optionPieces(questionType, source, options);
+        }
+        return source;
+    }
+
+    private static boolean parses(List<String> source, boolean date, boolean dateTime, boolean number) {
+        for (int i = 0; i < source.size(); i++) {
+            String text = source.get(i) == null ? "" : source.get(i).trim();
+            if (text.isEmpty()) {
+                continue;
+            }
+            try {
+                if (date) {
+                    parseDate(text);
+                } else if (dateTime) {
+                    parseDateTime(text);
+                } else if (number) {
+                    parseNumber(text);
+                }
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean looksLikeUrl(String value) {
+        String text = value.toLowerCase();
+        return text.startsWith("http://") || text.startsWith("https://") || text.startsWith("mailto:");
+    }
+
+    private static List<String> optionPieces(String questionType, List<String> stored, List<String> options) {
+        Set<String> allowed = new HashSet<String>();
+        if (options != null) {
+            for (int i = 0; i < options.size(); i++) {
+                String text = optionText(options.get(i));
+                if (!text.isEmpty()) {
+                    allowed.add(text);
+                }
+            }
+        }
+        List<String> out = new ArrayList<String>();
+        for (int i = 0; i < stored.size(); i++) {
+            String text = optionText(stored.get(i));
+            if (text.isEmpty()) {
+                continue;
+            }
+            if (allowed.contains(text)) {
+                if (!out.contains(text)) {
+                    out.add(text);
+                }
+                continue;
+            }
+            if (!checks(questionType) || text.indexOf(", ") < 0) {
+                return null;
+            }
+            String[] parts = text.split(", ");
+            for (int p = 0; p < parts.length; p++) {
+                String part = optionText(parts[p]);
+                if (part.isEmpty() || !allowed.contains(part)) {
+                    return null;
+                }
+                if (!out.contains(part)) {
+                    out.add(part);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String optionText(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.length() > 255) {
+            text = text.substring(0, 255);
+        }
+        return text;
+    }
+
+    private Map<Long, List<String>> snapshotValues(CustomField field) {
+        if (field == null || field.getIdAsLong() == null || ofBizDelegator == null) {
+            return null;
+        }
+        try {
+            Map<String, Object> where = new HashMap<String, Object>();
+            where.put("customfield", field.getIdAsLong());
+            List<GenericValue> rows = ofBizDelegator.findByAnd("CustomFieldValue", where);
+            Set<Long> issueIds = new LinkedHashSet<Long>();
+            if (rows != null) {
+                for (int i = 0; i < rows.size(); i++) {
+                    GenericValue row = rows.get(i);
+                    Long issueId = row == null ? null : row.getLong("issue");
+                    if (issueId != null) {
+                        issueIds.add(issueId);
+                    }
+                }
+            }
+            Map<Long, List<String>> snapshot = new LinkedHashMap<Long, List<String>>();
+            for (Long issueId : issueIds) {
+                Issue issue = issueManager.getIssueObject(issueId);
+                if (issue == null) {
+                    continue;
+                }
+                List<String> texts = textsOf(field.getValue(issue));
+                if (!texts.isEmpty()) {
+                    snapshot.put(issueId, texts);
+                }
+            }
+            return snapshot;
+        } catch (RuntimeException e) {
+            log.warn("Cannot read stored answers of {}", field.getId(), e);
+            return null;
+        }
+    }
+
+    private void restore(CustomField field, FormField question, Map<Long, List<String>> snapshot) {
+        for (Map.Entry<Long, List<String>> entry : snapshot.entrySet()) {
+            Issue issue = issueManager.getIssueObject(entry.getKey());
+            if (issue == null) {
+                continue;
+            }
+            List<String> values = movedValues(question.getType(), entry.getValue(), question.getOptions());
+            if (values == null) {
+                continue;
+            }
+            try {
+                writeStored(field, question, issue, values);
+                indexingService.reIndex(issue);
+            } catch (RuntimeException e) {
+                log.warn("Cannot move an answer of {} onto {}", field.getId(), issue.getKey(), e);
+            } catch (com.atlassian.jira.issue.index.IndexException e) {
+                log.warn("Cannot reindex {} after moving {}", issue.getKey(), field.getId(), e);
+            }
+        }
+    }
+
+    /**
+     * Values of an existing Jira field that a condition on the canvas can see.
+     */
+    public Map<String, List<String>> portalAnswers(Issue issue, RulesConfig form) {
+        Map<String, List<String>> values = new LinkedHashMap<String, List<String>>();
+        if (issue == null) {
+            return values;
+        }
+        Set<String> ids = RequiredAnswers.portalIds(form);
+        for (String id : ids) {
+            values.put(id, readIssueField(issue, id));
+        }
+        return values;
+    }
+
+    private List<String> readIssueField(Issue issue, String fieldId) {
+        CustomField customField = customFieldManager.getCustomFieldObject(fieldId);
+        if (customField != null) {
+            return textsOf(customField.getValue(issue));
+        }
+        if ("priority".equals(fieldId)) {
+            Priority priority = issue.getPriority();
+            if (priority != null && priority.getName() != null) {
+                return Collections.singletonList(priority.getName());
+            }
+        }
+        return Collections.emptyList();
+    }
+
+    static List<String> textsOf(Object value) {
+        List<String> out = new ArrayList<String>();
+        collectTexts(value, out);
+        return out;
+    }
+
+    private static void collectTexts(Object value, List<String> out) {
+        if (value == null) {
+            return;
+        }
+        if (value instanceof Option) {
+            String text = ((Option) value).getValue();
+            if (text != null && text.trim().length() > 0) {
+                out.add(text.trim());
+            }
+            return;
+        }
+        if (value instanceof Collection) {
+            for (Object item : (Collection<?>) value) {
+                collectTexts(item, out);
+            }
+            return;
+        }
+        if (value instanceof Map) {
+            for (Object item : ((Map<?, ?>) value).values()) {
+                collectTexts(item, out);
+            }
+            return;
+        }
+        if (value instanceof Date) {
+            out.add(formatDate((Date) value));
+            return;
+        }
+        if (value instanceof Number) {
+            out.add(plainNumber((Number) value));
+            return;
+        }
+        String text = String.valueOf(value).trim();
+        if (!text.isEmpty()) {
+            out.add(text);
+        }
+    }
+
+    private static String formatDate(Date date) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(date);
+        String day = String.format("%04d-%02d-%02d",
+                Integer.valueOf(calendar.get(Calendar.YEAR)),
+                Integer.valueOf(calendar.get(Calendar.MONTH) + 1),
+                Integer.valueOf(calendar.get(Calendar.DAY_OF_MONTH)));
+        int hour = calendar.get(Calendar.HOUR_OF_DAY);
+        int minute = calendar.get(Calendar.MINUTE);
+        int second = calendar.get(Calendar.SECOND);
+        if (hour == 0 && minute == 0 && second == 0) {
+            return day;
+        }
+        return day + String.format("T%02d:%02d", Integer.valueOf(hour), Integer.valueOf(minute));
+    }
+
+    private static String plainNumber(Number number) {
+        double value = number.doubleValue();
+        if (!Double.isInfinite(value) && value == Math.rint(value)) {
+            return String.valueOf(number.longValue());
+        }
+        return String.valueOf(value);
+    }
+
+    private boolean writeStored(CustomField customField, FormField field, Issue issue, List<String> selected) {
+        if (options(field.getType()) && optionField(customField)) {
+            if (multiField(customField)) {
+                if (sameChoices(customField, issue, selected)) {
+                    return false;
+                }
+                updateChoices(customField, issue, selected);
+            } else if (sameSingle(customField, issue, selected)) {
+                return false;
+            } else {
+                updateSingle(customField, issue, selected);
+            }
+        } else {
+            Object next = scalar(customField, selected);
+            if (sameObject(customField, issue, next)) {
+                return false;
+            }
+            updateObject(customField, issue, next);
+        }
+        return true;
+    }
+
+    private static String typeKey(CustomField field) {
+        if (field == null || field.getCustomFieldType() == null) {
+            return "";
+        }
+        return field.getCustomFieldType().getKey() == null ? "" : field.getCustomFieldType().getKey();
+    }
+
+    /**
+     * Question fields in form order. The issue screen uses this order.
+     */
+    public List<CustomField> questionFields(RulesConfig config) {
+        List<CustomField> found = new ArrayList<CustomField>();
+        if (config == null || config.getBlocks() == null) {
+            return found;
+        }
+        for (int b = 0; b < config.getBlocks().size(); b++) {
+            FormBlock block = config.getBlocks().get(b);
+            if (block == null || block.getFields() == null) {
+                continue;
+            }
+            for (int i = 0; i < block.getFields().size(); i++) {
+                FormField field = block.getFields().get(i);
+                if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
+                    continue;
+                }
+                if (field.getPortalFieldId() != null && field.getPortalFieldId().trim().length() > 0) {
+                    continue;
+                }
+                CustomField customField = locate(block.getId(), field);
+                if (customField != null) {
+                    found.add(customField);
+                }
+            }
+        }
+        return found;
+    }
+
+    static boolean checks(String questionType) {
+        return FormField.CHECKBOX.equals(questionType) || FormField.MULTISELECT.equals(questionType);
+    }
+
+    static boolean options(String questionType) {
+        return checks(questionType) || FormField.SELECT.equals(questionType) || FormField.RADIO.equals(questionType);
+    }
+
+    /**
+     * Jira custom field type for a question. Time has no field of its own in Jira, so it is a text field.
+     * An unknown type stays a text area, which is what older versions of this plugin created.
+     */
+    static String fieldTypeKey(String questionType) {
+        if (FormField.TEXT.equals(questionType) || FormField.TIME.equals(questionType)) {
+            return TEXT_TYPE;
+        }
+        if (FormField.DATE.equals(questionType)) {
+            return DATE_TYPE;
+        }
+        if (FormField.DATETIME.equals(questionType)) {
+            return DATETIME_TYPE;
+        }
+        if (FormField.NUMBER.equals(questionType)) {
+            return NUMBER_TYPE;
+        }
+        if (FormField.URL.equals(questionType)) {
+            return URL_TYPE;
+        }
+        if (FormField.SELECT.equals(questionType)) {
+            return SELECT_TYPE;
+        }
+        if (FormField.RADIO.equals(questionType)) {
+            return RADIO_TYPE;
+        }
+        if (FormField.MULTISELECT.equals(questionType)) {
+            return MULTI_TYPE;
+        }
+        if (FormField.CHECKBOX.equals(questionType)) {
+            return CHECKBOX_TYPE;
+        }
+        return TYPE_KEY;
+    }
+
+    static String searcherKeyFor(String questionType) {
+        String type = fieldTypeKey(questionType);
+        if (DATE_TYPE.equals(type)) {
+            return DATE_SEARCHER;
+        }
+        if (DATETIME_TYPE.equals(type)) {
+            return DATETIME_SEARCHER;
+        }
+        if (NUMBER_TYPE.equals(type)) {
+            return NUMBER_SEARCHER;
+        }
+        if (URL_TYPE.equals(type)) {
+            return URL_SEARCHER;
+        }
+        if (SELECT_TYPE.equals(type) || RADIO_TYPE.equals(type) || MULTI_TYPE.equals(type) || CHECKBOX_TYPE.equals(type)) {
+            return CHECKBOX_SEARCHER;
+        }
+        return SEARCHER_KEY;
+    }
+
+    /**
+     * Types this plugin creates. A Jira field is removed only when its description is an {@code sdf:}
+     * marker and its type is one of these. Any other field, including one placed on the canvas as an
+     * existing field, stays.
+     */
+    static boolean pluginType(String typeKey) {
+        return TEXT_TYPE.equals(typeKey) || TYPE_KEY.equals(typeKey)
+                || DATE_TYPE.equals(typeKey) || DATETIME_TYPE.equals(typeKey)
+                || NUMBER_TYPE.equals(typeKey) || URL_TYPE.equals(typeKey)
+                || SELECT_TYPE.equals(typeKey) || RADIO_TYPE.equals(typeKey)
+                || MULTI_TYPE.equals(typeKey) || CHECKBOX_TYPE.equals(typeKey);
+    }
+
+    private static boolean sameType(CustomField field, String typeKey) {
+        return field != null && field.getCustomFieldType() != null && typeKey.equals(field.getCustomFieldType().getKey());
+    }
+
+    private static boolean optionField(CustomField field) {
+        return sameType(field, SELECT_TYPE) || sameType(field, RADIO_TYPE)
+                || sameType(field, MULTI_TYPE) || sameType(field, CHECKBOX_TYPE);
+    }
+
+    private static boolean multiField(CustomField field) {
+        return sameType(field, MULTI_TYPE) || sameType(field, CHECKBOX_TYPE);
+    }
+
+    private void syncOptions(CustomField field, List<String> wanted) {
+        FieldConfig config = onlyConfig(field);
+        if (config == null || wanted == null) {
+            return;
+        }
+        Options options = optionsManager.getOptions(config);
+        if (options == null) {
+            return;
+        }
+        List<String> keep = new ArrayList<String>();
+        for (int i = 0; i < wanted.size(); i++) {
+            String value = optionText(wanted.get(i));
+            if (!value.isEmpty() && !keep.contains(value)) {
+                keep.add(value);
+            }
+        }
+        for (int i = 0; i < keep.size(); i++) {
+            String value = keep.get(i);
+            Option option = findOption(options, value);
+            if (option == null) {
+                optionsManager.createOption(config, null, Long.valueOf(i), value);
+            } else {
+                if (Boolean.TRUE.equals(option.getDisabled())) {
+                    optionsManager.enableOption(option);
+                }
+                if (option.getSequence() == null || option.getSequence().longValue() != i) {
+                    option.setSequence(Long.valueOf(i));
+                    option.store();
+                }
+            }
+        }
+        options = optionsManager.getOptions(config);
+        if (options == null) {
+            return;
+        }
+        List<Option> existing = options.getRootOptions();
+        if (existing == null) {
+            return;
+        }
+        for (int i = 0; i < existing.size(); i++) {
+            Option option = existing.get(i);
+            if (option == null || option.getValue() == null) {
+                continue;
+            }
+            if (!keep.contains(option.getValue()) && !Boolean.TRUE.equals(option.getDisabled())) {
+                optionsManager.disableOption(option);
+            }
+        }
+    }
+
+    private static Option findOption(Options options, String value) {
+        Option found = options.getOptionForValue(value, null);
+        if (found != null) {
+            return found;
+        }
+        List<Option> existing = options.getRootOptions();
+        if (existing == null) {
+            return null;
+        }
+        for (int i = 0; i < existing.size(); i++) {
+            Option option = existing.get(i);
+            if (option != null && value.equals(option.getValue())) {
+                return option;
+            }
+        }
+        return null;
+    }
+
+    private void updateChoices(CustomField field, Issue issue, List<String> values) {
+        FieldConfig config = field.getRelevantConfig(issue);
+        if (config == null) {
+            config = onlyConfig(field);
+        }
+        if (config == null) {
+            return;
+        }
+        Options options = optionsManager.getOptions(config);
+        if (options == null) {
+            return;
+        }
+        Collection<Option> selected = new ArrayList<Option>();
+        if (values != null) {
+            for (int i = 0; i < values.size(); i++) {
+                String text = values.get(i) == null ? "" : values.get(i).trim();
+                if (text.isEmpty()) {
+                    continue;
+                }
+                Option option = options.getOptionForValue(text, null);
+                if (option != null && !selected.contains(option)) {
+                    selected.add(option);
+                }
+            }
+        }
+        field.getCustomFieldType().updateValue(field, issue, selected);
+    }
+
+    private void updateSingle(CustomField field, Issue issue, List<String> values) {
+        FieldConfig config = field.getRelevantConfig(issue);
+        if (config == null) {
+            config = onlyConfig(field);
+        }
+        if (config == null) {
+            return;
+        }
+        Options options = optionsManager.getOptions(config);
+        if (options == null) {
+            return;
+        }
+        Option selected = null;
+        String wanted = firstValue(values);
+        if (!wanted.isEmpty()) {
+            selected = options.getOptionForValue(wanted, null);
+            if (selected == null) {
+                throw new IllegalArgumentException(wanted);
+            }
+        }
+        field.getCustomFieldType().updateValue(field, issue, selected);
+    }
+
+    private boolean sameSingle(CustomField field, Issue issue, List<String> values) {
+        String wanted = firstValue(values);
+        Object current = field.getValue(issue);
+        String have = "";
+        if (current instanceof Option) {
+            have = ((Option) current).getValue() == null ? "" : ((Option) current).getValue();
+        } else if (current != null) {
+            have = String.valueOf(current).trim();
+        }
+        return have.equals(wanted);
+    }
+
+    private boolean sameChoices(CustomField field, Issue issue, List<String> values) {
+        Set<String> wanted = new HashSet<String>();
+        if (values != null) {
+            for (int i = 0; i < values.size(); i++) {
+                if (values.get(i) != null && values.get(i).trim().length() > 0) {
+                    wanted.add(values.get(i).trim());
+                }
+            }
+        }
+        Set<String> have = new HashSet<String>();
+        Object current = field.getValue(issue);
+        if (current instanceof Collection) {
+            Collection<?> items = (Collection<?>) current;
+            for (Object item : items) {
+                if (item instanceof Option) {
+                    have.add(((Option) item).getValue());
+                } else if (item != null) {
+                    have.add(String.valueOf(item));
+                }
+            }
+        }
+        return have.equals(wanted);
+    }
+
+    private static FieldConfig onlyConfig(CustomField field) {
+        List<FieldConfigScheme> schemes = field.getConfigurationSchemes();
+        if (schemes == null) {
+            return null;
+        }
+        for (int i = 0; i < schemes.size(); i++) {
+            FieldConfig config = schemes.get(i).getOneAndOnlyConfig();
+            if (config != null) {
+                return config;
+            }
+        }
+        return null;
     }
 
     private CustomField locate(String blockId, FormField field) {
@@ -218,14 +1022,129 @@ public class IssueFieldSync {
     }
 
     @SuppressWarnings("unchecked")
-    private static void update(CustomField customField, Issue issue, String value) {
+    private static void updateObject(CustomField customField, Issue issue, Object value) {
         CustomFieldType type = customField.getCustomFieldType();
         type.updateValue(customField, issue, value);
     }
 
-    private static boolean same(CustomField customField, Issue issue, String next) {
+    /**
+     * Value stored in Jira for a text, number, date, date-time, link, or time question.
+     * A date field receives a {@link Date}, a number field a {@link Double}, and the rest a string.
+     * Time is a string because Jira has no time custom field.
+     */
+    static Object scalar(CustomField customField, List<String> values) {
+        String actual = customField == null || customField.getCustomFieldType() == null
+                ? "" : customField.getCustomFieldType().getKey();
+        if (DATE_TYPE.equals(actual)) {
+            return parseDate(firstValue(values));
+        }
+        if (DATETIME_TYPE.equals(actual)) {
+            return parseDateTime(firstValue(values));
+        }
+        if (NUMBER_TYPE.equals(actual)) {
+            return parseNumber(firstValue(values));
+        }
+        if (URL_TYPE.equals(actual)) {
+            return normalizeUrl(text(values));
+        }
+        return text(values);
+    }
+
+    /** A bare host becomes https://. Script and data addresses are dropped. */
+    static String normalizeUrl(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = raw.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        String lower = text.toLowerCase();
+        if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:")) {
+            return null;
+        }
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("mailto:")) {
+            return text;
+        }
+        if (text.indexOf(' ') >= 0 || text.indexOf('.') < 0) {
+            return text;
+        }
+        return "https://" + text;
+    }
+
+    static Date parseDate(String raw) {
+        String text = raw == null ? "" : raw.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        if (text.length() >= 10 && text.charAt(4) == '-' && text.charAt(7) == '-') {
+            return at(text.substring(0, 10), 0, 0, 0);
+        }
+        throw new IllegalArgumentException(text);
+    }
+
+    static Date parseDateTime(String raw) {
+        String text = raw == null ? "" : raw.trim().replace(' ', 'T');
+        if (text.isEmpty()) {
+            return null;
+        }
+        if (text.length() >= 16 && text.charAt(4) == '-' && text.charAt(7) == '-' && text.charAt(10) == 'T') {
+            int hour = Integer.parseInt(text.substring(11, 13));
+            int minute = Integer.parseInt(text.substring(14, 16));
+            int second = 0;
+            if (text.length() >= 19 && text.charAt(16) == ':') {
+                second = Integer.parseInt(text.substring(17, 19));
+            }
+            return at(text.substring(0, 10), hour, minute, second);
+        }
+        throw new IllegalArgumentException(text);
+    }
+
+    static Double parseNumber(String raw) {
+        String text = raw == null ? "" : raw.trim().replace(',', '.');
+        if (text.isEmpty()) {
+            return null;
+        }
+        return Double.valueOf(text);
+    }
+
+    private static Date at(String day, int hour, int minute, int second) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setLenient(false);
+        calendar.set(Calendar.YEAR, Integer.parseInt(day.substring(0, 4)));
+        calendar.set(Calendar.MONTH, Integer.parseInt(day.substring(5, 7)) - 1);
+        calendar.set(Calendar.DAY_OF_MONTH, Integer.parseInt(day.substring(8, 10)));
+        calendar.set(Calendar.HOUR_OF_DAY, hour);
+        calendar.set(Calendar.MINUTE, minute);
+        calendar.set(Calendar.SECOND, second);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTime();
+    }
+
+    private static boolean sameObject(CustomField customField, Issue issue, Object next) {
         Object current = customField.getValue(issue);
-        return textOf(current).equals(next == null ? "" : next);
+        if (next instanceof Date && current instanceof Date) {
+            return ((Date) next).getTime() == ((Date) current).getTime();
+        }
+        if (next instanceof Number && current instanceof Number) {
+            return Double.compare(((Number) next).doubleValue(), ((Number) current).doubleValue()) == 0;
+        }
+        if (next == null) {
+            return current == null || textOf(current).isEmpty();
+        }
+        return textOf(current).equals(textOf(next));
+    }
+
+    private static String firstValue(List<String> values) {
+        if (values == null) {
+            return "";
+        }
+        for (int i = 0; i < values.size(); i++) {
+            if (values.get(i) != null && values.get(i).trim().length() > 0) {
+                return values.get(i).trim();
+            }
+        }
+        return "";
     }
 
     private static String text(List<String> values) {

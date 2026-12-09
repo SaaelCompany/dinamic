@@ -95,6 +95,10 @@ public class AnswersServiceImpl implements AnswersService {
         Issue issue = requireWritable(issueKey);
         RulesConfig form = rulesService.getConfig();
         Map<String, Map<String, List<String>>> clean = AnswerSanitizer.sanitize(form, blocks, legacyValues);
+        List<String> missing = RequiredAnswers.missing(form, clean, issueFieldSync.portalAnswers(issue, form));
+        if (!missing.isEmpty()) {
+            throw new AnswerRejectedException(400, RequiredAnswers.message(missing));
+        }
         List<AnswerRow> rows = AnswerSanitizer.rows(form, clean);
         AnswerDocument document = new AnswerDocument();
         document.setBlocks(clean);
@@ -107,7 +111,7 @@ public class AnswersServiceImpl implements AnswersService {
         }
         publishProperty(issue, document, form);
         portalFormFields.writeOwned(issue, form, rows);
-        issueFieldSync.writeAnswers(issue, form, document.getValues(), adminAccess.currentUser());
+        issueFieldSync.writeAnswers(issue, form, document.getBlocks(), adminAccess.currentUser());
         log.info("Stored {} portal answer(s) on {}", rows.size(), issue.getKey());
     }
 

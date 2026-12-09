@@ -67,12 +67,16 @@
         return visible;
     }
 
-    function shown(field, visible, values) {
-        var when = field.when;
+    function flatText(value) {
+        return String(value == null ? '' : value).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    }
+
+    function conditionMatches(when, visible, values) {
         if (!when || !when.fieldId) {
             return true;
         }
-        if (!visible[when.fieldId]) {
+        var portal = when.source === 'portal';
+        if (!portal && !visible[when.fieldId]) {
             return false;
         }
         var current = values[when.fieldId] || [];
@@ -83,20 +87,100 @@
         var b;
         if (!expected.length) {
             for (i = 0; i < current.length; i++) {
-                if (trim(current[i])) {
+                if (portal ? flatText(current[i]) : trim(current[i])) {
                     match = true;
                 }
             }
         } else {
             for (a = 0; a < current.length; a++) {
                 for (b = 0; b < expected.length; b++) {
-                    if (String(current[a]) === String(expected[b])) {
+                    if (portal) {
+                        if (flatText(current[a]) && flatText(current[a]) === flatText(expected[b])) {
+                            match = true;
+                        }
+                    } else if (String(current[a]) === String(expected[b])) {
                         match = true;
                     }
                 }
             }
         }
         return when.negate ? !match : match;
+    }
+
+    function afterShown(field, visible, values) {
+        if (!field || !field.after || !field.after.fieldId || !trim(field.after.option)) {
+            return true;
+        }
+        if (!visible[field.after.fieldId]) {
+            return false;
+        }
+        var current = values[field.after.fieldId] || [];
+        var option = trim(field.after.option);
+        var i;
+        for (i = 0; i < current.length; i++) {
+            if (String(current[i]) === option) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function shown(field, visible, values) {
+        if (!afterShown(field, visible, values)) {
+            return false;
+        }
+        var when = field.when;
+        if (!when || !when.fieldId) {
+            return true;
+        }
+        return conditionsHold(when, visible, values);
+    }
+
+    function conditionsHold(when, visible, values) {
+        var also = when.also || [];
+        var i;
+        if (when.join === 'or') {
+            if (conditionMatches(when, visible, values)) {
+                return true;
+            }
+            for (i = 0; i < also.length; i++) {
+                if (also[i] && also[i].fieldId && conditionMatches(also[i], visible, values)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!conditionMatches(when, visible, values)) {
+            return false;
+        }
+        for (i = 0; i < also.length; i++) {
+            if (also[i] && also[i].fieldId && !conditionMatches(also[i], visible, values)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function ownedField(node, el) {
+        var current = el;
+        while (current) {
+            if (current.getAttribute && current.getAttribute('data-sdf-field')) {
+                return current === node;
+            }
+            current = current.parentNode;
+        }
+        return false;
+    }
+
+    function firstOwned(node, tag) {
+        var list = node.getElementsByTagName(tag);
+        var i;
+        for (i = 0; i < list.length; i++) {
+            if (ownedField(node, list[i])) {
+                return list[i];
+            }
+        }
+        return null;
     }
 
     function readField(node) {
@@ -106,12 +190,12 @@
         if (type === 'checkbox' || type === 'radio') {
             var inputs = node.getElementsByTagName('input');
             for (i = 0; i < inputs.length; i++) {
-                if (inputs[i].checked) {
+                if (ownedField(node, inputs[i]) && inputs[i].checked) {
                     values.push(inputs[i].value);
                 }
             }
         } else if (type === 'select' || type === 'multiselect') {
-            var select = node.getElementsByTagName('select')[0];
+            var select = firstOwned(node, 'select');
             if (select && select.multiple) {
                 var opts = select.options;
                 for (i = 0; i < opts.length; i++) {
@@ -123,17 +207,43 @@
                 values.push(select.value);
             }
         } else if (type === 'textarea') {
-            var area = node.getElementsByTagName('textarea')[0];
+            var area = firstOwned(node, 'textarea');
             if (area && trim(area.value)) {
                 values.push(trim(area.value));
             }
         } else {
-            var text = node.getElementsByTagName('input')[0];
+            var text = firstOwned(node, 'input');
             if (text && trim(text.value)) {
-                values.push(trim(text.value));
+                var value = trim(text.value);
+                if (type === 'url') {
+                    value = safeHref(value);
+                }
+                if (value) {
+                    values.push(value);
+                }
             }
         }
         return values;
+    }
+
+    function fieldNodes(root) {
+        if (!root || !root.querySelectorAll) {
+            return [];
+        }
+        var home = root.getAttribute && root.getAttribute('data-sdf-block');
+        if (!home) {
+            return root.querySelectorAll('[data-sdf-field]');
+        }
+        var scope = formOf(root) || root;
+        var all = scope.querySelectorAll('[data-sdf-field]');
+        var out = [];
+        var i;
+        for (i = 0; i < all.length; i++) {
+            if (all[i].getAttribute('data-sdf-home') === home) {
+                out.push(all[i]);
+            }
+        }
+        return out;
     }
 
     function readValues(root, onlyVisible) {
@@ -141,7 +251,7 @@
         if (!root || !root.querySelectorAll) {
             return result;
         }
-        var nodes = root.querySelectorAll('[data-sdf-field]');
+        var nodes = fieldNodes(root);
         for (var i = 0; i < nodes.length; i++) {
             if (onlyVisible && hasClass(nodes[i], 'sdf-hidden')) {
                 continue;
@@ -155,6 +265,9 @@
         var inputs = node.getElementsByTagName('input');
         var i;
         for (i = 0; i < inputs.length; i++) {
+            if (!ownedField(node, inputs[i])) {
+                continue;
+            }
             if (inputs[i].type === 'checkbox' || inputs[i].type === 'radio') {
                 inputs[i].checked = false;
             } else {
@@ -163,10 +276,16 @@
         }
         var areas = node.getElementsByTagName('textarea');
         for (i = 0; i < areas.length; i++) {
+            if (!ownedField(node, areas[i])) {
+                continue;
+            }
             areas[i].value = '';
         }
         var selects = node.getElementsByTagName('select');
         for (i = 0; i < selects.length; i++) {
+            if (!ownedField(node, selects[i])) {
+                continue;
+            }
             if (selects[i].multiple) {
                 var opts = selects[i].options;
                 var n;
@@ -176,6 +295,7 @@
             } else {
                 selects[i].selectedIndex = 0;
             }
+            paintPickerFromSelect(selects[i]);
         }
     }
 
@@ -184,8 +304,9 @@
             return;
         }
         var values = readValues(root, false);
+        mergePortalAnswers(root, cfg, values);
         var visible = visibility(cfg.fields, values);
-        var nodes = root.querySelectorAll('[data-sdf-field]');
+        var nodes = fieldNodes(root);
         for (var i = 0; i < nodes.length; i++) {
             var node = nodes[i];
             var show = !!visible[node.getAttribute('data-sdf-field')];
@@ -198,8 +319,1107 @@
                 removeClass(node, 'sdf-hidden');
             } else {
                 addClass(node, 'sdf-hidden');
+                var openPicker = node.querySelector('.sdf-picker.is-open');
+                if (openPicker) {
+                    closePicker(openPicker);
+                }
             }
         }
+        placeBetween(root, cfg.fields);
+        placeNests(root);
+        placeAmong(root, cfg.fields);
+        alignAmongChoices(root);
+    }
+
+    function amongSlot(fieldId, option) {
+        var slot = document.createElement('div');
+        slot.className = 'sdf-under';
+        slot.setAttribute('data-sdf-among', fieldId);
+        slot.setAttribute('data-sdf-among-at', option || '');
+        return slot;
+    }
+
+    function placeAmong(section, fields) {
+        if (!section || !section.querySelectorAll || !fields) {
+            return;
+        }
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            var among = fields[i].among;
+            if (!among || !among.fieldId) {
+                continue;
+            }
+            var node = nodeByHome(section, fields[i].id);
+            var slots = section.querySelectorAll('[data-sdf-among]');
+            var slot = null;
+            var s;
+            for (s = 0; s < slots.length; s++) {
+                if (slots[s].getAttribute('data-sdf-among') !== among.fieldId) {
+                    continue;
+                }
+                var at = slots[s].getAttribute('data-sdf-among-at') || '';
+                if (among.before ? !at : at === trim(among.option || '')) {
+                    slot = slots[s];
+                }
+            }
+            if (!node || !slot || node === slot || nodeContains(node, slot)) {
+                continue;
+            }
+            if (node.parentNode !== slot) {
+                slot.appendChild(node);
+            }
+        }
+    }
+
+    function alignAmongChoices(section) {
+        if (!section || !section.querySelectorAll || !window.getComputedStyle) {
+            return;
+        }
+        var slots = section.querySelectorAll('.sdf-choices > [data-sdf-among]');
+        var i;
+        for (i = 0; i < slots.length; i++) {
+            alignAmongSlot(slots[i]);
+        }
+    }
+
+    function alignAmongSlot(slot) {
+        var choices = slot.parentNode;
+        if (!choices) {
+            return;
+        }
+        clearAmongAlign(slot);
+        var hostInput = hostChoiceInput(choices);
+        var hostCaption = hostChoiceCaption(choices);
+        var hostLeft = null;
+        var captionLeft = null;
+        if (hostInput && hostInput.getBoundingClientRect().width >= 1) {
+            hostLeft = hostInput.getBoundingClientRect().left;
+        }
+        if (hostCaption && hostCaption.getBoundingClientRect().width >= 1) {
+            captionLeft = contentLeft(hostCaption);
+        }
+        var hostPad = hostInput ? hostChoicePad(hostInput) : null;
+        var fields = slot.children;
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            var field = fields[i];
+            if (!field.getAttribute || !field.getAttribute('data-sdf-field')) {
+                continue;
+            }
+            if (field.getAttribute('data-sdf-shown') === '0') {
+                continue;
+            }
+            alignNestedField(field, hostLeft, captionLeft, hostPad);
+        }
+    }
+
+    function clearAmongAlign(slot) {
+        var fields = slot.children;
+        var i;
+        var k;
+        for (i = 0; i < fields.length; i++) {
+            var field = fields[i];
+            if (!field.style || !field.getAttribute || !field.getAttribute('data-sdf-field')) {
+                continue;
+            }
+            field.style.paddingLeft = '';
+            var kids = field.children;
+            for (k = 0; k < kids.length; k++) {
+                if (hasClass(kids[k], 'field-label') || hasClass(kids[k], 'sdf-label')) {
+                    kids[k].style.paddingLeft = '';
+                }
+                if (!hasClass(kids[k], 'sdf-choices')) {
+                    continue;
+                }
+                var rows = kids[k].children;
+                var r;
+                for (r = 0; r < rows.length; r++) {
+                    if (hasClass(rows[r], 'radio') || hasClass(rows[r], 'checkbox')) {
+                        rows[r].style.marginLeft = '';
+                        rows[r].style.paddingLeft = '';
+                    }
+                }
+            }
+        }
+    }
+
+    function hostChoicePad(hostInput) {
+        var node = hostInput ? hostInput.parentNode : null;
+        while (node && node !== document.body) {
+            if (hasClass(node, 'checkbox') || hasClass(node, 'radio')) {
+                return parseFloat(window.getComputedStyle(node).paddingLeft) || 0;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    function hostChoiceInput(choices) {
+        var kids = choices.children;
+        var i;
+        for (i = 0; i < kids.length; i++) {
+            if (hasClass(kids[i], 'sdf-under')) {
+                continue;
+            }
+            var input = rowChoiceInput(kids[i]);
+            if (input && input.getBoundingClientRect().width >= 1) {
+                return input;
+            }
+        }
+        return null;
+    }
+
+    function hostChoiceCaption(choices) {
+        var kids = choices.children;
+        var i;
+        for (i = 0; i < kids.length; i++) {
+            if (hasClass(kids[i], 'sdf-under')) {
+                continue;
+            }
+            var labels = kids[i].getElementsByTagName('label');
+            var n;
+            for (n = 0; n < labels.length; n++) {
+                var current = labels[n];
+                var nested = false;
+                while (current && current !== kids[i]) {
+                    if (current.getAttribute && current.getAttribute('data-sdf-field')) {
+                        nested = true;
+                        break;
+                    }
+                    current = current.parentNode;
+                }
+                if (!nested && labels[n].getBoundingClientRect().width >= 1) {
+                    return labels[n];
+                }
+            }
+        }
+        return null;
+    }
+
+    function questionLabel(field) {
+        var kids = field.children;
+        var i;
+        for (i = 0; i < kids.length; i++) {
+            if (hasClass(kids[i], 'field-label') || hasClass(kids[i], 'sdf-label')) {
+                return kids[i];
+            }
+        }
+        return null;
+    }
+
+    function alignNestedField(field, hostLeft, captionLeft, hostPad) {
+        var type = field.getAttribute('data-sdf-type') || '';
+        var label = questionLabel(field);
+        var i;
+        if (type === 'checkbox' || type === 'radio') {
+            var list = null;
+            var kids = field.children;
+            for (i = 0; i < kids.length; i++) {
+                if (hasClass(kids[i], 'sdf-choices')) {
+                    list = kids[i];
+                }
+            }
+            if (list && hostLeft != null) {
+                var rows = list.children;
+                for (i = 0; i < rows.length; i++) {
+                    if (!hasClass(rows[i], 'radio') && !hasClass(rows[i], 'checkbox')) {
+                        continue;
+                    }
+                    if (hostPad != null) {
+                        var rowPad = parseFloat(window.getComputedStyle(rows[i]).paddingLeft) || 0;
+                        if (Math.abs(rowPad - hostPad) >= 1) {
+                            rows[i].style.paddingLeft = hostPad + 'px';
+                        }
+                    }
+                    var input = rowChoiceInput(rows[i]);
+                    if (!input || input.getBoundingClientRect().width < 1) {
+                        continue;
+                    }
+                    var delta = input.getBoundingClientRect().left - hostLeft;
+                    if (Math.abs(delta) >= 1) {
+                        var current = parseFloat(window.getComputedStyle(rows[i]).marginLeft) || 0;
+                        rows[i].style.marginLeft = String(Math.round(current - delta)) + 'px';
+                    }
+                }
+            }
+            if (label && captionLeft != null && trim(label.textContent || label.innerText || '')) {
+                var shift = contentLeft(label) - captionLeft;
+                if (Math.abs(shift) >= 1) {
+                    var pad = parseFloat(window.getComputedStyle(label).paddingLeft) || 0;
+                    var next = Math.round(pad - shift);
+                    if (next < 0) {
+                        next = 0;
+                    }
+                    label.style.paddingLeft = next + 'px';
+                }
+            }
+            return;
+        }
+        if (label && captionLeft != null && trim(label.textContent || label.innerText || '')) {
+            var fieldShift = contentLeft(label) - captionLeft;
+            if (Math.abs(fieldShift) >= 1) {
+                var fieldPad = parseFloat(window.getComputedStyle(field).paddingLeft) || 0;
+                var fieldNext = Math.round(fieldPad - fieldShift);
+                if (fieldNext < 0) {
+                    fieldNext = 0;
+                }
+                field.style.paddingLeft = fieldNext + 'px';
+            }
+        }
+    }
+
+    function liftNests(fields) {
+        var i;
+        var o;
+        for (i = 0; i < fields.length; i++) {
+            var host = fields[i];
+            var nests = host.nests || [];
+            var options = host.options || [];
+            var hadNest = false;
+            var previous = '';
+            var before = true;
+            var kept = [];
+            for (o = 0; o < options.length; o++) {
+                var nest = trim(nests[o] || '');
+                var text = trim(options[o] || '');
+                if (nest) {
+                    hadNest = true;
+                    var child = null;
+                    var c;
+                    for (c = 0; c < fields.length; c++) {
+                        if (fields[c].id === nest) {
+                            child = fields[c];
+                        }
+                    }
+                    if (child && !child.among) {
+                        child.among = before
+                            ? {fieldId: host.id, option: '', before: true}
+                            : {fieldId: host.id, option: previous, before: false};
+                    }
+                }
+                if (text) {
+                    kept.push(options[o]);
+                    previous = text;
+                    before = false;
+                }
+            }
+            if (hadNest && (host.type === 'checkbox' || host.type === 'radio')) {
+                host.options = kept.length ? kept : [''];
+                host.nests = [];
+            }
+        }
+    }
+
+    function migrateAmong(cfg) {
+        var blocks = blocksOf(cfg);
+        var b;
+        for (b = 0; b < blocks.length; b++) {
+            liftNests(blocks[b].fields || []);
+        }
+    }
+
+    function placeNests(section) {
+        if (!section || !section.querySelectorAll) {
+            return;
+        }
+        var slots = section.querySelectorAll('[data-sdf-nest]');
+        var i;
+        for (i = 0; i < slots.length; i++) {
+            var slot = slots[i];
+            var id = slot.getAttribute('data-sdf-nest');
+            if (!id) {
+                continue;
+            }
+            var node = nodeByHome(section, id);
+            if (!node || node === slot || nodeContains(node, slot)) {
+                continue;
+            }
+            if (node.parentNode !== slot) {
+                slot.appendChild(node);
+            }
+            removeClass(node, 'sdf-rowfield');
+        }
+    }
+
+    // A follow-up tied to one checkbox or radio answer sits under that answer,
+    // including an answer of an existing Jira checkbox field.
+    function placeBetween(section, fields) {
+        if (!section || !fields || !fields.length) {
+            return;
+        }
+        var byId = {};
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            if (fields[i] && fields[i].id) {
+                byId[fields[i].id] = fields[i];
+            }
+        }
+        for (i = 0; i < fields.length; i++) {
+            var anchor = followAnchor(fields[i], byId);
+            if (!anchor) {
+                continue;
+            }
+            var node = nodeByHome(section, fields[i].id);
+            var host = anchorHost(section, anchor);
+            if (!node || !host || host === node || nodeContains(node, host)) {
+                continue;
+            }
+            var slot = anchorSlot(host, anchor.values);
+            if (!slot || nodeContains(node, slot)) {
+                continue;
+            }
+            if (node.parentNode !== slot) {
+                slot.appendChild(node);
+            }
+            removeClass(node, 'sdf-rowfield');
+        }
+        alignPortalSlots(section);
+    }
+
+    // A Jira radio or checkbox keeps its mark in a 20px padding. A follow-up
+    // placed in that padding sits to the right of the question. Pull the slot
+    // back to the question's own left edge.
+    function alignPortalSlots(section) {
+        if (!section || !section.querySelectorAll || !window.getComputedStyle) {
+            return;
+        }
+        var slots = section.querySelectorAll('[data-sdf-portal-slot]');
+        var i;
+        for (i = 0; i < slots.length; i++) {
+            alignPortalSlot(slots[i]);
+        }
+    }
+
+    function alignPortalSlot(slot) {
+        var host = portalFieldHost(slot);
+        var edge = slotContentLeft(slot);
+        if (!host || edge == null) {
+            return;
+        }
+        var target = contentLeft(host);
+        var delta = edge - target;
+        if (Math.abs(delta) < 1) {
+            return;
+        }
+        var current = parseFloat(window.getComputedStyle(slot).marginLeft) || 0;
+        slot.style.marginLeft = String(Math.round(current - delta)) + 'px';
+    }
+
+    function portalFieldHost(slot) {
+        var node = slot.parentNode;
+        while (node && node !== document.body) {
+            if (hasClass(node, 'field-group') && !hasClass(node, 'sdf-field')) {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    function contentLeft(node) {
+        var box = node.getBoundingClientRect();
+        var pad = parseFloat(window.getComputedStyle(node).paddingLeft) || 0;
+        return box.left + pad;
+    }
+
+    function slotContentLeft(slot) {
+        var nodes = slot.getElementsByTagName('div');
+        var i;
+        var field = null;
+        for (i = 0; i < nodes.length; i++) {
+            if (!hasClass(nodes[i], 'sdf-field') || nodes[i].getAttribute('data-sdf-shown') === '0') {
+                continue;
+            }
+            field = nodes[i];
+            break;
+        }
+        if (!field) {
+            var slotBox = slot.getBoundingClientRect();
+            if (slotBox.width < 1) {
+                return null;
+            }
+            return contentLeft(slot);
+        }
+        var kids = field.children;
+        for (i = 0; i < kids.length; i++) {
+            if (hasClass(kids[i], 'field-label') || hasClass(kids[i], 'sdf-label')) {
+                var labelBox = kids[i].getBoundingClientRect();
+                if (labelBox.width > 1) {
+                    return labelBox.left;
+                }
+            }
+        }
+        var fieldBox = field.getBoundingClientRect();
+        if (fieldBox.width < 1) {
+            return null;
+        }
+        return contentLeft(field);
+    }
+
+    function nodeContains(parent, child) {
+        var current = child;
+        while (current) {
+            if (current === parent) {
+                return true;
+            }
+            current = current.parentNode;
+        }
+        return false;
+    }
+
+    function nodeByHome(section, fieldId) {
+        var scope = formOf(section) || section;
+        if (!scope || !scope.querySelectorAll) {
+            return null;
+        }
+        var home = section.getAttribute('data-sdf-block');
+        var all = scope.querySelectorAll('[data-sdf-field]');
+        var i;
+        for (i = 0; i < all.length; i++) {
+            if (all[i].getAttribute('data-sdf-field') !== fieldId) {
+                continue;
+            }
+            var marked = all[i].getAttribute('data-sdf-home');
+            if (home && marked && marked !== home) {
+                continue;
+            }
+            return all[i];
+        }
+        return null;
+    }
+
+    // A condition keeps the question in its own place. Only a row that is another
+    // field (nests) is drawn between the answers.
+    function followAnchor() {
+        return null;
+    }
+
+    function anchorHost(section, anchor) {
+        var existing = nodeByHome(section, anchor.fieldId);
+        if (existing && choicesOf(existing)) {
+            return existing;
+        }
+        if (!anchor.portal) {
+            return existing;
+        }
+        var form = formOf(section);
+        if (!form) {
+            return null;
+        }
+        return findPortalGroup(form, anchor.fieldId, anchor.fieldName);
+    }
+
+    function choicesOf(node) {
+        if (!node || !node.getElementsByTagName) {
+            return null;
+        }
+        var lists = node.getElementsByTagName('div');
+        var i;
+        for (i = 0; i < lists.length; i++) {
+            if (!hasClass(lists[i], 'sdf-choices')) {
+                continue;
+            }
+            if (ownerOf(lists[i]) === node) {
+                return lists[i];
+            }
+        }
+        return null;
+    }
+
+    function ownerOf(node) {
+        var current = node;
+        while (current) {
+            if (current.getAttribute && current.getAttribute('data-sdf-field')) {
+                return current;
+            }
+            current = current.parentNode;
+        }
+        return null;
+    }
+
+    function anchorSlot(host, values) {
+        var choices = choicesOf(host);
+        if (choices) {
+            return ownSlot(choices, values);
+        }
+        return portalChoiceSlot(host, values);
+    }
+
+    function ownSlot(choices, values) {
+        var rows = [];
+        var i;
+        for (i = 0; i < choices.children.length; i++) {
+            if (hasClass(choices.children[i], 'sdf-under') || choices.children[i].getAttribute('data-sdf-field')) {
+                continue;
+            }
+            rows.push(choices.children[i]);
+        }
+        var fallback = null;
+        var picked = null;
+        for (i = 0; i < rows.length; i++) {
+            var input = rowChoiceInput(rows[i]);
+            if (!input || !valueHit(input.value, values)) {
+                continue;
+            }
+            if (!fallback) {
+                fallback = rows[i];
+            }
+            if (input.checked) {
+                picked = rows[i];
+                break;
+            }
+        }
+        var row = picked || fallback;
+        if (!row) {
+            return null;
+        }
+        return slotAfter(row, rowChoiceInput(row).value, false);
+    }
+
+    function valueHit(value, values) {
+        var i;
+        var flat = flatText(value);
+        for (i = 0; i < (values || []).length; i++) {
+            if (String(value) === String(values[i]) || (flat && flat === flatText(values[i]))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function rowChoiceInput(row) {
+        var inputs = row.getElementsByTagName('input');
+        var i;
+        for (i = 0; i < inputs.length; i++) {
+            var type = String(inputs[i].type || '').toLowerCase();
+            if (type !== 'checkbox' && type !== 'radio') {
+                continue;
+            }
+            var current = inputs[i];
+            var nested = false;
+            while (current && current !== row) {
+                if (current.getAttribute && current.getAttribute('data-sdf-field')) {
+                    nested = true;
+                    break;
+                }
+                current = current.parentNode;
+            }
+            if (!nested) {
+                return inputs[i];
+            }
+        }
+        return null;
+    }
+
+    function slotAfter(row, key, portal) {
+        var next = row.nextSibling;
+        while (next && next.nodeType !== 1) {
+            next = next.nextSibling;
+        }
+        if (next && next.getAttribute && next.getAttribute('data-sdf-under') === key && (!portal || next.getAttribute('data-sdf-portal-slot') === '1')) {
+            return next;
+        }
+        var slot = document.createElement('div');
+        slot.className = 'sdf-under';
+        slot.setAttribute('data-sdf-under', key);
+        if (portal) {
+            slot.setAttribute('data-sdf-portal-slot', '1');
+        }
+        if (row.nextSibling) {
+            row.parentNode.insertBefore(slot, row.nextSibling);
+        } else {
+            row.parentNode.appendChild(slot);
+        }
+        return slot;
+    }
+
+    function portalChoiceSlot(group, values) {
+        var rows = portalChoiceRows(group);
+        var i;
+        var fallback = null;
+        var picked = null;
+        var fallbackKey = '';
+        var pickedKey = '';
+        for (i = 0; i < rows.length; i++) {
+            var input = rowChoiceInput(rows[i]);
+            if (!input) {
+                continue;
+            }
+            var key = matchedLabel(input, values);
+            if (!key) {
+                continue;
+            }
+            if (!fallback) {
+                fallback = rows[i];
+                fallbackKey = key;
+            }
+            if (input.checked) {
+                picked = rows[i];
+                pickedKey = key;
+                break;
+            }
+        }
+        if (!picked && !fallback) {
+            return null;
+        }
+        return slotAfter(picked || fallback, picked ? pickedKey : fallbackKey, true);
+    }
+
+    function matchedLabel(input, values) {
+        var labels = choiceLabels(input);
+        var i;
+        var j;
+        for (j = 0; j < (values || []).length; j++) {
+            var expected = flatText(values[j]);
+            if (!expected) {
+                continue;
+            }
+            for (i = 0; i < labels.length; i++) {
+                if (labels[i] === expected) {
+                    return expected;
+                }
+            }
+        }
+        return '';
+    }
+
+    function choiceLabels(input) {
+        var out = [];
+        function add(text) {
+            var flat = flatText(text);
+            var i;
+            if (!flat) {
+                return;
+            }
+            for (i = 0; i < out.length; i++) {
+                if (out[i] === flat) {
+                    return;
+                }
+            }
+            out.push(flat);
+        }
+        add(input.value);
+        var id = input.id;
+        if (id && input.ownerDocument) {
+            var labels = input.ownerDocument.getElementsByTagName('label');
+            var n;
+            for (n = 0; n < labels.length; n++) {
+                if (labels[n].getAttribute('for') === id) {
+                    add(labels[n].textContent);
+                }
+            }
+        }
+        var parent = input.parentNode;
+        if (parent && parent.tagName && parent.tagName.toLowerCase() === 'label') {
+            add(parent.textContent);
+        }
+        var sib = input.nextSibling;
+        while (sib) {
+            if (sib.nodeType === 1 && sib.tagName && sib.tagName.toLowerCase() === 'label') {
+                add(sib.textContent);
+                break;
+            }
+            sib = sib.nextSibling;
+        }
+        return out;
+    }
+
+    function portalChoiceRows(group) {
+        var inputs = group.getElementsByTagName('input');
+        var rows = [];
+        var i;
+        for (i = 0; i < inputs.length; i++) {
+            var type = String(inputs[i].type || '').toLowerCase();
+            if (type !== 'checkbox' && type !== 'radio') {
+                continue;
+            }
+            if (insideOwn(inputs[i])) {
+                continue;
+            }
+            var row = choiceRow(inputs[i], group);
+            if (row && !nodeListed(rows, row)) {
+                rows.push(row);
+            }
+        }
+        return rows;
+    }
+
+    function nodeListed(list, node) {
+        var i;
+        for (i = 0; i < list.length; i++) {
+            if (list[i] === node) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function choiceRow(input, stop) {
+        var node = input;
+        while (node.parentNode && node.parentNode !== stop && node.parentNode !== document.body) {
+            if (countChoices(node.parentNode) > 1) {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return node;
+    }
+
+    function countChoices(root) {
+        var inputs = root.getElementsByTagName('input');
+        var n = 0;
+        var i;
+        for (i = 0; i < inputs.length; i++) {
+            var type = String(inputs[i].type || '').toLowerCase();
+            if ((type === 'checkbox' || type === 'radio') && !insideOwn(inputs[i])) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    var pickerEvents = false;
+
+    function pickerSelect(picker) {
+        return picker.getElementsByTagName('select')[0];
+    }
+
+    function paintPicker(picker) {
+        var select = pickerSelect(picker);
+        var label = picker.querySelector('.sdf-picker-value');
+        if (!select || !label) {
+            return;
+        }
+        var option = select.options[select.selectedIndex];
+        label.textContent = option ? option.text : '';
+    }
+
+    function paintPickerFromSelect(select) {
+        var picker = select ? select.parentNode : null;
+        while (picker && picker !== document) {
+            if (hasClass(picker, 'sdf-picker')) {
+                paintPicker(picker);
+                return;
+            }
+            picker = picker.parentNode;
+        }
+    }
+
+    function fireChange(node) {
+        var ev = document.createEvent('HTMLEvents');
+        ev.initEvent('change', true, false);
+        node.dispatchEvent(ev);
+    }
+
+    function placePickerMenu(picker) {
+        var trigger = picker.querySelector('.sdf-picker-trigger');
+        var menu = picker.querySelector('.sdf-picker-menu');
+        if (!trigger || !menu) {
+            return;
+        }
+        var rect = trigger.getBoundingClientRect();
+        menu.style.left = rect.left + 'px';
+        menu.style.top = (rect.bottom - 1) + 'px';
+        menu.style.width = rect.width + 'px';
+    }
+
+    function repositionOpenPickers() {
+        var open = document.querySelectorAll('.sdf-picker.is-open');
+        var i;
+        for (i = 0; i < open.length; i++) {
+            placePickerMenu(open[i]);
+        }
+    }
+
+    function revealOption(list, option) {
+        if (!list || !option) {
+            return;
+        }
+        if (option.offsetTop < list.scrollTop) {
+            list.scrollTop = option.offsetTop;
+        } else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
+            list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
+        }
+    }
+
+    function renderPickerOptions(picker) {
+        var select = pickerSelect(picker);
+        var queryNode = picker.querySelector('.sdf-picker-query');
+        var list = picker.querySelector('.sdf-picker-list');
+        var query = trim(queryNode ? queryNode.value : '').toLowerCase();
+        var current = select ? select.value : '';
+        var active = -1;
+        var shown = 0;
+        var i;
+        while (list.firstChild) {
+            list.removeChild(list.firstChild);
+        }
+        if (!select) {
+            return;
+        }
+        for (i = 0; i < select.options.length; i++) {
+            var text = select.options[i].text || '';
+            if (query && text.toLowerCase().indexOf(query) === -1) {
+                continue;
+            }
+            var item = document.createElement('li');
+            item.className = 'sdf-picker-option';
+            item.setAttribute('role', 'option');
+            item.setAttribute('data-sdf-value', select.options[i].value);
+            item.appendChild(document.createTextNode(text));
+            if (!query && select.options[i].value === current && active < 0) {
+                active = shown;
+                addClass(item, 'is-active');
+                item.setAttribute('aria-selected', 'true');
+            } else {
+                item.setAttribute('aria-selected', 'false');
+            }
+            list.appendChild(item);
+            shown++;
+        }
+        if (!shown) {
+            var empty = document.createElement('li');
+            empty.className = 'sdf-picker-empty';
+            empty.appendChild(document.createTextNode(AJS.I18n.getText('ru.saael.dynamicfields.portal.noMatches')));
+            list.appendChild(empty);
+            picker.setAttribute('data-sdf-active', '-1');
+            return;
+        }
+        if (active < 0) {
+            active = 0;
+            addClass(list.children[0], 'is-active');
+            list.children[0].setAttribute('aria-selected', 'true');
+        }
+        picker.setAttribute('data-sdf-active', String(active));
+    }
+
+    function closePicker(picker) {
+        if (!picker) {
+            return;
+        }
+        removeClass(picker, 'is-open');
+        var trigger = picker.querySelector('.sdf-picker-trigger');
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    function openPicker(picker) {
+        var open = document.querySelectorAll('.sdf-picker.is-open');
+        var i;
+        for (i = 0; i < open.length; i++) {
+            if (open[i] !== picker) {
+                closePicker(open[i]);
+            }
+        }
+        var query = picker.querySelector('.sdf-picker-query');
+        if (query) {
+            query.value = '';
+        }
+        renderPickerOptions(picker);
+        addClass(picker, 'is-open');
+        var trigger = picker.querySelector('.sdf-picker-trigger');
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', 'true');
+        }
+        placePickerMenu(picker);
+        var list = picker.querySelector('.sdf-picker-list');
+        var active = picker.querySelector('.sdf-picker-option.is-active');
+        revealOption(list, active);
+        if (query) {
+            query.focus();
+        }
+    }
+
+    function choosePicker(picker, value) {
+        var select = pickerSelect(picker);
+        if (!select) {
+            return;
+        }
+        select.value = value;
+        paintPicker(picker);
+        closePicker(picker);
+        var trigger = picker.querySelector('.sdf-picker-trigger');
+        if (trigger) {
+            trigger.focus();
+        }
+        fireChange(select);
+    }
+
+    function movePicker(picker, delta) {
+        var items = picker.querySelectorAll('.sdf-picker-option');
+        if (!items.length) {
+            return;
+        }
+        var index = parseInt(picker.getAttribute('data-sdf-active') || '0', 10);
+        if (isNaN(index) || index < 0) {
+            index = 0;
+        }
+        index += delta;
+        if (index < 0) {
+            index = items.length - 1;
+        }
+        if (index >= items.length) {
+            index = 0;
+        }
+        var i;
+        for (i = 0; i < items.length; i++) {
+            removeClass(items[i], 'is-active');
+            items[i].setAttribute('aria-selected', i === index ? 'true' : 'false');
+        }
+        addClass(items[index], 'is-active');
+        picker.setAttribute('data-sdf-active', String(index));
+        revealOption(picker.querySelector('.sdf-picker-list'), items[index]);
+    }
+
+    function optionFromEvent(list, target) {
+        var node = target;
+        while (node && node !== list) {
+            if (hasClass(node, 'sdf-picker-option')) {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    function wirePickerEvents() {
+        if (pickerEvents) {
+            return;
+        }
+        pickerEvents = true;
+        document.addEventListener('mousedown', function (e) {
+            var open = document.querySelectorAll('.sdf-picker.is-open');
+            var i;
+            for (i = 0; i < open.length; i++) {
+                if (!open[i].contains(e.target)) {
+                    closePicker(open[i]);
+                }
+            }
+        }, true);
+        window.addEventListener('resize', repositionOpenPickers);
+        document.addEventListener('scroll', function (e) {
+            if (e.target && hasClass(e.target, 'sdf-picker-list')) {
+                return;
+            }
+            repositionOpenPickers();
+        }, true);
+    }
+
+    function mountSinglePicker(select) {
+        var picker = document.createElement('div');
+        picker.className = 'sdf-picker';
+        select.parentNode.insertBefore(picker, select);
+        picker.appendChild(select);
+        addClass(select, 'sdf-native');
+        select.tabIndex = -1;
+        select.setAttribute('aria-hidden', 'true');
+
+        var trigger = document.createElement('div');
+        trigger.className = 'sdf-picker-trigger';
+        trigger.setAttribute('role', 'button');
+        trigger.setAttribute('tabindex', '0');
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        var value = document.createElement('span');
+        value.className = 'sdf-picker-value';
+        var caret = document.createElement('span');
+        caret.className = 'sdf-picker-caret';
+        caret.setAttribute('aria-hidden', 'true');
+        trigger.appendChild(value);
+        trigger.appendChild(caret);
+        picker.appendChild(trigger);
+
+        var menu = document.createElement('div');
+        menu.className = 'sdf-picker-menu';
+        var search = document.createElement('div');
+        search.className = 'sdf-picker-search';
+        var query = document.createElement('input');
+        query.type = 'text';
+        query.className = 'sdf-picker-query';
+        query.setAttribute('form', 'sdf-unattached');
+        query.setAttribute('autocomplete', 'off');
+        query.setAttribute('aria-label', AJS.I18n.getText('ru.saael.dynamicfields.portal.search'));
+        search.appendChild(query);
+        var list = document.createElement('ul');
+        list.className = 'sdf-picker-list';
+        list.setAttribute('role', 'listbox');
+        menu.appendChild(search);
+        menu.appendChild(list);
+        picker.appendChild(menu);
+
+        paintPicker(picker);
+        wirePickerEvents();
+
+        trigger.onmousedown = function (e) {
+            e.preventDefault();
+            if (hasClass(picker, 'is-open')) {
+                closePicker(picker);
+            } else {
+                openPicker(picker);
+            }
+        };
+        trigger.onkeydown = function (e) {
+            var code = e.keyCode || e.which;
+            if (code === 13 || code === 32 || code === 40) {
+                e.preventDefault();
+                if (!hasClass(picker, 'is-open')) {
+                    openPicker(picker);
+                }
+            } else if (code === 27) {
+                closePicker(picker);
+            }
+        };
+        query.oninput = function () {
+            renderPickerOptions(picker);
+        };
+        query.onkeydown = function (e) {
+            var code = e.keyCode || e.which;
+            if (code === 40) {
+                e.preventDefault();
+                movePicker(picker, 1);
+            } else if (code === 38) {
+                e.preventDefault();
+                movePicker(picker, -1);
+            } else if (code === 13) {
+                e.preventDefault();
+                var items = picker.querySelectorAll('.sdf-picker-option');
+                var index = parseInt(picker.getAttribute('data-sdf-active') || '0', 10);
+                if (items[index]) {
+                    choosePicker(picker, items[index].getAttribute('data-sdf-value'));
+                }
+            } else if (code === 27) {
+                e.preventDefault();
+                closePicker(picker);
+                trigger.focus();
+            }
+        };
+        list.onmousedown = function (e) {
+            var option = optionFromEvent(list, e.target);
+            if (!option) {
+                return;
+            }
+            e.preventDefault();
+            choosePicker(picker, option.getAttribute('data-sdf-value'));
+        };
+        list.onmousemove = function (e) {
+            var option = optionFromEvent(list, e.target);
+            var items;
+            var i;
+            if (!option) {
+                return;
+            }
+            items = picker.querySelectorAll('.sdf-picker-option');
+            for (i = 0; i < items.length; i++) {
+                removeClass(items[i], 'is-active');
+                items[i].setAttribute('aria-selected', 'false');
+                if (items[i] === option) {
+                    addClass(option, 'is-active');
+                    option.setAttribute('aria-selected', 'true');
+                    picker.setAttribute('data-sdf-active', String(i));
+                }
+            }
+        };
     }
 
     function buildField(field, blockId) {
@@ -207,10 +1427,20 @@
         wrap.className = 'field-group sdf-field';
         wrap.setAttribute('data-sdf-field', field.id);
         wrap.setAttribute('data-sdf-type', field.type || 'text');
-        if (trim(field.label)) {
+        var linked = field.type === 'url' && linkRows(field).length;
+        if (field.required && !linked) {
+            wrap.setAttribute('data-sdf-required', '1');
+        }
+        if (trim(field.label) || (field.required && !linked)) {
             var label = document.createElement('label');
             label.className = 'field-label';
             label.appendChild(document.createTextNode(trim(field.label)));
+            if (field.required && !linked) {
+                var mark = document.createElement('span');
+                mark.className = 'sdf-req';
+                mark.appendChild(document.createTextNode(' *'));
+                label.appendChild(mark);
+            }
             wrap.appendChild(label);
         }
         var options = field.options || [];
@@ -218,7 +1448,11 @@
         if (field.type === 'checkbox' || field.type === 'radio') {
             var choices = document.createElement('div');
             choices.className = 'sdf-choices';
+            choices.appendChild(amongSlot(field.id, ''));
             for (i = 0; i < options.length; i++) {
+                if (!trim(options[i])) {
+                    continue;
+                }
                 var line = document.createElement('div');
                 line.className = field.type;
                 var input = document.createElement('input');
@@ -238,6 +1472,7 @@
                 line.appendChild(input);
                 line.appendChild(caption);
                 choices.appendChild(line);
+                choices.appendChild(amongSlot(field.id, trim(options[i])));
             }
             wrap.appendChild(choices);
         } else if (field.type === 'select' || field.type === 'multiselect') {
@@ -261,6 +1496,9 @@
                 select.appendChild(option);
             }
             wrap.appendChild(select);
+            if (field.type === 'select') {
+                mountSinglePicker(select);
+            }
         } else if (field.type === 'textarea') {
             var area = document.createElement('textarea');
             area.className = 'textarea full-width-field';
@@ -268,15 +1506,32 @@
             area.setAttribute('form', 'sdf-unattached');
             area.value = (field.defaults && field.defaults.length) ? field.defaults[0] : '';
             wrap.appendChild(area);
+        } else if (field.type === 'url' && appendConfiguredLinks(wrap, field)) {
+            // The question shows the configured links.
         } else {
             var text = document.createElement('input');
             text.type = portalInputKind(field.type);
             text.className = 'text full-width-field';
             text.setAttribute('form', 'sdf-unattached');
             text.value = (field.defaults && field.defaults.length) ? field.defaults[0] : '';
+            if (field.type === 'url') {
+                text.setAttribute('placeholder', 'https://');
+            }
             wrap.appendChild(text);
         }
+        appendHelp(wrap, field);
         return wrap;
+    }
+
+    function appendHelp(wrap, field) {
+        var text = trim(field.help || '');
+        if (!text) {
+            return;
+        }
+        var help = document.createElement('div');
+        help.className = 'description sdf-help';
+        help.appendChild(document.createTextNode(text));
+        wrap.appendChild(help);
     }
 
     function listHas(list, value) {
@@ -320,9 +1575,66 @@
             return 'datetime-local';
         }
         if (type === 'url') {
-            return 'url';
+            return 'text';
         }
         return 'text';
+    }
+
+    function safeHref(raw) {
+        var text = trim(raw);
+        if (!text) {
+            return '';
+        }
+        var lower = text.toLowerCase();
+        if (lower.indexOf('javascript:') === 0 || lower.indexOf('data:') === 0 || lower.indexOf('vbscript:') === 0) {
+            return '';
+        }
+        if (lower.indexOf('http://') === 0 || lower.indexOf('https://') === 0 || lower.indexOf('mailto:') === 0) {
+            return text;
+        }
+        if (text.indexOf(' ') >= 0 || text.indexOf('\\') >= 0 || text.indexOf('<') >= 0 || text.indexOf('"') >= 0) {
+            return '';
+        }
+        if (text.indexOf('.') < 0) {
+            return '';
+        }
+        return 'https://' + text;
+    }
+
+    function linkRows(field) {
+        var out = [];
+        var links = field && field.links ? field.links : [];
+        var i;
+        for (i = 0; i < links.length; i++) {
+            var item = links[i] || {};
+            var href = safeHref(item.href);
+            if (!href) {
+                continue;
+            }
+            out.push({text: trim(item.text) || href, href: href});
+        }
+        return out;
+    }
+
+    function appendConfiguredLinks(parent, field) {
+        var rows = linkRows(field);
+        if (!rows.length) {
+            return false;
+        }
+        var list = document.createElement('div');
+        list.className = 'sdf-links';
+        var i;
+        for (i = 0; i < rows.length; i++) {
+            var link = document.createElement('a');
+            link.className = 'sdf-link';
+            link.href = rows[i].href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.appendChild(document.createTextNode(rows[i].text));
+            list.appendChild(link);
+        }
+        parent.appendChild(list);
+        return true;
     }
 
     function buildSection(cfg) {
@@ -337,7 +1649,11 @@
         }
         var visible = visibility(cfg.fields, {});
         for (var i = 0; i < cfg.fields.length; i++) {
+            if (cfg.fields[i].portalFieldId) {
+                continue;
+            }
             var node = buildField(cfg.fields[i], cfg.id);
+            node.setAttribute('data-sdf-home', cfg.id || 'block');
             var show = !!visible[cfg.fields[i].id];
             node.setAttribute('data-sdf-shown', show ? '1' : '0');
             if (!show) {
@@ -501,6 +1817,14 @@
                 }
                 node = node.parentNode;
             }
+            var sections = formEl.querySelectorAll('[data-sdf-block]');
+            var i;
+            for (i = 0; i < sections.length; i++) {
+                var outside = findBlock(sections[i].getAttribute('data-sdf-block'));
+                if (outside) {
+                    applyVisibility(sections[i], outside);
+                }
+            }
         }
         formEl.addEventListener('change', onEvent);
         formEl.addEventListener('input', onEvent);
@@ -587,12 +1911,60 @@
         for (i = 0; i < blocks.length; i++) {
             var block = blocks[i];
             var node = host.querySelector('[data-sdf-block="' + block.id + '"]');
+            var scope = formEl || document;
+            if (node && blockHasGap(scope, block)) {
+                dropHome(scope, block.id);
+                node = null;
+            }
             if (!node) {
                 node = buildSection(block);
                 host.appendChild(node);
             }
             applyVisibility(node, block);
             removeClass(node, 'sdf-hidden');
+        }
+    }
+
+    function blockHasGap(scope, block) {
+        var i;
+        for (i = 0; i < block.fields.length; i++) {
+            if (!block.fields[i] || !block.fields[i].id) {
+                continue;
+            }
+            if (!findHome(scope, block.id, block.fields[i].id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function findHome(scope, blockId, fieldId) {
+        if (!scope || !scope.querySelectorAll) {
+            return null;
+        }
+        var all = scope.querySelectorAll('[data-sdf-field]');
+        var i;
+        for (i = 0; i < all.length; i++) {
+            if (all[i].getAttribute('data-sdf-field') === fieldId && all[i].getAttribute('data-sdf-home') === blockId) {
+                return all[i];
+            }
+        }
+        return null;
+    }
+
+    function dropHome(scope, blockId) {
+        if (!scope || !scope.querySelectorAll) {
+            return;
+        }
+        var all = scope.querySelectorAll('[data-sdf-home], [data-sdf-block]');
+        var i;
+        for (i = all.length - 1; i >= 0; i--) {
+            var item = all[i];
+            if (item.getAttribute('data-sdf-home') === blockId || item.getAttribute('data-sdf-block') === blockId) {
+                if (item.parentNode) {
+                    item.parentNode.removeChild(item);
+                }
+            }
         }
     }
 
@@ -642,7 +2014,9 @@
         for (i = 0; i < hosts.length; i++) {
             var area = hosts[i].parentNode ? hosts[i].parentNode.querySelector('.sdf-cf-value') : null;
             if (area && typeof area.value === 'string') {
-                area.value = answerSummary(hosts[i]);
+                // The portal field is a 255-character Jira text field. The full
+                // answers are stored on the issue after the request is created.
+                area.value = '.';
             }
         }
     }
@@ -753,6 +2127,188 @@
             return null;
         }
 
+        function insideOwn(node) {
+            var current = node;
+            while (current) {
+                if (current.getAttribute && (current.getAttribute('data-sdf-field') || current.getAttribute('data-sdf-block'))) {
+                    return true;
+                }
+                current = current.parentNode;
+            }
+            return false;
+        }
+
+        function isOwnGroup(group) {
+            if (!group) {
+                return false;
+            }
+            if (group.getAttribute && (group.getAttribute('data-sdf-field') || group.getAttribute('data-sdf-block'))) {
+                return true;
+            }
+            if (hasClass(group, 'sdf-field') || hasClass(group, 'sdf-portal-block') || hasClass(group, 'sdf-cf-form')) {
+                return true;
+            }
+            return !!(group.querySelector && group.querySelector('.sdf-cf-form, .sdf-portal-block'));
+        }
+
+        function findPortalGroup(scope, fieldId, fieldName) {
+            var i;
+            if (fieldId && /^[A-Za-z0-9_]+$/.test(fieldId) && scope.querySelectorAll) {
+                var named = scope.querySelectorAll('[name="' + fieldId + '"], [data-field-id="' + fieldId + '"]');
+                for (i = 0; i < named.length; i++) {
+                    if (insideOwn(named[i])) {
+                        continue;
+                    }
+                    var group = fieldGroupOf(named[i], scope);
+                    if (group && !isOwnGroup(group)) {
+                        return group;
+                    }
+                }
+            }
+            var wanted = normalizeLabel(fieldName);
+            if (!wanted || !scope.querySelectorAll) {
+                return null;
+            }
+            var groups = scope.querySelectorAll('.field-group');
+            for (i = 0; i < groups.length; i++) {
+                if (isOwnGroup(groups[i])) {
+                    continue;
+                }
+                var label = groups[i].querySelector('label');
+                if (label && normalizeLabel(label.textContent) === wanted) {
+                    return groups[i];
+                }
+            }
+            return null;
+        }
+
+        function pushTexts(out, nodes) {
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                var text = nodes[i].textContent;
+                if (trim(text)) {
+                    out.push(text);
+                }
+            }
+        }
+
+        function readControl(node, out) {
+            if (!node || !node.tagName) {
+                return;
+            }
+            var type = String(node.type || '').toLowerCase();
+            if (type === 'submit' || type === 'button') {
+                return;
+            }
+            if (type === 'hidden') {
+                if (node.value) {
+                    out.push(node.value);
+                }
+                return;
+            }
+            if (type === 'checkbox' || type === 'radio') {
+                if (!node.checked) {
+                    return;
+                }
+                if (node.value) {
+                    out.push(node.value);
+                }
+                if (node.parentNode && node.parentNode.textContent) {
+                    out.push(node.parentNode.textContent);
+                }
+                return;
+            }
+            if (node.tagName === 'SELECT') {
+                var option = node.options[node.selectedIndex];
+                if (!option) {
+                    return;
+                }
+                if (option.value) {
+                    out.push(option.value);
+                }
+                if (option.text) {
+                    out.push(option.text);
+                }
+                return;
+            }
+            if (node.value) {
+                out.push(node.value);
+            }
+        }
+
+        function readPortalField(scope, fieldId, fieldName) {
+            var out = [];
+            if (!scope || !scope.querySelectorAll) {
+                return out;
+            }
+            var group = findPortalGroup(scope, fieldId, fieldName);
+            var current = readGroupValues(group);
+            var i;
+            for (i = 0; i < current.length; i++) {
+                out.push(current[i]);
+            }
+            if (group) {
+                pushTexts(out, group.querySelectorAll('.react-select__single-value, .react-select__multi-value__label'));
+            } else if (fieldId && /^[A-Za-z0-9_]+$/.test(fieldId)) {
+                var named = scope.querySelectorAll('[name="' + fieldId + '"]');
+                for (i = 0; i < named.length; i++) {
+                    if (!insideOwn(named[i])) {
+                        readControl(named[i], out);
+                    }
+                }
+            }
+            if (fieldId && /^[A-Za-z0-9_]+$/.test(fieldId)) {
+                var hidden = scope.querySelectorAll('input[type="hidden"][name="' + fieldId + '"]');
+                for (i = 0; i < hidden.length; i++) {
+                    if (insideOwn(hidden[i])) {
+                        continue;
+                    }
+                    if (hidden[i].value) {
+                        out.push(hidden[i].value);
+                    }
+                }
+            }
+            return out;
+        }
+
+        function mergePortalAnswers(root, cfg, values) {
+            var fields = (cfg && cfg.fields) || [];
+            var scope = formOf(root) || document;
+            var i;
+            for (i = 0; i < fields.length; i++) {
+                var pending = portalConditions(fields[i].when);
+                var n;
+                for (n = 0; n < pending.length; n++) {
+                    var when = pending[n];
+                    if (values[when.fieldId] && values[when.fieldId].length) {
+                        continue;
+                    }
+                    var read = readPortalField(scope, when.fieldId, when.fieldName);
+                    if (read.length) {
+                        values[when.fieldId] = read;
+                    }
+                }
+            }
+        }
+
+        function portalConditions(when) {
+            var out = [];
+            if (!when) {
+                return out;
+            }
+            if (when.source === 'portal' && when.fieldId) {
+                out.push(when);
+            }
+            var also = when.also || [];
+            var i;
+            for (i = 0; i < also.length; i++) {
+                if (also[i] && also[i].source === 'portal' && also[i].fieldId) {
+                    out.push(also[i]);
+                }
+            }
+            return out;
+        }
+
         function readGroupValues(group) {
             var out = [];
             if (!group) {
@@ -762,6 +2318,9 @@
             var i;
             for (i = 0; i < nodes.length; i++) {
                 var node = nodes[i];
+                if (insideOwn(node)) {
+                    continue;
+                }
                 if (node.type === 'hidden' || node.type === 'submit' || node.type === 'button') {
                     continue;
                 }
@@ -853,32 +2412,6 @@
         }
     }
 
-    function answersMount() {
-        var selectors = [
-            '.cv-request-details',
-            '.js-request-details',
-            '.request-details',
-            '.cv-request-content',
-            '.cp-request-content',
-            '#content'
-        ];
-        for (var i = 0; i < selectors.length; i++) {
-            var el = document.querySelector(selectors[i]);
-            if (el) {
-                return el;
-            }
-        }
-        return null;
-    }
-
-    function fallbackHeading() {
-        try {
-            return AJS.I18n.getText('ru.saael.dynamicfields.portal.answers');
-        } catch (e) {
-            return 'Answers';
-        }
-    }
-
     function ourFieldIds() {
         var ids = {};
         var blocks = blocksOf(config);
@@ -889,28 +2422,6 @@
             }
         }
         return ids;
-    }
-
-    function rowsForOwner(rows, owner, block) {
-        var mine = [];
-        var known = {};
-        var fields = block && block.fields ? block.fields : [];
-        var i;
-        for (i = 0; i < fields.length; i++) {
-            if (fields[i] && fields[i].id) {
-                known[fields[i].id] = true;
-            }
-        }
-        for (i = 0; i < rows.length; i++) {
-            var row = rows[i];
-            if (!row) {
-                continue;
-            }
-            if (row.owner === owner || (!row.owner && known[row.fieldId])) {
-                mine.push(row);
-            }
-        }
-        return mine;
     }
 
     function detailSignature(groups) {
@@ -927,93 +2438,238 @@
         return parts.join('\n');
     }
 
-    function buildDetailRow(owner, row) {
+    function questionFieldIds() {
+        var ids = [];
+        var seen = {};
+        var blocks = blocksOf(config);
+        var b;
+        var f;
+        var id;
+        for (b = 0; b < blocks.length; b++) {
+            var fields = blocks[b] && blocks[b].fields ? blocks[b].fields : [];
+            for (f = 0; f < fields.length; f++) {
+                id = fields[f] && fields[f].jiraFieldId;
+                if (!id || !/^customfield_\d+$/.test(id) || seen[id]) {
+                    continue;
+                }
+                seen[id] = true;
+                ids.push(id);
+            }
+        }
+        return ids;
+    }
+
+    function hideBox(node) {
+        var box = node;
+        while (box && box !== document.body && !hasClass(box, 'request-fields') && !hasClass(box, 'activity-item')) {
+            if (box.tagName === 'DL' || hasClass(box, 'cv-request-field') || hasClass(box, 'field-group')) {
+                box.style.display = 'none';
+                box.setAttribute('data-sdf-native-hidden', '1');
+                return;
+            }
+            box = box.parentNode;
+        }
+        if (node && node.style) {
+            node.style.display = 'none';
+            node.setAttribute('data-sdf-native-hidden', '1');
+        }
+    }
+
+    function fieldCaption(node) {
+        var caption = node.querySelector('dt, .cv-request-field-label, label');
+        return caption ? trim(caption.textContent) : '';
+    }
+
+    function hideNativeQuestionFields(rows) {
+        var ids = questionFieldIds();
+        var i;
+        var n;
+        var nodes;
+        var wanted = {};
+        for (i = 0; i < ids.length; i++) {
+            nodes = document.querySelectorAll('[data-test-id="' + ids[i] + '"], [name="' + ids[i] + '"]');
+            for (n = 0; n < nodes.length; n++) {
+                hideBox(nodes[n]);
+            }
+        }
+        rows = rows || [];
+        for (i = 0; i < rows.length; i++) {
+            var label = rows[i] && normalizeLabel(rows[i].label);
+            if (label) {
+                wanted[label] = true;
+            }
+        }
+        nodes = document.querySelectorAll('dl, .cv-request-field, .field-group');
+        for (i = 0; i < nodes.length; i++) {
+            if (hasClass(nodes[i], 'sdf-detail-row') || nodes[i].getAttribute('data-test-id') === 'description') {
+                continue;
+            }
+            var caption = normalizeLabel(fieldCaption(nodes[i]));
+            if (caption && wanted[caption]) {
+                hideBox(nodes[i]);
+            }
+        }
+        collapseAdditional();
+    }
+
+    function collapseAdditional() {
+        var headings = document.querySelectorAll('h1, h2, h3, h4');
+        var i;
+        var section;
+        var fields;
+        var visible;
+        var n;
+        var text;
+        for (i = 0; i < headings.length; i++) {
+            text = trim(headings[i].textContent);
+            if (text !== 'Дополнительно' && text !== 'Additional information') {
+                continue;
+            }
+            section = headings[i].parentNode;
+            if (!section || section === document.body || section.id === 'content') {
+                continue;
+            }
+            if (section.querySelector && section.querySelector('.activity-item, .request-fields')) {
+                continue;
+            }
+            fields = section.querySelectorAll('dl, .field-group, .cv-request-field');
+            visible = false;
+            for (n = 0; n < fields.length; n++) {
+                if (fields[n].getAttribute('data-sdf-native-hidden') === '1' || fields[n].style.display === 'none') {
+                    continue;
+                }
+                visible = true;
+                break;
+            }
+            if (!visible) {
+                section.style.display = 'none';
+            }
+        }
+    }
+
+    function detailRows(rows) {
+        var ordered = [];
+        var used = {};
+        var blocks = blocksOf(config);
+        var b;
+        var f;
+        var i;
+        var field;
+        for (b = 0; b < blocks.length; b++) {
+            var fields = blocks[b] && blocks[b].fields ? blocks[b].fields : [];
+            for (f = 0; f < fields.length; f++) {
+                field = fields[f];
+                if (!field || !field.id) {
+                    continue;
+                }
+                for (i = 0; i < rows.length; i++) {
+                    if (used[i] || !rows[i] || rows[i].fieldId !== field.id) {
+                        continue;
+                    }
+                    if (rows[i].owner && blocks[b].customFieldId && rows[i].owner !== blocks[b].customFieldId) {
+                        continue;
+                    }
+                    used[i] = true;
+                    ordered.push(rows[i]);
+                }
+            }
+        }
+        for (i = 0; i < rows.length; i++) {
+            if (!used[i] && rows[i]) {
+                ordered.push(rows[i]);
+            }
+        }
+        return ordered;
+    }
+
+    function buildDetailRow(owner, row, sample) {
         var dl = document.createElement('dl');
-        dl.className = 'sdf-detail-row';
-        dl.setAttribute('data-sdf-owner', owner);
+        dl.className = ((sample && sample.className) ? sample.className + ' ' : '') + 'sdf-detail-row';
+        dl.setAttribute('data-sdf-owner', owner || '');
         if (trim(row.label)) {
             var dt = document.createElement('dt');
+            var sampleDt = sample ? sample.querySelector('dt') : null;
+            if (sampleDt && sampleDt.className) {
+                dt.className = sampleDt.className;
+            }
             dt.appendChild(document.createTextNode(trim(row.label)));
             dl.appendChild(dt);
         }
         var dd = document.createElement('dd');
+        var sampleDd = sample ? sample.querySelector('dd') : null;
+        if (sampleDd && sampleDd.className) {
+            dd.className = sampleDd.className;
+        }
         dd.appendChild(document.createTextNode(row.value || ''));
         dl.appendChild(dd);
         return dl;
     }
 
     /**
-     * The portal prints the whole answer as one line under the field name.
-     * Replace that line with one label and value per question, like the other details.
+     * Shows every answer inside Подробности, in the same label-and-value rows as the other request fields.
      */
     function renderDetails(rows) {
         var panel = document.querySelector('.activity-item.request-fields');
         if (!panel || !rows || !rows.length) {
             return false;
         }
-        var fields = ourFieldIds();
-        var groups = [];
-        var seen = {};
-        var i;
-        for (i = 0; i < rows.length; i++) {
-            var owner = rows[i] && rows[i].owner;
-            if (!owner || seen[owner] || !panel.querySelector('dl[data-test-id="' + owner + '"]')) {
-                continue;
-            }
-            seen[owner] = true;
-            var mine = rowsForOwner(rows, owner, fields[owner]);
-            if (mine.length) {
-                groups.push({owner: owner, rows: mine});
-            }
-        }
-        if (!groups.length) {
-            var ids = [];
-            for (owner in fields) {
-                if (fields.hasOwnProperty(owner)) {
-                    ids.push(owner);
-                }
-            }
-            for (i = 0; i < ids.length; i++) {
-                if (!panel.querySelector('dl[data-test-id="' + ids[i] + '"]')) {
-                    continue;
-                }
-                mine = rowsForOwner(rows, ids[i], fields[ids[i]]);
-                if (mine.length) {
-                    groups.push({owner: ids[i], rows: mine});
-                }
-            }
-        }
-        if (!groups.length) {
+        hideNativeQuestionFields(rows);
+        var ordered = detailRows(rows);
+        if (!ordered.length) {
             return false;
         }
-        var signature = detailSignature(groups);
+        var signature = detailSignature([{owner: 'details', rows: ordered}]);
         if (panel.getAttribute('data-sdf-details') === signature && panel.querySelector('.sdf-detail-row')) {
             return true;
         }
+        var sample = null;
+        var dls = panel.querySelectorAll('dl');
+        var i;
+        for (i = 0; i < dls.length; i++) {
+            if (hasClass(dls[i], 'sdf-detail-row') || dls[i].getAttribute('data-sdf-native-hidden') === '1') {
+                continue;
+            }
+            sample = dls[i];
+            break;
+        }
+        var parent = sample ? sample.parentNode : panel;
         var stale = panel.querySelectorAll('.sdf-detail-row');
         for (i = stale.length - 1; i >= 0; i--) {
             if (stale[i].parentNode) {
                 stale[i].parentNode.removeChild(stale[i]);
             }
         }
-        for (i = 0; i < groups.length; i++) {
-            var source = panel.querySelector('dl[data-test-id="' + groups[i].owner + '"]');
-            if (!source || !source.parentNode) {
+        var owners = ourFieldIds();
+        var anchor = null;
+        var owner;
+        for (owner in owners) {
+            if (!owners.hasOwnProperty(owner)) {
                 continue;
             }
-            var after = source;
-            var j;
-            for (j = 0; j < groups[i].rows.length; j++) {
-                var node = buildDetailRow(groups[i].owner, groups[i].rows[j]);
+            var source = panel.querySelector('dl[data-test-id="' + owner + '"]');
+            if (!source) {
+                continue;
+            }
+            source.style.display = 'none';
+            source.setAttribute('data-sdf-replaced', '1');
+            anchor = source;
+        }
+        var description = panel.querySelector('dl[data-test-id="description"]');
+        var after = anchor;
+        for (i = 0; i < ordered.length; i++) {
+            var node = buildDetailRow(ordered[i].owner || '', ordered[i], sample);
+            if (after && after.parentNode) {
                 if (after.nextSibling) {
                     after.parentNode.insertBefore(node, after.nextSibling);
                 } else {
                     after.parentNode.appendChild(node);
                 }
-                after = node;
+            } else if (description && description.parentNode) {
+                description.parentNode.insertBefore(node, description);
+            } else {
+                parent.appendChild(node);
             }
-            source.style.display = 'none';
-            source.setAttribute('data-sdf-replaced', '1');
+            after = node;
         }
         panel.setAttribute('data-sdf-details', signature);
         return !!panel.querySelector('.sdf-detail-row');
@@ -1024,71 +2680,7 @@
             removeAnswers();
             return;
         }
-        var existing = document.getElementById('sdf-portal-answers');
-        if (!rows || !rows.length) {
-            if (existing && existing.parentNode) {
-                existing.parentNode.removeChild(existing);
-            }
-            return;
-        }
-        var mount = answersMount();
-        if (!mount) {
-            return;
-        }
-        var host = existing || document.createElement('div');
-        host.id = 'sdf-portal-answers';
-        host.className = 'sdf-answers';
-        var header = mount.querySelector ? mount.querySelector('.cv-page-title, .vp-request-header') : null;
-        if (header && header.parentNode === mount) {
-            if (header.nextSibling) {
-                mount.insertBefore(host, header.nextSibling);
-            } else {
-                mount.appendChild(host);
-            }
-        } else if (host.parentNode !== mount) {
-            mount.insertBefore(host, mount.firstChild);
-        }
-        while (host.firstChild) {
-            host.removeChild(host.firstChild);
-        }
-        var distinct = [];
-        var g;
-        for (g = 0; g < rows.length; g++) {
-            var groupName = rows[g].group || '';
-            if (groupName && (distinct.length === 0 || distinct[distinct.length - 1] !== groupName)) {
-                distinct.push(groupName);
-            }
-        }
-        var blocks = blocksOf(config);
-        var heading = fallbackHeading();
-        if (distinct.length === 1) {
-            heading = distinct[0];
-        } else if (!distinct.length && blocks.length === 1 && trim(blocks[0].title)) {
-            heading = trim(blocks[0].title);
-        }
-        var title = document.createElement('h3');
-        title.className = 'sdf-title';
-        title.appendChild(document.createTextNode(heading));
-        host.appendChild(title);
-        var lastGroup = distinct.length === 1 ? distinct[0] : '';
-        for (var i = 0; i < rows.length; i++) {
-            var group = rows[i].group || '';
-            if (distinct.length > 1 && group && group !== lastGroup) {
-                var sub = document.createElement('div');
-                sub.className = 'sdf-answer-group';
-                sub.appendChild(document.createTextNode(group));
-                host.appendChild(sub);
-                lastGroup = group;
-            }
-            var label = document.createElement('div');
-            label.className = 'sdf-answer-label';
-            label.appendChild(document.createTextNode(rows[i].label || ''));
-            var value = document.createElement('div');
-            value.className = 'sdf-answer-value';
-            value.appendChild(document.createTextNode(rows[i].value || ''));
-            host.appendChild(label);
-            host.appendChild(value);
-        }
+        removeAnswers();
     }
 
     function removeAnswers() {
@@ -1226,9 +2818,14 @@
     }
 
     function stripPortalNames() {
-        var sections = document.querySelectorAll('.sdf-portal-block');
-        for (var i = 0; i < sections.length; i++) {
-            stripNames(sections[i]);
+        var sections = portalSections();
+        var i;
+        var n;
+        for (i = 0; i < sections.length; i++) {
+            var nodes = fieldNodes(sections[i]);
+            for (n = 0; n < nodes.length; n++) {
+                stripNames(nodes[n]);
+            }
         }
     }
 
@@ -1402,7 +2999,88 @@
         return null;
     }
 
-    function onActivate(target) {
+    function fieldBox(node) {
+        while (node && node !== document) {
+            if (node.getAttribute && node.getAttribute('data-sdf-field')) {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    function clearRequiredMark(node) {
+        removeClass(node, 'sdf-invalid');
+        var notes = node.getElementsByClassName ? node.getElementsByClassName('sdf-required-error') : [];
+        var copy = [];
+        var i;
+        for (i = 0; i < notes.length; i++) {
+            copy.push(notes[i]);
+        }
+        for (i = 0; i < copy.length; i++) {
+            if (copy[i].parentNode) {
+                copy[i].parentNode.removeChild(copy[i]);
+            }
+        }
+    }
+
+    function missingRequired() {
+        var sections = portalSections();
+        var missing = [];
+        var s;
+        var i;
+        for (s = 0; s < sections.length; s++) {
+            if (hasClass(sections[s], 'sdf-hidden')) {
+                continue;
+            }
+            var nodes = fieldNodes(sections[s]);
+            for (i = 0; i < nodes.length; i++) {
+                if (nodes[i].getAttribute('data-sdf-required') !== '1') {
+                    continue;
+                }
+                if (hasClass(nodes[i], 'sdf-hidden') || nodes[i].getAttribute('data-sdf-shown') === '0') {
+                    clearRequiredMark(nodes[i]);
+                    continue;
+                }
+                clearRequiredMark(nodes[i]);
+                if (!readField(nodes[i]).length) {
+                    missing.push(nodes[i]);
+                }
+            }
+        }
+        return missing;
+    }
+
+    function showRequired(nodes) {
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            addClass(nodes[i], 'sdf-invalid');
+            var note = document.createElement('div');
+            note.className = 'error sdf-required-error';
+            note.appendChild(document.createTextNode(AJS.I18n.getText('ru.saael.dynamicfields.portal.required')));
+            nodes[i].appendChild(note);
+        }
+        if (nodes.length && nodes[0].scrollIntoView) {
+            nodes[0].scrollIntoView(true);
+        }
+    }
+
+    function blockRequired(e) {
+        var missing = missingRequired();
+        if (!missing.length) {
+            return false;
+        }
+        showRequired(missing);
+        if (e && e.preventDefault) {
+            e.preventDefault();
+        }
+        if (e && e.stopPropagation) {
+            e.stopPropagation();
+        }
+        return true;
+    }
+
+    function onActivate(target, e) {
         var node = target;
         if (node && node.nodeType !== 1) {
             node = node.parentNode;
@@ -1419,6 +3097,9 @@
         }
         var formEl = formOf(control);
         if (!formEl || !formEl.querySelector || !formEl.querySelector('[data-sdf-block]')) {
+            return;
+        }
+        if (blockRequired(e)) {
             return;
         }
         syncFieldValue();
@@ -1480,11 +3161,26 @@
         }
         hookTransport();
         document.addEventListener('click', function (e) {
-            onActivate(e.target);
+            onActivate(e.target, e);
+        }, true);
+        document.addEventListener('input', function (e) {
+            var box = fieldBox(e.target);
+            if (box) {
+                clearRequiredMark(box);
+            }
+        }, true);
+        document.addEventListener('change', function (e) {
+            var box = fieldBox(e.target);
+            if (box) {
+                clearRequiredMark(box);
+            }
         }, true);
         document.addEventListener('submit', function (e) {
             var formEl = e.target;
             if (formEl && formEl.querySelector && formEl.querySelector('[data-sdf-block]')) {
+                if (blockRequired(e)) {
+                    return;
+                }
                 syncFieldValue();
                 remember();
                 stripPortalNames();
@@ -1520,6 +3216,7 @@
                 } catch (e) {
                     config = null;
                 }
+                migrateAmong(config);
             }
             debug('config', status, blocksOf(config).length);
             onTick();
@@ -1546,6 +3243,7 @@
                         } catch (e) {
                             config = null;
                         }
+                        migrateAmong(config);
                     }
                     removeForm();
                     onTick();
