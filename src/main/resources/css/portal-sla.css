@@ -1,0 +1,679 @@
+.psla-mount:empty {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.psla-host {
+    margin: 8px 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+    color: #172B4D;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.psla-host-inline {
+    margin: 4px 0 0;
+}
+
+.psla-block {
+    color: #172B4D;
+}
+
+.psla-variant-plain,
+.psla-variant-portal,
+.psla-variant-when,
+.psla-variant-facts,
+.psla-variant-clock,
+.psla-variant-traffic {
+    max-width: 280px;
+}
+
+.psla-variant-compact {
+    max-width: 320px;
+}
+
+.psla-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin: 0;
+    padding: 0 2px 4px 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: #172B4D;
+    font: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    line-height: 1.25;
+    cursor: pointer;
+    text-align: left;
+}
+
+.psla-head:hover {
+    background: #F4F5F7;
+}
+
+.psla-icon {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    color: #6B778C;
+}
+
+.psla-icon svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+    fill: currentColor;
+}
+
+.psla-icon-chevron {
+    transition: transform 0.15s ease;
+}
+
+.psla-block.is-collapsed .psla-icon-chevron {
+    transform: rotate(-90deg);
+}
+
+.psla-block.is-collapsed .psla-body {
+    display: none;
+}
+
+.psla-row,
+.psla-metric-line,
+.psla-compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 22px;
+    padding: 1px 0;
+}
+
+.psla-compact {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+}
+
+.psla-compact .psla-name {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.psla-compact .psla-name + .psla-time {
+    margin-left: auto;
+}
+
+.psla-compact .psla-time,
+.psla-compact .psla-icon {
+    flex: 0 0 auto;
+}
+
+.psla-row-main,
+.psla-metric-line-main {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.psla-name {
+    color: #42526E;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.psla-time {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: #172B4D;
+}
+
+.psla-state-paused .psla-time,
+.psla-time.psla-state-paused {
+    color: #42526E;
+}
+
+.psla-state-running .psla-time,
+.psla-time.psla-state-running {
+    color: #006644;
+}
+
+.psla-state-at_risk .psla-time,
+.psla-time.psla-state-at_risk {
+    color: #FF8B00;
+}
+
+.psla-state-breached .psla-time,
+.psla-time.psla-state-breached,
+.psla-state-missed .psla-time,
+.psla-time.psla-state-missed {
+    color: #DE350B;
+}
+
+.psla-state-met .psla-time,
+.psla-time.psla-state-met {
+    color: #006644;
+}
+
+.psla-state-inactive .psla-time,
+.psla-time.psla-state-inactive {
+    color: #6B778C;
+}
+
+.psla-state-breached .psla-icon,
+.psla-state-missed .psla-icon {
+    color: #DE350B;
+}
+
+.psla-state-met .psla-icon {
+    color: #006644;
+}
+
+.psla-sub {
+    margin: 0;
+    color: #6B778C;
+    font-size: 12px;
+}
+
+.psla-empty {
+    margin: 0;
+    color: #6B778C;
+    font-size: 13px;
+}
+
+.psla-lozenge,
+.psla-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    background: #EBECF0;
+    color: #42526E;
+}
+
+.psla-cat-new,
+.psla-badge.psla-state-running {
+    background: #DEEBFF;
+    color: #0747A6;
+}
+
+.psla-cat-indeterminate,
+.psla-badge.psla-state-paused,
+.psla-badge.psla-state-at_risk {
+    background: #FFF0B3;
+    color: #172B4D;
+}
+
+.psla-cat-done,
+.psla-badge.psla-state-met {
+    background: #E3FCEF;
+    color: #006644;
+}
+
+.psla-badge.psla-state-breached,
+.psla-badge.psla-state-missed {
+    background: #FFEBE6;
+    color: #BF2600;
+}
+
+.psla-badges,
+.psla-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.psla-progress {
+    margin: 8px 0;
+    max-width: 640px;
+}
+
+.psla-progress-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 4px;
+}
+
+.psla-track {
+    height: 6px;
+    border-radius: 3px;
+    background: #EBECF0;
+    overflow: hidden;
+}
+
+.psla-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: #36B37E;
+}
+
+.psla-fill.psla-state-at_risk {
+    background: #FFAB00;
+}
+
+.psla-fill.psla-state-breached,
+.psla-fill.psla-state-missed {
+    background: #FF5630;
+}
+
+.psla-fill.psla-state-paused {
+    background: #4C9AFF;
+}
+
+.psla-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    max-width: 720px;
+}
+
+.psla-card {
+    padding: 12px 14px;
+    border: 1px solid #DFE1E6;
+    border-radius: 3px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 1px rgba(9, 30, 66, 0.08);
+}
+
+.psla-card h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.psla-card dl {
+    margin: 0;
+}
+
+.psla-card dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    font-size: 13px;
+}
+
+.psla-card dt {
+    margin: 0;
+    color: #6B778C;
+}
+
+.psla-card dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.psla-timeline {
+    margin: 2px 0 10px;
+    max-width: 280px;
+}
+
+.psla-timeline h3 {
+    margin: 0 0 2px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.psla-timeline ol {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 16px;
+}
+
+.psla-timeline li {
+    position: relative;
+    margin: 0;
+    padding: 0;
+}
+
+.psla-timeline li::before {
+    content: "";
+    position: absolute;
+    left: -16px;
+    top: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4C9AFF;
+}
+
+.psla-timeline-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: #172B4D;
+    font-size: 14px;
+    line-height: 1.3;
+}
+
+.psla-timeline-line strong {
+    font-weight: 600;
+}
+
+.psla-timeline-state {
+    font-weight: 400;
+}
+
+.psla-timeline .psla-sub {
+    margin: 0;
+    line-height: 1.35;
+}
+
+.psla-timeline li.is-breached::before,
+.psla-timeline li.is-missed::before {
+    background: #FF5630;
+}
+
+.psla-timeline li.is-met::before,
+.psla-timeline li.is-running::before {
+    background: #36B37E;
+}
+
+.psla-timeline li.is-at_risk::before {
+    background: #FFAB00;
+}
+
+.psla-timeline li.is-paused::before,
+.psla-timeline li.is-inactive::before {
+    background: #6B778C;
+}
+
+.psla-status-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.psla-variant-status-strip {
+    max-width: 720px;
+}
+
+.psla-dense .psla-variant-compact {
+    max-width: none;
+}
+
+.psla-dense .psla-head {
+    display: none;
+}
+
+.psla-dense .psla-row,
+.psla-dense .psla-compact {
+    min-height: 18px;
+    font-size: 12px;
+}
+
+.psla-soft {
+    color: #6B778C;
+    font-size: 12px;
+}
+
+.psla-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #36B37E;
+    flex: 0 0 8px;
+    display: inline-block;
+}
+
+.psla-dot.psla-state-at_risk {
+    background: #FFAB00;
+}
+
+.psla-dot.psla-state-breached,
+.psla-dot.psla-state-missed {
+    background: #FF5630;
+}
+
+.psla-dot.psla-state-paused,
+.psla-dot.psla-state-inactive {
+    background: #6B778C;
+}
+
+.psla-portal-item,
+.psla-plain,
+.psla-when {
+    padding: 1px 0 6px;
+}
+
+.psla-portal-name,
+.psla-plain .psla-name,
+.psla-when .psla-name,
+.psla-facts .psla-name {
+    display: block;
+    margin: 0 0 2px;
+    color: #172B4D;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.psla-portal-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
+    color: #172B4D;
+}
+
+.psla-portal-state {
+    font-size: 14px;
+}
+
+.psla-portal-meta {
+    margin: 2px 0 0 24px;
+    color: #6B778C;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.psla-portal-meta .psla-time {
+    color: inherit;
+    font-size: inherit;
+}
+
+.psla-sentence {
+    margin: 0;
+    color: #172B4D;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.psla-when-date {
+    color: #172B4D;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+.psla-when.psla-state-at_risk .psla-when-date {
+    color: #FF8B00;
+}
+
+.psla-when.psla-state-breached .psla-when-date,
+.psla-when.psla-state-missed .psla-when-date {
+    color: #DE350B;
+}
+
+.psla-facts {
+    margin: 8px 0;
+    padding: 2px 0 8px 10px;
+    border-left: 3px solid #36B37E;
+}
+
+.psla-facts.psla-state-at_risk {
+    border-left-color: #FFAB00;
+}
+
+.psla-facts.psla-state-breached,
+.psla-facts.psla-state-missed {
+    border-left-color: #FF5630;
+}
+
+.psla-facts.psla-state-paused,
+.psla-facts.psla-state-inactive {
+    border-left-color: #6B778C;
+}
+
+.psla-facts-state,
+.psla-card-state {
+    margin: 0 0 4px;
+    color: #006644;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.psla-facts.psla-state-at_risk .psla-facts-state,
+.psla-card.psla-state-at_risk .psla-card-state {
+    color: #FF8B00;
+}
+
+.psla-facts.psla-state-breached .psla-facts-state,
+.psla-facts.psla-state-missed .psla-facts-state,
+.psla-card.psla-state-breached .psla-card-state,
+.psla-card.psla-state-missed .psla-card-state {
+    color: #DE350B;
+}
+
+.psla-facts.psla-state-paused .psla-facts-state,
+.psla-facts.psla-state-inactive .psla-facts-state,
+.psla-card.psla-state-paused .psla-card-state,
+.psla-card.psla-state-inactive .psla-card-state {
+    color: #6B778C;
+}
+
+.psla-fact {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 0;
+    font-size: 13px;
+}
+
+.psla-fact-label {
+    color: #6B778C;
+}
+
+.psla-card.psla-state-running,
+.psla-card.psla-state-met {
+    border-left: 3px solid #36B37E;
+}
+
+.psla-card.psla-state-at_risk {
+    border-left: 3px solid #FFAB00;
+}
+
+.psla-card.psla-state-breached,
+.psla-card.psla-state-missed {
+    border-left: 3px solid #FF5630;
+}
+
+.psla-card.psla-state-paused,
+.psla-card.psla-state-inactive {
+    border-left: 3px solid #6B778C;
+}
+
+.psla-dense .psla-sentence,
+.psla-dense .psla-portal-meta,
+.psla-dense .psla-when-date {
+    font-size: 12px;
+}
+
+.psla-dense .psla-plain,
+.psla-dense .psla-portal-item,
+.psla-dense .psla-when,
+.psla-dense .psla-facts,
+.psla-dense .psla-clock-item,
+.psla-dense .psla-traffic-item {
+    padding-top: 0;
+    padding-bottom: 4px;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.psla-clock-item,
+.psla-traffic-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 1px 0 6px;
+}
+
+.psla-clock-face {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+    overflow: visible;
+}
+
+.psla-clock-copy,
+.psla-traffic-copy {
+    min-width: 0;
+}
+
+.psla-clock-meta,
+.psla-traffic-meta {
+    margin-top: 2px;
+    color: #6B778C;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.psla-clock-meta .psla-time,
+.psla-traffic-meta .psla-time {
+    color: inherit;
+    font-size: inherit;
+}
+
+.psla-signal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    box-sizing: border-box;
+    width: 22px;
+    height: 44px;
+    border: 1px solid #DFE1E6;
+    border-radius: 3px;
+    background: #FFFFFF;
+    flex: 0 0 22px;
+}
+
+.psla-lamp {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #B3BAC5;
+}
+
+.psla-lamp.is-red.is-on {
+    background: #DE350B;
+}
+
+.psla-lamp.is-yellow.is-on {
+    background: #FFAB00;
+}
+
+.psla-lamp.is-green.is-on {
+    background: #36B37E;
+}
+
+.psla-signal.is-paused .psla-lamp {
+    background: #FFFFFF;
+    box-shadow: inset 0 0 0 1px #B3BAC5;
+}

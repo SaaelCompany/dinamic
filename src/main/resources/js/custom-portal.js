@@ -24,6 +24,7 @@
     var userAvatarUrl = '';
     var routeSeq = 0;
     var state = { route: parseRoute(), cache: {} };
+    var slaState = { model: null, issueKey: null, pollTimer: null, tickTimer: null };
 
     try {
         branding = JSON.parse(root.getAttribute('data-branding') || '{}') || {};
@@ -730,6 +731,191 @@
 
     function isCurrentRoute(seq, expectedName) {
         return seq === routeSeq && state.route && state.route.name === expectedName;
+    }
+
+    function clearSlaTimers() {
+        if (slaState.pollTimer) {
+            window.clearInterval(slaState.pollTimer);
+            slaState.pollTimer = null;
+        }
+        if (slaState.tickTimer) {
+            window.clearInterval(slaState.tickTimer);
+            slaState.tickTimer = null;
+        }
+    }
+
+    function slaApi(path) {
+        return api('/rest/portal-sla/1.0' + path);
+    }
+
+    function slaRenderAvailable() {
+        return !!(window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function');
+    }
+
+    function paintSlaHost(host, model, dense) {
+        if (!host || !model || !model.enabled || !slaRenderAvailable()) {
+            return;
+        }
+        var blocks = model.blocks || [];
+        var i;
+        clear(host);
+        for (i = 0; i < blocks.length; i++) {
+            if (blocks[i].zone === 'my-requests' && !dense) {
+                continue;
+            }
+            var mount = document.createElement('div');
+            if (window.PortalSlaRender.render(mount, blocks[i], model, { editor: false, dense: !!dense })) {
+                while (mount.firstChild) {
+                    host.appendChild(mount.firstChild);
+                }
+            }
+        }
+        if (!host.firstChild) {
+            host.style.display = 'none';
+        } else {
+            host.style.display = '';
+        }
+    }
+
+    function findSlaMetric(id) {
+        var metrics = slaState.model && slaState.model.metrics ? slaState.model.metrics : [];
+        var i;
+        for (i = 0; i < metrics.length; i++) {
+            if (String(metrics[i].id) === String(id)) {
+                return metrics[i];
+            }
+        }
+        return null;
+    }
+
+    function tickSlaClocks() {
+        if (!slaState.model || !slaState.model.metrics || !slaRenderAvailable()) {
+            return;
+        }
+        var running = false;
+        var i;
+        for (i = 0; i < slaState.model.metrics.length; i++) {
+            var metric = slaState.model.metrics[i];
+            if (metric.ongoing && !metric.paused && metric.withinCalendarHours !== false) {
+                metric.remainingMs -= 1000;
+                metric.elapsedMs += 1000;
+                running = true;
+            }
+        }
+        if (!running) {
+            return;
+        }
+        var times = document.querySelectorAll('#cp-sla-host .psla-time[data-psla-tick]');
+        for (i = 0; i < times.length; i++) {
+            if (times[i].getAttribute('data-psla-source') === 'jira') {
+                continue;
+            }
+            var m = findSlaMetric(times[i].getAttribute('data-psla-tick'));
+            if (!m) {
+                continue;
+            }
+            var mode = times[i].getAttribute('data-psla-mode') || 'remaining';
+            var ms = mode === 'elapsed' ? m.elapsedMs : mode === 'goal' ? m.goalMs : m.remainingMs;
+            var blockId = times[i].closest && times[i].closest('[data-block-id]');
+            var block = null;
+            var b;
+            if (blockId && slaState.model.blocks) {
+                for (b = 0; b < slaState.model.blocks.length; b++) {
+                    if (slaState.model.blocks[b].id === blockId.getAttribute('data-block-id')) {
+                        block = slaState.model.blocks[b];
+                        break;
+                    }
+                }
+            }
+            var text = window.PortalSlaRender.formatDuration(
+                ms,
+                (block && block.timeStyle) || 'precise',
+                slaState.model.hoursPerDay,
+                slaState.model.daysPerWeek,
+                slaState.model.locale
+            );
+            if (times[i].getAttribute('data-psla-abs') === '1'
+                    && (text.charAt(0) === '\u2212' || text.charAt(0) === '-')) {
+                text = text.substring(1);
+            }
+            times[i].textContent = text;
+        }
+    }
+
+    function armSlaTimers(issueKey, model) {
+        clearSlaTimers();
+        var seconds = model && model.refreshSeconds ? model.refreshSeconds : 60;
+        if (seconds < 15) {
+            seconds = 15;
+        }
+        slaState.pollTimer = window.setInterval(function () {
+            loadRequestSla(issueKey, true);
+        }, seconds * 1000);
+        slaState.tickTimer = window.setInterval(tickSlaClocks, 1000);
+    }
+
+    function loadRequestSla(issueKey, silent) {
+        if (!issueKey || !slaRenderAvailable()) {
+            return;
+        }
+        getJson(slaApi('/portal/request/' + encodeURIComponent(issueKey)), function (status, text) {
+            if (!state.route || state.route.name !== 'request'
+                    || String(state.route.issueKey || '').toUpperCase() !== String(issueKey).toUpperCase()) {
+                return;
+            }
+            var host = document.getElementById('cp-sla-host');
+            if (!host) {
+                return;
+            }
+            if (status < 200 || status >= 300) {
+                if (!silent) {
+                    host.style.display = 'none';
+                }
+                return;
+            }
+            var model;
+            try {
+                model = JSON.parse(text);
+            } catch (e) {
+                host.style.display = 'none';
+                return;
+            }
+            slaState.model = model;
+            slaState.issueKey = issueKey;
+            paintSlaHost(host, model, false);
+            armSlaTimers(issueKey, model);
+        });
+    }
+
+    function loadRequestsSla(issueKeys) {
+        if (!slaRenderAvailable() || !issueKeys || !issueKeys.length) {
+            return;
+        }
+        sendJson('POST', slaApi('/portal/requests'), { keys: issueKeys.slice(0, 30) }, function (status, text) {
+            if (!state.route || state.route.name !== 'requests') {
+                return;
+            }
+            if (status < 200 || status >= 300) {
+                return;
+            }
+            var body;
+            try {
+                body = JSON.parse(text);
+            } catch (e) {
+                return;
+            }
+            var items = body.items || [];
+            var i;
+            for (i = 0; i < items.length; i++) {
+                var item = items[i];
+                var host = document.querySelector('.cp-sla-inline[data-issue-key="'
+                    + String(item.issueKey || '').replace(/"/g, '') + '"]');
+                if (!host) {
+                    continue;
+                }
+                paintSlaHost(host, item, true);
+            }
+        });
     }
 
     function pageHasDataGrid(els) {
@@ -2096,22 +2282,30 @@
             }
             var rows = '';
             var i;
+            var slaKeys = [];
+            clearSlaTimers();
             for (i = 0; i < values.length; i++) {
                 var item = values[i];
+                var issueKey = item.issueKey || item.key;
+                if (issueKey) {
+                    slaKeys.push(String(issueKey).toUpperCase());
+                }
                 var reporter = item.reporter || item.reporterAccount || null;
                 var reporterName = (reporter && (reporter.displayName || reporter.name)) || userName || '';
                 var reporterAvatar = authorAvatarUrl(reporter) || userAvatarUrl;
                 rows += ''
                     + '<a class="cp-request-row" href="#/request/'
-                    +   encodeURIComponent(item.issueKey || item.key) + '">'
+                    +   encodeURIComponent(issueKey) + '">'
                     +   avatarHtml(reporterAvatar, reporterName, 'cp-avatar-request')
                     +   '<span class="cp-request-row-body">'
-                    +     '<strong>' + escapeHtml(item.issueKey || item.key) + '</strong> — '
+                    +     '<strong>' + escapeHtml(issueKey) + '</strong> — '
                     +     escapeHtml(item.summary || (item.requestType && item.requestType.name) || 'Заявка')
                     +     '<div class="cp-meta">'
                     +       escapeHtml((item.currentStatus && item.currentStatus.status) || '')
                     +       (reporterName ? ' · ' + escapeHtml(reporterName) : '')
                     +     '</div>'
+                    +     '<div class="cp-sla-inline" data-issue-key="'
+                    +       escapeHtml(String(issueKey || '').toUpperCase()) + '"></div>'
                     +   '</span>'
                     + '</a>';
             }
@@ -2131,6 +2325,7 @@
                 if (!present('requests', { requestList: html }, { nav: 'requests' })) {
                     render(shell(html, { nav: 'requests' }));
                 }
+                loadRequestsSla(slaKeys);
             });
         });
     }
@@ -2219,6 +2414,7 @@
                             + '<section class="cp-section" style="margin:0">'
                             +   '<h2>' + escapeHtml(item.summary || item.issueKey || issueKey) + '</h2>'
                             +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                            +   '<div id="cp-sla-host" class="cp-sla-host" aria-live="polite"></div>'
                             +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
                             +   '<div class="cp-comments">' + commentsHtml + '</div>'
                             +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
@@ -2246,6 +2442,7 @@
                                 wireDropzones(form);
                                 form.addEventListener('submit', onCommentSubmit);
                             }
+                            loadRequestSla(issueKey, false);
                         });
                     });
                 });
@@ -2446,6 +2643,11 @@
     function route() {
         var seq = ++routeSeq;
         state.route = parseRoute();
+        if (state.route.name !== 'request') {
+            clearSlaTimers();
+            slaState.model = null;
+            slaState.issueKey = null;
+        }
         if (state.route.name === 'desk') {
             renderDesk(state.route.deskId, seq);
             return;

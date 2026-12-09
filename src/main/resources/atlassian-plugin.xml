@@ -52,6 +52,9 @@
         <transformation extension="js">
             <transformer key="jsI18n"/>
         </transformation>
+        <!-- SLA render (from SaaelCompany/sla) — data via /rest/portal-sla/1.0 when that plugin is installed -->
+        <resource type="download" name="portal-sla.css" location="/css/portal-sla.css"/>
+        <resource type="download" name="portal-sla-render.js" location="/js/portal-sla-render.js"/>
         <resource type="download" name="custom-portal.js" location="/js/custom-portal.js"/>
         <resource type="download" name="custom-portal.css" location="/css/custom-portal.css"/>
     </web-resource>

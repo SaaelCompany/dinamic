@@ -430,6 +430,27 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     font-weight: 700;
 }
 
+.cp-sla-host {
+    margin-top: 1.1rem;
+}
+
+.cp-sla-host .psla-block {
+    margin: 0;
+}
+
+.cp-sla-inline {
+    margin-top: 0.45rem;
+}
+
+.cp-sla-inline:empty {
+    display: none;
+}
+
+.cp-sla-inline .psla-block {
+    margin: 0;
+    box-shadow: none;
+}
+
 .cp-hero {
     position: relative;
     overflow: hidden;
