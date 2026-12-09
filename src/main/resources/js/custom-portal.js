@@ -601,15 +601,16 @@
         if (p.border) {
             headerStyle += ';border:' + safeCss(p.border);
         }
-        // Same radius for active and idle — both look like buttons.
-        var activeStyle = 'border-radius:' + btnRadius + 'px';
+        // Same radius for active, idle and profile — force via !important against base CSS.
+        var radiusCss = 'border-radius:' + btnRadius + 'px !important';
+        var activeStyle = radiusCss;
         if (btnBg) {
             activeStyle += ';background:' + btnBg;
         }
         if (btnColor) {
             activeStyle += ';color:' + btnColor;
         }
-        var idleStyle = 'border-radius:' + btnRadius + 'px;background:rgba(16,42,51,0.06);color:inherit';
+        var idleStyle = radiusCss + ';background:rgba(16,42,51,0.06);color:inherit';
         var logo = logoUrl && safeUrl(logoUrl)
             ? '<img class="cp-logo" src="' + escapeHtml(safeUrl(logoUrl)) + '" alt=""/>'
             : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
@@ -645,7 +646,31 @@
 
     function isFlowWidget(type) {
         return type === 'requestDetail' || type === 'requestList' || type === 'createForm'
-            || type === 'portalGrid' || type === 'requestTypeGrid';
+            || type === 'portalGrid' || type === 'requestTypeGrid' || type === 'hero';
+    }
+
+    function pageHasDataGrid(els) {
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i].hidden) {
+                continue;
+            }
+            if (els[i].type === 'portalGrid' || els[i].type === 'requestTypeGrid') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function skipAbsoluteAtRuntime(el, hasDataGrid) {
+        if (!el || el.hidden || el.type === 'nav') {
+            return true;
+        }
+        // Designer title layers duplicate the grid's own H2 and cause overlaps.
+        if (hasDataGrid && el.type === 'text') {
+            return true;
+        }
+        return false;
     }
 
     function renderLayoutShell(pageName, widgetHtml) {
@@ -653,26 +678,36 @@
         if (!els.length) {
             return null;
         }
+        var hasDataGrid = pageHasDataGrid(els);
         var i;
         var minY = null;
-        var visible = 0;
+        var flowHtml = '';
+        var absoluteHtml = '';
+        var absBottom = 0;
         var absoluteCount = 0;
         var flowCount = 0;
+
         for (i = 0; i < els.length; i++) {
-            if (els[i].hidden || els[i].type === 'nav') {
+            var elItem = els[i];
+            if (elItem.hidden || elItem.type === 'nav') {
                 continue;
             }
-            visible += 1;
-            if (isFlowWidget(els[i].type)) {
+            if (isFlowWidget(elItem.type)) {
                 flowCount += 1;
-            } else {
-                absoluteCount += 1;
+                if (minY == null || (elItem.y || 0) < minY) {
+                    minY = elItem.y || 0;
+                }
+                continue;
             }
-            if (minY == null || (els[i].y || 0) < minY) {
-                minY = els[i].y || 0;
+            if (skipAbsoluteAtRuntime(elItem, hasDataGrid)) {
+                continue;
+            }
+            absoluteCount += 1;
+            if (minY == null || (elItem.y || 0) < minY) {
+                minY = elItem.y || 0;
             }
         }
-        if (!visible) {
+        if (!flowCount && !absoluteCount) {
             return null;
         }
         if (minY == null) {
@@ -680,45 +715,53 @@
         }
         // Pull content up after skipping the designer nav band.
         var shift = Math.max(0, minY - 24);
-        var flowHtml = '';
-        var absoluteHtml = '';
+
         for (i = 0; i < els.length; i++) {
-            var elItem = els[i];
+            elItem = els[i];
             if (elItem.hidden || elItem.type === 'nav') {
                 continue;
             }
             var p = elItem.props || {};
-            var inner = layoutElementHtml(elItem, widgetHtml);
             if (isFlowWidget(elItem.type)) {
+                var innerFlow = layoutElementHtml(elItem, widgetHtml);
                 var flowStyle = 'opacity:' + (p.opacity != null ? p.opacity : 1);
-                if (p.borderRadius != null) {
+                if (p.borderRadius != null && elItem.type === 'hero') {
                     flowStyle += ';border-radius:' + p.borderRadius + 'px';
                 }
                 // Data widgets keep their own chrome — avoid a second empty white slab.
-                if (p.background && elItem.type !== 'createForm' && elItem.type !== 'requestDetail'
+                if (elItem.type === 'hero') {
+                    // hero paints its own background inside the section
+                } else if (p.background && elItem.type !== 'createForm' && elItem.type !== 'requestDetail'
                         && elItem.type !== 'requestList' && elItem.type !== 'portalGrid'
                         && elItem.type !== 'requestTypeGrid') {
                     flowStyle += ';background:' + safeCss(p.background);
                 }
                 flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
-                    + escapeHtml(elItem.type) + '" style="' + escapeHtml(flowStyle) + '">' + inner + '</div>';
+                    + escapeHtml(elItem.type) + '" style="' + escapeHtml(flowStyle) + '">' + innerFlow + '</div>';
                 continue;
             }
+            if (skipAbsoluteAtRuntime(elItem, hasDataGrid)) {
+                continue;
+            }
+            var top = Math.max(0, (elItem.y || 0) - shift);
+            var height = elItem.h || 40;
+            absBottom = Math.max(absBottom, top + height);
+            var innerAbs = layoutElementHtml(elItem, widgetHtml);
             absoluteHtml += '<div class="cp-layout-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
                 + escapeHtml(elItem.type) + '"'
-                + ' style="left:' + (elItem.x || 0) + 'px;top:' + Math.max(0, (elItem.y || 0) - shift) + 'px;width:'
-                + (elItem.w || 100) + 'px;height:'
-                + (elItem.h || 40) + 'px;z-index:' + (elItem.z || 1) + ';opacity:'
-                + (p.opacity != null ? p.opacity : 1) + '">'
-                + inner
+                + ' style="left:' + (elItem.x || 0) + 'px;top:' + top + 'px;width:'
+                + (elItem.w || 100) + 'px;height:' + height + 'px;z-index:' + (elItem.z || 1)
+                + ';opacity:' + (p.opacity != null ? p.opacity : 1) + '">'
+                + innerAbs
                 + '</div>';
         }
+
         var html = '';
-        // Flow pages (grids / create / requests) must not leave a tall empty artboard scroll box.
-        if (absoluteCount > 0) {
+        if (absoluteHtml) {
             var width = layoutDoc.artboardWidth || 1200;
-            var height = layoutDoc.artboardHeight || 900;
-            var minHeight = flowCount > 0 ? 0 : Math.max(240, height - 80);
+            var minHeight = flowCount > 0
+                ? Math.max(absBottom + 16, 0)
+                : Math.max(240, (layoutDoc.artboardHeight || 900) - 80);
             html += '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:'
                 + minHeight + 'px">' + absoluteHtml + '</div>';
         }
@@ -753,8 +796,9 @@
         if (el.type === 'hero') {
             var title = p.useBrand !== false ? brandName : (p.title || brandName);
             var sub = p.useBrand !== false ? tagline : (p.subtitle || '');
-            return '<section class="cp-hero" style="min-height:100%;border-radius:' + (p.borderRadius || 28) + 'px;background:'
-                + escapeHtml(safeCss(p.background || '')) + ';color:' + escapeHtml(safeCss(p.color || '#fff')) + ';padding:' + (p.padding || 36) + 'px">'
+            return '<section class="cp-hero" style="border-radius:' + (p.borderRadius || 28) + 'px;background:'
+                + escapeHtml(safeCss(p.background || '')) + ';color:' + escapeHtml(safeCss(p.color || '#fff'))
+                + ';padding:' + (p.padding || 36) + 'px">'
                 + '<h1 class="cp-hero-brand">' + escapeHtml(title) + '</h1>'
                 + '<p class="cp-hero-copy">' + escapeHtml(sub) + '</p></section>';
         }

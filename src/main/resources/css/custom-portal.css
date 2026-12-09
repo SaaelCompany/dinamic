@@ -80,9 +80,15 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-flow-el.cp-layout-requestList,
 .cp-flow-el.cp-layout-createForm,
 .cp-flow-el.cp-layout-portalGrid,
-.cp-flow-el.cp-layout-requestTypeGrid {
+.cp-flow-el.cp-layout-requestTypeGrid,
+.cp-flow-el.cp-layout-hero {
     padding: 0;
     background: transparent;
+}
+
+.cp-flow-el.cp-layout-hero .cp-hero {
+    min-height: clamp(220px, 36vh, 360px);
+    margin: 0 0 0.25rem;
 }
 
 .cp-flow-el .cp-section,
@@ -272,6 +278,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-nav a,
+.cp-nav .cp-user,
 .cp-btn {
     appearance: none;
     border: 0;
@@ -279,12 +286,17 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     text-decoration: none;
     font: inherit;
     font-weight: 600;
-    border-radius: var(--cp-btn-radius, 999px);
+    border-radius: var(--cp-btn-radius, 999px) !important;
     padding: 0.55rem 1rem;
     color: var(--cp-ink, #102A33);
     background: rgba(16, 42, 51, 0.06);
     backdrop-filter: blur(8px);
     transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
 }
 
 .cp-nav a:hover,
@@ -313,18 +325,13 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-user {
     font-size: 0.9rem;
-    opacity: 0.85;
-    color: inherit;
-    text-decoration: none;
-    padding: 0.35rem 0.55rem;
-    border-radius: 999px;
-    transition: background 0.18s ease, opacity 0.18s ease;
+    opacity: 0.9;
 }
 
 .cp-user:hover {
     opacity: 1;
-    background: rgba(255, 255, 255, 0.55);
-    text-decoration: underline;
+    text-decoration: none;
+    filter: brightness(0.98);
 }
 
 .cp-hero {
@@ -403,7 +410,6 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-grid-list {
     grid-template-columns: 1fr;
     gap: 0.55rem;
-    max-width: 52rem;
 }
 
 .cp-grid-compact {
