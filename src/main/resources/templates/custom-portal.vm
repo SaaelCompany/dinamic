@@ -11,6 +11,10 @@
         :root {
             --cp-ink: $inkColor;
             --cp-accent: $accentColor;
+            --cp-page-bg: $pageBackground;
+        }
+        body.cp-body {
+            background: var(--cp-page-bg);
         }
     </style>
     <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/custom-portal.css"/>
@@ -23,6 +27,7 @@
      data-tagline="$tagline"
      data-logo-url="$logoUrl"
      data-user-name="$userDisplayName"
+     data-profile-url="$profileUrl"
      data-branding="$brandingJson"
      data-dynamic-type="ru.saael.jira.portal-dynamic-fields:portal-form">
     <div class="cp-boot">$i18n.getText("ru.saael.dynamicfields.portal.boot")</div>

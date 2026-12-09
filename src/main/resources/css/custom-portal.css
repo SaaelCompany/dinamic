@@ -16,10 +16,10 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     min-height: 100vh;
     color: var(--cp-ink, #102A33);
     font-family: "Manrope", "Segoe UI", sans-serif;
-    background:
+    background: var(--cp-page-bg,
         radial-gradient(1200px 700px at 12% -10%, rgba(31, 167, 160, 0.22), transparent 55%),
         radial-gradient(900px 600px at 100% 0%, rgba(16, 42, 51, 0.14), transparent 50%),
-        linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%);
+        linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%));
 }
 
 .cp-shell-single .cp-app-header {
@@ -56,12 +56,63 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-flow-el.cp-layout-requestList,
 .cp-flow-el.cp-layout-createForm {
     padding: 0;
+    background: transparent;
 }
 
 .cp-flow-el .cp-section,
 .cp-flow-el .cp-panel,
 .cp-flow-el .cp-form {
     max-width: 100%;
+}
+
+.cp-create-section {
+    margin: 0;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(16, 42, 51, 0.08);
+    border-radius: 22px;
+    padding: clamp(1.25rem, 3vw, 1.85rem);
+    box-shadow: 0 16px 40px rgba(16, 42, 51, 0.06);
+}
+
+.cp-create-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.cp-create-head h2 {
+    margin: 0 0 0.35rem;
+    font-family: "Manrope", "Segoe UI", sans-serif;
+    font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.cp-create-head .cp-lead {
+    margin: 0;
+}
+
+.cp-create-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    object-fit: cover;
+    flex: 0 0 auto;
+    background: #fff;
+    border: 1px solid rgba(16, 42, 51, 0.08);
+}
+
+.cp-create-form {
+    max-width: 40rem;
+}
+
+.cp-field input.cp-file {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.55rem 0;
+    border: 0;
+    background: transparent;
 }
 
 .cp-flow-el .cp-detail dl {
@@ -182,7 +233,18 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-user {
     font-size: 0.9rem;
-    opacity: 0.75;
+    opacity: 0.85;
+    color: inherit;
+    text-decoration: none;
+    padding: 0.35rem 0.55rem;
+    border-radius: 999px;
+    transition: background 0.18s ease, opacity 0.18s ease;
+}
+
+.cp-user:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.55);
+    text-decoration: underline;
 }
 
 .cp-hero {

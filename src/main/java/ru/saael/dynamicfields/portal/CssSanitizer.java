@@ -27,6 +27,17 @@ public final class CssSanitizer {
     }
 
     public static String sanitizeStyleValue(String value) {
+        return sanitizeStyleValue(value, 500);
+    }
+
+    /**
+     * Background values (multi-layer gradients) need a larger budget than simple colors.
+     */
+    public static String sanitizeBackground(String value) {
+        return sanitizeStyleValue(value, 1200);
+    }
+
+    public static String sanitizeStyleValue(String value, int maxLength) {
         if (value == null) {
             return "";
         }
@@ -38,16 +49,13 @@ public final class CssSanitizer {
             return "";
         }
         // Disallow breaking out of an inline style attribute.
-        if (raw.indexOf(';') >= 0 || raw.indexOf('{') >= 0 || raw.indexOf('}') >= 0
-                || raw.indexOf('<') >= 0 || raw.indexOf('>') >= 0 || raw.indexOf('"') >= 0) {
-            // Allow multi-stop gradients/shadows that use commas but not braces.
-            if (raw.indexOf('{') >= 0 || raw.indexOf('}') >= 0 || raw.indexOf('<') >= 0
-                    || raw.indexOf('>') >= 0 || raw.indexOf('"') >= 0) {
-                return "";
-            }
+        if (raw.indexOf('{') >= 0 || raw.indexOf('}') >= 0 || raw.indexOf('<') >= 0
+                || raw.indexOf('>') >= 0 || raw.indexOf('"') >= 0) {
+            return "";
         }
-        if (raw.length() > 500) {
-            return raw.substring(0, 500);
+        int limit = maxLength > 0 ? maxLength : 500;
+        if (raw.length() > limit) {
+            return raw.substring(0, limit);
         }
         return raw;
     }

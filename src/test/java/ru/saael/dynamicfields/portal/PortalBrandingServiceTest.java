@@ -20,6 +20,14 @@ public class PortalBrandingServiceTest {
         branding.setLogoUrl("https://example.com/logo.svg");
         branding.setCustomCss(".x{color:red}");
         branding.setRedirectStockPortal(true);
+        branding.setPageBackground("linear-gradient(180deg,#E8F0FE,#FFF8F0)");
+        branding.setHeaderBackground("rgba(255,255,255,0.95)");
+        branding.setHeaderColor("#172B4D");
+        branding.setHeaderBorder("1px solid #DFE1E6");
+        branding.setHeaderBorderRadius(20);
+        branding.setButtonBackground("#0052CC");
+        branding.setButtonColor("#FFFFFF");
+        branding.setButtonRadius(12);
 
         String json = service.toJson(branding);
         PortalBranding again = service.parse(json);
@@ -31,6 +39,14 @@ public class PortalBrandingServiceTest {
         assertEquals("https://example.com/logo.svg", again.getLogoUrl());
         assertEquals(".x{color:red}", again.getCustomCss());
         assertTrue(again.isRedirectStockPortal());
+        assertEquals("linear-gradient(180deg,#E8F0FE,#FFF8F0)", again.getPageBackground());
+        assertEquals("rgba(255,255,255,0.95)", again.getHeaderBackground());
+        assertEquals("#172B4D", again.getHeaderColor());
+        assertEquals("1px solid #DFE1E6", again.getHeaderBorder());
+        assertEquals(20, again.getHeaderBorderRadius());
+        assertEquals("#0052CC", again.getButtonBackground());
+        assertEquals("#FFFFFF", again.getButtonColor());
+        assertEquals(12, again.getButtonRadius());
     }
 
     @Test

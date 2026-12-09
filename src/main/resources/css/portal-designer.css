@@ -327,6 +327,23 @@
     margin-bottom: 4px;
 }
 
+.pd-create-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+}
+
+.pd-create-head h3 {
+    margin: 0 0 0.2rem;
+}
+
+.pd-create-head p {
+    margin: 0;
+    opacity: 0.7;
+    font-size: 12px;
+}
+
 .pd-form-preview {
     display: grid;
     gap: 8px;

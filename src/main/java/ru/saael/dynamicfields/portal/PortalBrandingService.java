@@ -80,6 +80,14 @@ public class PortalBrandingService {
         node.put("logoUrl", nullToEmpty(value.getLogoUrl()));
         node.put("customCss", nullToEmpty(value.getCustomCss()));
         node.put("redirectStockPortal", value.isRedirectStockPortal());
+        node.put("pageBackground", nullToEmpty(value.getPageBackground()));
+        node.put("headerBackground", nullToEmpty(value.getHeaderBackground()));
+        node.put("headerColor", nullToEmpty(value.getHeaderColor()));
+        node.put("headerBorder", nullToEmpty(value.getHeaderBorder()));
+        node.put("headerBorderRadius", value.getHeaderBorderRadius());
+        node.put("buttonBackground", nullToEmpty(value.getButtonBackground()));
+        node.put("buttonColor", nullToEmpty(value.getButtonColor()));
+        node.put("buttonRadius", value.getButtonRadius());
         try {
             return MAPPER.writeValueAsString(node);
         } catch (IOException e) {
@@ -101,6 +109,14 @@ public class PortalBrandingService {
             branding.setLogoUrl(text(node, "logoUrl", ""));
             branding.setCustomCss(text(node, "customCss", ""));
             branding.setRedirectStockPortal(bool(node, "redirectStockPortal"));
+            branding.setPageBackground(text(node, "pageBackground", PortalBranding.DEFAULT_PAGE_BACKGROUND));
+            branding.setHeaderBackground(text(node, "headerBackground", PortalBranding.DEFAULT_HEADER_BACKGROUND));
+            branding.setHeaderColor(text(node, "headerColor", PortalBranding.DEFAULT_HEADER_COLOR));
+            branding.setHeaderBorder(text(node, "headerBorder", PortalBranding.DEFAULT_HEADER_BORDER));
+            branding.setHeaderBorderRadius(intValue(node, "headerBorderRadius", PortalBranding.DEFAULT_HEADER_RADIUS));
+            branding.setButtonBackground(text(node, "buttonBackground", PortalBranding.DEFAULT_ACCENT));
+            branding.setButtonColor(text(node, "buttonColor", "#FFFFFF"));
+            branding.setButtonRadius(intValue(node, "buttonRadius", PortalBranding.DEFAULT_BUTTON_RADIUS));
             return normalize(branding);
         } catch (Exception e) {
             return new PortalBranding();
@@ -115,7 +131,46 @@ public class PortalBrandingService {
         out.setInkColor(safeColor(out.getInkColor(), PortalBranding.DEFAULT_INK));
         out.setLogoUrl(safeLogoUrl(nullToEmpty(out.getLogoUrl())));
         out.setCustomCss(CssSanitizer.sanitizeStylesheet(nullToEmpty(out.getCustomCss())));
+        out.setPageBackground(safeBackground(out.getPageBackground(), PortalBranding.DEFAULT_PAGE_BACKGROUND));
+        out.setHeaderBackground(safeStyle(out.getHeaderBackground(), PortalBranding.DEFAULT_HEADER_BACKGROUND));
+        out.setHeaderColor(safeStyle(out.getHeaderColor(), PortalBranding.DEFAULT_HEADER_COLOR));
+        out.setHeaderBorder(safeStyle(out.getHeaderBorder(), PortalBranding.DEFAULT_HEADER_BORDER));
+        out.setHeaderBorderRadius(clampRadius(out.getHeaderBorderRadius(), PortalBranding.DEFAULT_HEADER_RADIUS));
+        out.setButtonBackground(safeStyle(out.getButtonBackground(), out.getAccentColor()));
+        out.setButtonColor(safeStyle(out.getButtonColor(), "#FFFFFF"));
+        out.setButtonRadius(clampRadius(out.getButtonRadius(), PortalBranding.DEFAULT_BUTTON_RADIUS));
         return out;
+    }
+
+    private static String safeBackground(String value, String fallback) {
+        String cleaned = CssSanitizer.sanitizeBackground(nullToEmpty(value));
+        return cleaned.isEmpty() ? fallback : cleaned;
+    }
+
+    private static String safeStyle(String value, String fallback) {
+        String cleaned = CssSanitizer.sanitizeStyleValue(nullToEmpty(value));
+        return cleaned.isEmpty() ? fallback : cleaned;
+    }
+
+    private static int clampRadius(int value, int fallback) {
+        if (value < 0) {
+            return fallback;
+        }
+        return Math.min(value, 999);
+    }
+
+    private static int intValue(ObjectNode node, String field, int fallback) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return fallback;
+        }
+        if (node.get(field).isNumber()) {
+            return node.get(field).getIntValue();
+        }
+        try {
+            return Integer.parseInt(node.get(field).asText().trim());
+        } catch (Exception e) {
+            return fallback;
+        }
     }
 
     private static String safeLogoUrl(String value) {

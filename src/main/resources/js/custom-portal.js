@@ -15,21 +15,40 @@
     var tagline = root.getAttribute('data-tagline') || '';
     var logoUrl = root.getAttribute('data-logo-url') || '';
     var userName = root.getAttribute('data-user-name') || '';
+    var profileUrl = root.getAttribute('data-profile-url')
+        || (contextPath + '/servicedesk/customer/user/profile');
     var dynamicType = root.getAttribute('data-dynamic-type') || '';
     var formConfig = null;
     var layoutDoc = null;
+    var branding = {};
     var state = { route: parseRoute(), cache: {} };
 
     try {
-        var branding = JSON.parse(root.getAttribute('data-branding') || '{}');
-        if (branding && branding.customCss) {
+        branding = JSON.parse(root.getAttribute('data-branding') || '{}') || {};
+        if (branding.customCss) {
             var style = document.createElement('style');
             style.id = 'cp-custom-css';
             style.appendChild(document.createTextNode(String(branding.customCss)));
             document.head.appendChild(style);
         }
+        applySiteChrome(branding);
     } catch (brandingErr) {
-        // ignore malformed branding payload
+        branding = {};
+    }
+
+    function applySiteChrome(b) {
+        if (!b) {
+            return;
+        }
+        if (b.pageBackground) {
+            document.body.style.background = String(b.pageBackground);
+        }
+        if (b.accentColor) {
+            document.documentElement.style.setProperty('--cp-accent', String(b.accentColor));
+        }
+        if (b.inkColor) {
+            document.documentElement.style.setProperty('--cp-ink', String(b.inkColor));
+        }
     }
 
     function loadLayout(cb) {
@@ -348,21 +367,32 @@
         return '';
     }
 
-    function chromeNavProps(pageName) {
-        var fromPage = findElementProps(pageName || 'home', 'nav');
-        if (fromPage && (fromPage.borderRadius != null || fromPage.background || fromPage.buttonBackground)) {
-            return fromPage;
-        }
-        return findElementProps('home', 'nav') || {};
+    /**
+     * Site-wide chrome from branding. Layout nav blocks are mirrors only —
+     * brand / background / header styles are universal for every page.
+     */
+    function chromeNavProps() {
+        var legacy = findElementProps('home', 'nav') || {};
+        return {
+            borderRadius: branding.headerBorderRadius != null ? branding.headerBorderRadius
+                : (legacy.borderRadius != null ? legacy.borderRadius : 16),
+            background: branding.headerBackground || legacy.background || 'rgba(255,255,255,0.92)',
+            color: branding.headerColor || legacy.color || '#172B4D',
+            border: branding.headerBorder || legacy.border || '1px solid rgba(16,42,51,0.08)',
+            buttonRadius: branding.buttonRadius != null ? branding.buttonRadius
+                : (legacy.buttonRadius != null ? legacy.buttonRadius : 999),
+            buttonBackground: branding.buttonBackground || legacy.buttonBackground || branding.accentColor || '',
+            buttonColor: branding.buttonColor || legacy.buttonColor || '#FFFFFF'
+        };
     }
 
     /**
      * Single app chrome. Layout "nav" blocks are not duplicated as a second header;
-     * their style props drive this sticky header (radius, colors, buttons).
+     * site branding drives this sticky header on every page.
      */
     function appHeader(opts) {
         opts = opts || {};
-        var p = chromeNavProps(opts.page);
+        var p = chromeNavProps();
         var radius = p.borderRadius != null ? p.borderRadius : 16;
         var btnRadius = p.buttonRadius != null ? p.buttonRadius : 999;
         var btnBg = safeCss(p.buttonBackground || '') || '';
@@ -388,6 +418,10 @@
         var logo = logoUrl && safeUrl(logoUrl)
             ? '<img class="cp-logo" src="' + escapeHtml(safeUrl(logoUrl)) + '" alt=""/>'
             : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
+        var profile = userName
+            ? '<a class="cp-user" href="' + escapeHtml(safeUrl(profileUrl) || profileUrl) + '" title="Профиль">'
+                + escapeHtml(userName) + '</a>'
+            : '';
         return ''
             + '<header class="cp-top cp-app-header" style="' + escapeHtml(headerStyle) + '">'
             +   '<a class="cp-brand-lockup" href="#/">'
@@ -399,7 +433,7 @@
             +       escapeHtml(opts.nav === 'home' ? activeStyle : idleStyle) + '">Порталы</a>'
             +     '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '" style="'
             +       escapeHtml(opts.nav === 'requests' ? activeStyle : idleStyle) + '">Мои заявки</a>'
-            +     (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '')
+            +     profile
             +   '</nav>'
             + '</header>';
     }
@@ -416,11 +450,18 @@
         var i;
         var minY = null;
         var visible = 0;
+        var absoluteCount = 0;
+        var flowCount = 0;
         for (i = 0; i < els.length; i++) {
             if (els[i].hidden || els[i].type === 'nav') {
                 continue;
             }
             visible += 1;
+            if (isFlowWidget(els[i].type)) {
+                flowCount += 1;
+            } else {
+                absoluteCount += 1;
+            }
             if (minY == null || (els[i].y || 0) < minY) {
                 minY = els[i].y || 0;
             }
@@ -428,45 +469,55 @@
         if (!visible) {
             return null;
         }
-        var width = layoutDoc.artboardWidth || 1200;
-        var height = layoutDoc.artboardHeight || 900;
-        var html = '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:' + Math.max(240, height - 80) + 'px">';
         if (minY == null) {
             minY = 0;
         }
         // Pull content up after skipping the designer nav band.
         var shift = Math.max(0, minY - 24);
         var flowHtml = '';
+        var absoluteHtml = '';
         for (i = 0; i < els.length; i++) {
-            var el = els[i];
-            if (el.hidden || el.type === 'nav') {
+            var elItem = els[i];
+            if (elItem.hidden || elItem.type === 'nav') {
                 continue;
             }
-            var p = el.props || {};
-            var inner = layoutElementHtml(el, widgetHtml);
-            if (isFlowWidget(el.type)) {
+            var p = elItem.props || {};
+            var inner = layoutElementHtml(elItem, widgetHtml);
+            if (isFlowWidget(elItem.type)) {
                 var flowStyle = 'opacity:' + (p.opacity != null ? p.opacity : 1);
                 if (p.borderRadius != null) {
                     flowStyle += ';border-radius:' + p.borderRadius + 'px';
                 }
-                if (p.background) {
+                // Create/request flow cards keep their own panel chrome — avoid a second empty white slab.
+                if (p.background && elItem.type !== 'createForm' && elItem.type !== 'requestDetail'
+                        && elItem.type !== 'requestList') {
                     flowStyle += ';background:' + safeCss(p.background);
                 }
-                flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(el.type) + '" data-type="'
-                    + escapeHtml(el.type) + '" style="' + escapeHtml(flowStyle) + '">' + inner + '</div>';
+                flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
+                    + escapeHtml(elItem.type) + '" style="' + escapeHtml(flowStyle) + '">' + inner + '</div>';
                 continue;
             }
-            html += '<div class="cp-layout-el cp-layout-' + escapeHtml(el.type) + '" data-type="' + escapeHtml(el.type) + '"'
-                + ' style="left:' + (el.x || 0) + 'px;top:' + Math.max(0, (el.y || 0) - shift) + 'px;width:' + (el.w || 100) + 'px;height:'
-                + (el.h || 40) + 'px;z-index:' + (el.z || 1) + ';opacity:' + (p.opacity != null ? p.opacity : 1) + '">'
+            absoluteHtml += '<div class="cp-layout-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
+                + escapeHtml(elItem.type) + '"'
+                + ' style="left:' + (elItem.x || 0) + 'px;top:' + Math.max(0, (elItem.y || 0) - shift) + 'px;width:'
+                + (elItem.w || 100) + 'px;height:'
+                + (elItem.h || 40) + 'px;z-index:' + (elItem.z || 1) + ';opacity:'
+                + (p.opacity != null ? p.opacity : 1) + '">'
                 + inner
                 + '</div>';
         }
-        html += '</div>';
+        var html = '';
+        // Flow-only pages (create / requests / request) must not leave a tall empty artboard.
+        if (absoluteCount > 0) {
+            var width = layoutDoc.artboardWidth || 1200;
+            var height = layoutDoc.artboardHeight || 900;
+            html += '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:'
+                + Math.max(240, height - 80) + 'px">' + absoluteHtml + '</div>';
+        }
         if (flowHtml) {
             html += '<div class="cp-flow">' + flowHtml + '</div>';
         }
-        return html;
+        return html || null;
     }
 
     function present(pageName, bodyOrWidgets, opts) {
@@ -579,6 +630,7 @@
         xhr.setRequestHeader('Content-Type', 'application/json');
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.setRequestHeader('X-ExperimentalApi', 'opt-in');
         xhr.onreadystatechange = function () {
             if (xhr.readyState === 4) {
                 cb(xhr.status, xhr.responseText || '');
@@ -1097,7 +1149,9 @@
         } else if (type === 'array' && items === 'string') {
             html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text" placeholder="через запятую"/>';
         } else if (id === 'attachment') {
-            html += '<p class="cp-help">Вложения на этом портале пока не поддерживаются — добавьте их в заявке после создания.</p>';
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="file" class="cp-file" multiple/>';
+            html += '<p class="cp-help">Можно прикрепить несколько файлов. Они загрузятся вместе с заявкой.</p>';
         } else {
             html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text"/>';
             html += '<p class="cp-help">Поле типа «' + escapeHtml(type) + '» передаётся как текст.</p>';
@@ -1132,6 +1186,8 @@
                 }
             } else if (area && trim(area.value)) {
                 values[id] = trim(area.value);
+            } else if (input && input.type === 'file') {
+                // Attachments are uploaded separately as temporary files.
             } else if (input && trim(input.value)) {
                 if (input.type === 'number') {
                     values[id] = Number(input.value);
@@ -1143,6 +1199,74 @@
             }
         }
         return values;
+    }
+
+    function collectAttachmentFiles(formEl) {
+        var input = formEl.querySelector('input.cp-file[type="file"], input[name="attachment"][type="file"]');
+        if (!input || !input.files || !input.files.length) {
+            return [];
+        }
+        var list = [];
+        var i;
+        for (i = 0; i < input.files.length; i++) {
+            list.push(input.files[i]);
+        }
+        return list;
+    }
+
+    function uploadTemporaryAttachments(deskId, files, done) {
+        if (!files || !files.length) {
+            done(null, []);
+            return;
+        }
+        var formData = new FormData();
+        var i;
+        for (i = 0; i < files.length; i++) {
+            formData.append('file', files[i], files[i].name);
+        }
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId) + '/attachTemporaryFile'), true);
+        xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.setRequestHeader('X-ExperimentalApi', 'opt-in');
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+                return;
+            }
+            if (xhr.status < 200 || xhr.status >= 300) {
+                done(extractError(xhr.responseText || '') || ('Не удалось загрузить вложения (' + xhr.status + ')'), []);
+                return;
+            }
+            var ids = [];
+            try {
+                var body = JSON.parse(xhr.responseText || '{}');
+                var temps = body.temporaryAttachments || body.values || [];
+                var t;
+                for (t = 0; t < temps.length; t++) {
+                    if (temps[t] && temps[t].temporaryAttachmentId) {
+                        ids.push(String(temps[t].temporaryAttachmentId));
+                    }
+                }
+            } catch (err) {
+                done('Не удалось разобрать ответ загрузки вложений', []);
+                return;
+            }
+            done(null, ids);
+        };
+        xhr.send(formData);
+    }
+
+    function attachToRequest(issueKey, temporaryIds, done) {
+        if (!temporaryIds || !temporaryIds.length) {
+            done();
+            return;
+        }
+        sendJson('POST', api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/attachment'), {
+            temporaryAttachmentIds: temporaryIds,
+            public: true
+        }, function () {
+            done();
+        });
     }
 
     function renderHome() {
@@ -1334,34 +1458,55 @@
                         var typeTitle = type ? type.name : ('Тип ' + requestTypeId);
                         var fieldsHtml = '';
                         var i;
+                        var hasAttachmentField = false;
                         for (i = 0; i < fields.length; i++) {
                             if (fields[i].fieldId === 'attachment') {
-                                fieldsHtml += renderJiraField(fields[i]);
-                                continue;
+                                hasAttachmentField = true;
                             }
                             fieldsHtml += renderJiraField(fields[i]);
                         }
-                        var formInner = ''
-                            + '<div class="cp-crumb">'
-                            +   '<a href="#/">Порталы</a><span>/</span>'
-                            +   '<a href="#/desk/' + encodeURIComponent(deskId) + '">' + escapeHtml(deskTitle) + '</a><span>/</span>'
-                            +   '<span>' + escapeHtml(typeTitle) + '</span>'
-                            + '</div>'
-                            + '<section class="cp-section" style="margin:0">'
-                            +   '<h2>' + escapeHtml(typeTitle) + '</h2>'
-                            +   '<p class="cp-lead">' + escapeHtml((type && type.description) || 'Заполните поля и отправьте заявку.') + '</p>'
-                            +   '<div class="cp-panel">'
-                            +     '<form id="cp-create-form" class="cp-form" data-desk="' + escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId) + '">'
-                            +       fieldsHtml
-                            +       '<div class="cp-actions">'
-                            +         '<button type="submit" class="cp-btn cp-btn-primary">Отправить</button>'
-                            +         '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
-                            +       '</div>'
-                            +       '<div id="cp-form-status"></div>'
-                            +     '</form>'
-                            +   '</div>'
-                            + '</section>';
+                        if (!hasAttachmentField) {
+                            fieldsHtml += renderJiraField({
+                                fieldId: 'attachment',
+                                name: 'Вложение',
+                                displayed: true,
+                                required: false,
+                                jiraSchema: { type: 'array', items: 'attachment' }
+                            });
+                        }
                         loadLayout(function () {
+                            var tileProps = findElementProps('desk', 'requestTypeGrid');
+                            var typeIcon = resolveMappedIcon(tileProps, 'type', requestTypeId, deskId)
+                                || requestTypeIconUrl(type);
+                            var iconHtml = typeIcon
+                                ? '<img class="cp-create-icon" src="' + escapeHtml(safeUrl(typeIcon)) + '" alt=""/>'
+                                : '<div class="cp-create-icon cp-tile-icon-fallback" aria-hidden="true">'
+                                    + escapeHtml(String(typeTitle || '?').charAt(0)) + '</div>';
+                            var formInner = ''
+                                + '<div class="cp-crumb">'
+                                +   '<a href="#/">Порталы</a><span>/</span>'
+                                +   '<a href="#/desk/' + encodeURIComponent(deskId) + '">' + escapeHtml(deskTitle) + '</a><span>/</span>'
+                                +   '<span>' + escapeHtml(typeTitle) + '</span>'
+                                + '</div>'
+                                + '<section class="cp-section cp-create-section">'
+                                +   '<div class="cp-create-head">'
+                                +     iconHtml
+                                +     '<div>'
+                                +       '<h2>' + escapeHtml(typeTitle) + '</h2>'
+                                +       '<p class="cp-lead">' + escapeHtml((type && type.description)
+                                    || 'Заполните поля и отправьте заявку.') + '</p>'
+                                +     '</div>'
+                                +   '</div>'
+                                +   '<form id="cp-create-form" class="cp-form cp-create-form" data-desk="'
+                                +     escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId) + '">'
+                                +     fieldsHtml
+                                +     '<div class="cp-actions">'
+                                +       '<button type="submit" class="cp-btn cp-btn-primary">Отправить</button>'
+                                +       '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
+                                +     '</div>'
+                                +     '<div id="cp-form-status"></div>'
+                                +   '</form>'
+                                + '</section>';
                             if (!present('create', { createForm: formInner }, { nav: 'home' })) {
                                 render(shell(formInner, { nav: 'home' }));
                             }
@@ -1385,6 +1530,7 @@
         var status = document.getElementById('cp-form-status');
         var button = formEl.querySelector('button[type="submit"]');
         var values = readJiraValues(formEl);
+        var files = collectAttachmentFiles(formEl);
         var dynBlocks = collectDynBlocks(formEl);
         // Dynamic custom fields: put a short summary so JSM accepts required portal fields
         var dynHosts = formEl.querySelectorAll('.cp-field[data-field-id]');
@@ -1400,40 +1546,69 @@
         }
         if (status) {
             status.className = 'cp-status';
-            status.textContent = 'Отправка…';
+            status.textContent = files.length ? 'Загрузка вложений…' : 'Отправка…';
         }
-        sendJson('POST', api('/rest/servicedeskapi/request'), {
-            serviceDeskId: String(deskId),
-            requestTypeId: String(requestTypeId),
-            requestFieldValues: values
-        }, function (code, text) {
-            if (code < 200 || code >= 300) {
-                if (button) {
-                    button.disabled = false;
-                }
-                if (status) {
-                    status.className = 'cp-status cp-error';
-                    status.textContent = extractError(text) || ('Не удалось создать заявку (' + code + ')');
-                }
-                return;
+
+        function finishError(message) {
+            if (button) {
+                button.disabled = false;
             }
-            var issueKey = null;
-            try {
-                var body = JSON.parse(text);
-                issueKey = body.issueKey || body.key || null;
-            } catch (err) {
-                issueKey = null;
+            if (status) {
+                status.className = 'cp-status cp-error';
+                status.textContent = message || 'Не удалось создать заявку';
             }
-            if (!issueKey) {
-                if (status) {
-                    status.className = 'cp-status cp-error';
-                    status.textContent = 'Заявка создана, но ключ не получен.';
+        }
+
+        function createRequest(attachmentIds) {
+            if (attachmentIds && attachmentIds.length) {
+                values.attachment = attachmentIds;
+            } else {
+                delete values.attachment;
+            }
+            if (status) {
+                status.className = 'cp-status';
+                status.textContent = 'Отправка…';
+            }
+            sendJson('POST', api('/rest/servicedeskapi/request'), {
+                serviceDeskId: String(deskId),
+                requestTypeId: String(requestTypeId),
+                requestFieldValues: values
+            }, function (code, text) {
+                if (code < 200 || code >= 300) {
+                    finishError(extractError(text) || ('Не удалось создать заявку (' + code + ')'));
+                    return;
                 }
-                return;
-            }
-            saveAnswers(issueKey, dynBlocks, function () {
-                go('/request/' + issueKey);
+                var issueKey = null;
+                try {
+                    var body = JSON.parse(text);
+                    issueKey = body.issueKey || body.key || null;
+                } catch (err) {
+                    issueKey = null;
+                }
+                if (!issueKey) {
+                    finishError('Заявка создана, но ключ не получен.');
+                    return;
+                }
+                function afterAnswers() {
+                    go('/request/' + issueKey);
+                }
+                // If create accepted the request but ignored attachment field, attach after create.
+                if (attachmentIds && attachmentIds.length) {
+                    attachToRequest(issueKey, attachmentIds, function () {
+                        saveAnswers(issueKey, dynBlocks, afterAnswers);
+                    });
+                } else {
+                    saveAnswers(issueKey, dynBlocks, afterAnswers);
+                }
             });
+        }
+
+        uploadTemporaryAttachments(deskId, files, function (err, ids) {
+            if (err) {
+                finishError(err);
+                return;
+            }
+            createRequest(ids);
         });
     }
 

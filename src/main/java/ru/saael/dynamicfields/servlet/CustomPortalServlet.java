@@ -65,8 +65,10 @@ public class CustomPortalServlet extends HttpServlet {
         context.put("accentColor", escapeHtml(branding.getAccentColor()));
         context.put("inkColor", escapeHtml(branding.getInkColor()));
         context.put("logoUrl", escapeHtml(branding.getLogoUrl()));
+        context.put("pageBackground", escapeHtml(branding.getPageBackground()));
         context.put("brandingJson", escapeHtml(brandingService.toJson(branding)));
         context.put("userDisplayName", escapeHtml(displayName()));
+        context.put("profileUrl", request.getContextPath() + "/servicedesk/customer/user/profile");
 
         pageBuilderService.assembler().resources().requireWebResource(RESOURCES);
         response.setContentType("text/html;charset=utf-8");

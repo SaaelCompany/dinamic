@@ -6423,7 +6423,7 @@
             return 'text';
         }
 
-        function boardPoint(blockIndex, point) {
+        function boardDropPoint(blockIndex, point) {
             var card = blockCard(blockIndex);
             var board = card && card.querySelector('.sdf-board');
             if (!board || !point) {
@@ -6447,7 +6447,7 @@
             if (!block || !source) {
                 return;
             }
-            var at = boardPoint(blockIndex, point);
+            var at = boardDropPoint(blockIndex, point);
             var existing = fieldByPortalId(block, portalId);
             if (existing >= 0) {
                 block.fields[existing].x = at.x;

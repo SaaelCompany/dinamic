@@ -447,9 +447,92 @@
             + '</div>';
     }
 
+    function chromeProps() {
+        return {
+            borderRadius: branding.headerBorderRadius != null ? branding.headerBorderRadius : 16,
+            background: branding.headerBackground || 'rgba(255,255,255,0.92)',
+            color: branding.headerColor || '#172B4D',
+            border: branding.headerBorder || '1px solid rgba(16,42,51,0.08)',
+            buttonRadius: branding.buttonRadius != null ? branding.buttonRadius : 999,
+            buttonBackground: branding.buttonBackground || branding.accentColor || '#0052CC',
+            buttonColor: branding.buttonColor || '#FFFFFF'
+        };
+    }
+
+    function applyChromeToNavProps(p) {
+        var chrome = chromeProps();
+        p.borderRadius = chrome.borderRadius;
+        p.background = chrome.background;
+        p.color = chrome.color;
+        p.border = chrome.border;
+        p.buttonRadius = chrome.buttonRadius;
+        p.buttonBackground = chrome.buttonBackground;
+        p.buttonColor = chrome.buttonColor;
+    }
+
+    function syncChromeToAllPages() {
+        if (!doc || !doc.pages) {
+            return;
+        }
+        var name;
+        for (name in doc.pages) {
+            if (!doc.pages.hasOwnProperty(name) || !doc.pages[name].elements) {
+                continue;
+            }
+            var els = doc.pages[name].elements;
+            var i;
+            for (i = 0; i < els.length; i++) {
+                if (els[i].type === 'nav') {
+                    applyChromeToNavProps(propsOf(els[i]));
+                }
+            }
+        }
+    }
+
+    function hydrateBrandingChromeFromNav() {
+        if (!doc || !doc.pages || !doc.pages.home) {
+            return;
+        }
+        var els = doc.pages.home.elements || [];
+        var i;
+        var nav = null;
+        for (i = 0; i < els.length; i++) {
+            if (els[i].type === 'nav') {
+                nav = propsOf(els[i]);
+                break;
+            }
+        }
+        if (!nav) {
+            return;
+        }
+        if (!branding.headerBackground && nav.background) {
+            branding.headerBackground = nav.background;
+        }
+        if (!branding.headerColor && nav.color) {
+            branding.headerColor = nav.color;
+        }
+        if (!branding.headerBorder && nav.border) {
+            branding.headerBorder = nav.border;
+        }
+        if (branding.headerBorderRadius == null && nav.borderRadius != null) {
+            branding.headerBorderRadius = nav.borderRadius;
+        }
+        if (!branding.buttonBackground && nav.buttonBackground) {
+            branding.buttonBackground = nav.buttonBackground;
+        }
+        if (!branding.buttonColor && nav.buttonColor) {
+            branding.buttonColor = nav.buttonColor;
+        }
+        if (branding.buttonRadius == null && nav.buttonRadius != null) {
+            branding.buttonRadius = nav.buttonRadius;
+        }
+        syncChromeToAllPages();
+    }
+
     function fillPreview(node, el) {
         var p = propsOf(el);
         if (el.type === 'nav') {
+            applyChromeToNavProps(p);
             var logo = branding.logoUrl
                 ? '<img src="' + esc(branding.logoUrl) + '" alt=""/>'
                 : '<span class="pd-brand-mark" style="width:28px;height:28px;border-radius:8px;background:'
@@ -471,7 +554,7 @@
                 +   '<span class="pd-nav-pill pd-nav-pill-active" style="border-radius:' + btnRadius + 'px;background:'
                 +     esc(btnBg) + ';color:' + esc(btnColor) + '">Порталы</span>'
                 +   '<span class="pd-nav-pill" style="border-radius:' + btnRadius + 'px;background:' + idleBg + '">Мои заявки</span>'
-                +   '<span class="pd-nav-user">Иван Петров</span>'
+                +   '<span class="pd-nav-user" title="Профиль">Иван Петров</span>'
                 + '</div>';
             return;
         }
@@ -559,11 +642,15 @@
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
             node.innerHTML = ''
-                + '<h3>' + esc(p.title || 'Новая заявка') + '</h3>'
-                + '<p>Превью формы создания</p>'
+                + '<div class="pd-create-head">'
+                +   '<span class="pd-tile-icon pd-tile-icon-fallback">?</span>'
+                +   '<div><h3>' + esc(p.title || 'Get IT help') + '</h3>'
+                +   '<p>Превью формы создания с иконкой типа и вложениями</p></div>'
+                + '</div>'
                 + '<div class="pd-form-preview">'
                 +   '<label>Краткое описание</label><div class="pd-fake-input">Не работает принтер на 3 этаже</div>'
                 +   '<label>Описание</label><div class="pd-fake-input pd-fake-area">Подробности заявки…</div>'
+                +   '<label>Вложение</label><div class="pd-fake-input">Выберите файлы…</div>'
                 +   '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>'
                 + '</div>';
             return;
@@ -624,6 +711,8 @@
         board.style.height = ah + 'px';
         board.style.transform = 'scale(' + zoom + ')';
         board.style.transformOrigin = 'top left';
+        board.style.background = branding.pageBackground
+            || 'linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%)';
         // Size stage to scaled artboard so the wrap does not force scrollbars for overflow from transform.
         stage.style.width = Math.ceil(aw * zoom) + 'px';
         stage.style.height = Math.ceil(ah * zoom) + 'px';
@@ -690,7 +779,8 @@
     function renderInspector() {
         var host = document.getElementById('pd-inspector');
         var html = '';
-        html += '<div class="pd-panel-title">Бренд</div>';
+        html += '<div class="pd-panel-title">Бренд (для всех страниц)</div>';
+        html += '<p class="pd-status">Название, логотип, фон и шапка общие для Главной, Портала, Создания, Моих заявок и Заявки.</p>';
         html += brandPreviewHtml();
         html += field('Название', '<input class="text" type="text" id="pd-brand" value="' + esc(branding.brandName || '') + '"/>');
         html += field('Подзаголовок', '<input class="text" type="text" id="pd-tagline" value="' + esc(branding.tagline || '') + '"/>');
@@ -703,6 +793,29 @@
             + '<label>Загрузить логотип</label>'
             + '<input type="file" id="pd-logo-file" accept="image/*"/>'
             + '</div>';
+        html += field('Фон страницы (CSS background)',
+            '<textarea class="textarea" id="pd-page-bg" rows="3">' + esc(branding.pageBackground || '') + '</textarea>');
+        html += '<div class="pd-panel-title" style="margin-top:0.75rem">Шапка (для всех страниц)</div>';
+        html += colorField('Фон шапки', 'pd-header-bg', branding.headerBackground || 'rgba(255,255,255,0.92)', '#FFFFFF');
+        html += colorField('Текст шапки', 'pd-header-color', branding.headerColor || '#172B4D', '#172B4D');
+        html += field('Рамка шапки', '<input class="text" type="text" id="pd-header-border" value="'
+            + esc(branding.headerBorder || '1px solid rgba(16,42,51,0.08)') + '"/>');
+        html += field('Скругление шапки',
+            '<div class="pd-range-row">'
+            + '<input type="range" id="pd-header-radius-range" min="0" max="64" step="1" value="'
+            + (branding.headerBorderRadius != null ? branding.headerBorderRadius : 16) + '"/>'
+            + '<input class="text" type="number" id="pd-header-radius" min="0" max="999" value="'
+            + (branding.headerBorderRadius != null ? branding.headerBorderRadius : 16) + '"/>'
+            + '</div>');
+        html += colorField('Фон кнопки', 'pd-site-btn-bg', branding.buttonBackground || branding.accentColor || '#0052CC', '#0052CC');
+        html += colorField('Текст кнопки', 'pd-site-btn-color', branding.buttonColor || '#FFFFFF', '#FFFFFF');
+        html += field('Скругление кнопок',
+            '<div class="pd-range-row">'
+            + '<input type="range" id="pd-site-btn-radius-range" min="0" max="999" step="1" value="'
+            + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
+            + '<input class="text" type="number" id="pd-site-btn-radius" min="0" max="999" value="'
+            + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
+            + '</div>');
         html += field('Свой CSS', '<textarea class="textarea" id="pd-css">' + esc(branding.customCss || '') + '</textarea>');
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-redirect"'
             + (branding.redirectStockPortal ? ' checked' : '') + '/> '
@@ -734,18 +847,7 @@
             html += field('Текст', '<textarea class="textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
         }
         if (el.type === 'nav') {
-            html += '<div class="pd-panel-title" style="margin-top:0.35rem">Кнопки шапки</div>';
-            html += colorField('Фон кнопки', 'pd-btn-bg', p.buttonBackground || branding.accentColor || '#0052CC', '#0052CC');
-            html += colorField('Текст кнопки', 'pd-btn-color', p.buttonColor || '#FFFFFF', '#FFFFFF');
-            html += field('Скругление кнопок',
-                '<div class="pd-range-row">'
-                + '<input type="range" id="pd-btn-radius-range" min="0" max="999" step="1" value="'
-                + (p.buttonRadius != null ? p.buttonRadius : 999) + '"/>'
-                + '<input class="text" type="number" id="pd-btn-radius" min="0" max="999" value="'
-                + (p.buttonRadius != null ? p.buttonRadius : 999) + '"/>'
-                + '</div>');
-            html += field('Рамка шапки', '<input class="text" type="text" id="pd-border" value="'
-                + esc(p.border || '1px solid rgba(16,42,51,0.08)') + '"/>');
+            html += '<p class="pd-status">Стили шапки задаются в блоке «Бренд» выше и применяются ко всем страницам. Имя пользователя ведёт в профиль JSM.</p>';
         }
         if (el.type === 'hero') {
             html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-brand"'
@@ -1016,14 +1118,59 @@
     }
 
     function readBrandingFromForm() {
-        branding.brandName = val('pd-brand');
-        branding.tagline = val('pd-tagline');
-        branding.accentColor = val('pd-accent');
-        branding.inkColor = val('pd-ink');
-        branding.logoUrl = val('pd-logo');
-        branding.customCss = val('pd-css');
+        if (document.getElementById('pd-brand')) {
+            branding.brandName = val('pd-brand');
+        }
+        if (document.getElementById('pd-tagline')) {
+            branding.tagline = val('pd-tagline');
+        }
+        if (document.getElementById('pd-accent')) {
+            branding.accentColor = val('pd-accent');
+        }
+        if (document.getElementById('pd-ink')) {
+            branding.inkColor = val('pd-ink');
+        }
+        if (document.getElementById('pd-logo')) {
+            branding.logoUrl = val('pd-logo');
+        }
+        if (document.getElementById('pd-css')) {
+            branding.customCss = val('pd-css');
+        }
+        if (document.getElementById('pd-page-bg')) {
+            branding.pageBackground = val('pd-page-bg');
+        }
+        if (document.getElementById('pd-header-bg')) {
+            branding.headerBackground = val('pd-header-bg');
+        }
+        if (document.getElementById('pd-header-color')) {
+            branding.headerColor = val('pd-header-color');
+        }
+        if (document.getElementById('pd-header-border')) {
+            branding.headerBorder = val('pd-header-border');
+        }
+        if (document.getElementById('pd-header-radius')) {
+            branding.headerBorderRadius = parseInt(val('pd-header-radius'), 10);
+            if (isNaN(branding.headerBorderRadius)) {
+                branding.headerBorderRadius = 16;
+            }
+        }
+        if (document.getElementById('pd-site-btn-bg')) {
+            branding.buttonBackground = val('pd-site-btn-bg');
+        }
+        if (document.getElementById('pd-site-btn-color')) {
+            branding.buttonColor = val('pd-site-btn-color');
+        }
+        if (document.getElementById('pd-site-btn-radius')) {
+            branding.buttonRadius = parseInt(val('pd-site-btn-radius'), 10);
+            if (isNaN(branding.buttonRadius)) {
+                branding.buttonRadius = 999;
+            }
+        }
         var box = document.getElementById('pd-redirect');
-        branding.redirectStockPortal = !!(box && box.checked);
+        if (box) {
+            branding.redirectStockPortal = !!box.checked;
+        }
+        syncChromeToAllPages();
     }
 
     function val(id) {
@@ -1155,7 +1302,9 @@
                 preview.parentNode.replaceChild(tmp.firstChild, preview);
             }
         }
-        ['pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah'].forEach(function (id) {
+        ['pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah',
+            'pd-page-bg', 'pd-header-bg', 'pd-header-color', 'pd-header-border', 'pd-header-radius',
+            'pd-site-btn-bg', 'pd-site-btn-color', 'pd-site-btn-radius'].forEach(function (id) {
             var node = document.getElementById(id);
             if (node) {
                 node.addEventListener('change', onSite);
@@ -1164,6 +1313,30 @@
         });
         syncColorPair('pd-accent');
         syncColorPair('pd-ink');
+        syncColorPair('pd-header-bg');
+        syncColorPair('pd-header-color');
+        syncColorPair('pd-site-btn-bg');
+        syncColorPair('pd-site-btn-color');
+        function linkSiteRange(rangeId, inputId) {
+            var range = document.getElementById(rangeId);
+            var input = document.getElementById(inputId);
+            if (!range || !input) {
+                return;
+            }
+            range.addEventListener('input', function () {
+                input.value = range.value;
+                onSite();
+            });
+            range.addEventListener('change', function () {
+                input.value = range.value;
+                onSite();
+            });
+            input.addEventListener('input', function () {
+                range.value = input.value;
+            });
+        }
+        linkSiteRange('pd-header-radius-range', 'pd-header-radius');
+        linkSiteRange('pd-site-btn-radius-range', 'pd-site-btn-radius');
         var redirect = document.getElementById('pd-redirect');
         if (redirect) {
             redirect.addEventListener('change', function () {
@@ -1265,17 +1438,6 @@
                     p.tileBorderRadius = 3;
                 }
             }
-            if (document.getElementById('pd-btn-bg')) {
-                p.buttonBackground = val('pd-btn-bg');
-                p.buttonColor = val('pd-btn-color');
-                p.buttonRadius = parseInt(val('pd-btn-radius'), 10);
-                if (isNaN(p.buttonRadius)) {
-                    p.buttonRadius = 999;
-                }
-            }
-            if (document.getElementById('pd-border')) {
-                p.border = val('pd-border');
-            }
             if (!p.useGradient) {
                 p.color = val('pd-color');
                 if (document.getElementById('pd-bg') && document.getElementById('pd-bg').type !== 'hidden') {
@@ -1295,6 +1457,9 @@
             p.opacity = parseFloat(val('pd-opacity'));
             if (isNaN(p.opacity)) {
                 p.opacity = 1;
+            }
+            if (el.type === 'nav') {
+                applyChromeToNavProps(p);
             }
             renderCanvas();
             renderLayers();
@@ -1340,17 +1505,6 @@
                 p.tileShadow = val('pd-tile-shadow');
                 p.tilePadding = parseInt(val('pd-tile-padding'), 10) || 16;
             }
-            if (document.getElementById('pd-btn-bg')) {
-                p.buttonBackground = val('pd-btn-bg');
-                p.buttonColor = val('pd-btn-color');
-                p.buttonRadius = parseInt(val('pd-btn-radius'), 10);
-                if (isNaN(p.buttonRadius)) {
-                    p.buttonRadius = 999;
-                }
-            }
-            if (document.getElementById('pd-border')) {
-                p.border = val('pd-border');
-            }
             if (document.getElementById('pd-color')) {
                 p.color = val('pd-color');
             }
@@ -1384,7 +1538,7 @@
             'pd-lead', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
             'pd-use-gradient', 'pd-grad-angle', 'pd-grad-from', 'pd-grad-to',
             'pd-tile-bg', 'pd-tile-color', 'pd-tile-title', 'pd-tile-border', 'pd-tile-shadow',
-            'pd-tile-padding', 'pd-tile-radius', 'pd-btn-bg', 'pd-btn-color', 'pd-btn-radius', 'pd-border'];
+            'pd-tile-padding', 'pd-tile-radius'];
         ids.forEach(function (id) {
             var node = document.getElementById(id);
             if (node) {
@@ -1395,8 +1549,8 @@
             }
         });
 
-        ['pd-color', 'pd-bg', 'pd-grad-from', 'pd-grad-to', 'pd-tile-bg', 'pd-tile-color', 'pd-tile-title',
-            'pd-btn-bg', 'pd-btn-color'].forEach(syncColorPair);
+        ['pd-color', 'pd-bg', 'pd-grad-from', 'pd-grad-to', 'pd-tile-bg', 'pd-tile-color', 'pd-tile-title']
+            .forEach(syncColorPair);
 
         function linkRange(rangeId, inputId) {
             var range = document.getElementById(rangeId);
@@ -1419,7 +1573,6 @@
         linkRange('pd-radius-range', 'pd-radius');
         linkRange('pd-opacity-range', 'pd-opacity');
         linkRange('pd-tile-radius-range', 'pd-tile-radius');
-        linkRange('pd-btn-radius-range', 'pd-btn-radius');
 
         var imageFile = document.getElementById('pd-image-file');
         if (imageFile) {
@@ -1677,6 +1830,7 @@
 
     function saveAll() {
         readBrandingFromForm();
+        syncChromeToAllPages();
         setStatus('Сохранение…');
         putJson(api('/rest/dynamic-fields/1.0/portal-branding'), branding, function () {
             putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
@@ -1829,6 +1983,8 @@
         if (!doc || !doc.pages || isBlank(doc)) {
             doc = starterTemplate();
         }
+        hydrateBrandingChromeFromNav();
+        syncChromeToAllPages();
         shell();
         bind();
         pushHistory();
