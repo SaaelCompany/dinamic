@@ -680,7 +680,8 @@
                 + '<div class="pd-form-preview">'
                 +   '<label>Краткое описание</label><div class="pd-fake-input">Не работает принтер на 3 этаже</div>'
                 +   '<label>Описание</label><div class="pd-fake-input pd-fake-area">Подробности заявки…</div>'
-                +   '<label>Вложение</label><div class="pd-fake-input">Выберите файлы…</div>'
+                +   '<label>Вложение</label>'
+                +   '<div class="pd-fake-dropzone">Перетащите файлы сюда или нажмите, чтобы выбрать</div>'
                 +   '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>'
                 + '</div>';
             return;

@@ -344,6 +344,16 @@
     font-size: 12px;
 }
 
+.pd-fake-dropzone {
+    border: 1.5px dashed #DFE1E6;
+    border-radius: 8px;
+    padding: 14px 12px;
+    text-align: center;
+    color: #6B778C;
+    background: #FAFBFC;
+    font-size: 12px;
+}
+
 .pd-form-preview {
     display: grid;
     gap: 8px;

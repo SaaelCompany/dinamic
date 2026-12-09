@@ -164,7 +164,7 @@
         return {};
     }
 
-    function tileStyleAttr(p) {
+    function tileStyleAttr(p, mode) {
         var styles = [];
         if (!p) {
             return '';
@@ -176,7 +176,19 @@
             styles.push('color:' + safeCss(p.tileColor));
         }
         if (p.tileBorderRadius != null && p.tileBorderRadius !== '') {
-            styles.push('border-radius:' + p.tileBorderRadius + 'px');
+            var radius = parseInt(p.tileBorderRadius, 10);
+            if (isNaN(radius)) {
+                radius = mode === 'list' ? 12 : 18;
+            }
+            // List/card pills look broken when radius is huge — clamp.
+            if (mode === 'list') {
+                radius = Math.min(radius, 14);
+            } else if (mode === 'compact') {
+                radius = Math.min(radius, 16);
+            } else {
+                radius = Math.min(radius, 22);
+            }
+            styles.push('border-radius:' + radius + 'px');
         }
         if (p.tileBorder) {
             styles.push('border:' + safeCss(p.tileBorder));
@@ -247,13 +259,93 @@
         var cls = 'cp-tile'
             + (mode === 'list' ? ' cp-tile-list' : '')
             + (mode === 'compact' ? ' cp-tile-compact' : '');
-        return '<a class="' + cls + '" href="' + href + '"' + tileStyleAttr(tileProps) + '>'
+        return '<a class="' + cls + '" href="' + href + '"' + tileStyleAttr(tileProps, mode) + '>'
             + icon
             + '<div class="cp-tile-copy">'
             +   '<h3' + tileTitleStyle(tileProps) + '>' + escapeHtml(title) + '</h3>'
             +   (mode === 'compact' ? '' : '<p>' + escapeHtml(lead) + '</p>')
             + '</div>'
             + '</a>';
+    }
+
+    function fileDropzoneHtml(inputId, nameAttr, helpText) {
+        return ''
+            + '<div class="cp-dropzone" data-dropzone>'
+            +   '<input id="' + escapeHtml(inputId) + '" name="' + escapeHtml(nameAttr || 'attachment')
+            +     '" type="file" class="cp-file" multiple/>'
+            +   '<div class="cp-dropzone-body" aria-hidden="true">'
+            +     '<div class="cp-dropzone-icon" aria-hidden="true">⇪</div>'
+            +     '<div class="cp-dropzone-title">Перетащите файлы сюда или нажмите, чтобы выбрать</div>'
+            +     '<div class="cp-dropzone-names">Файл не выбран</div>'
+            +   '</div>'
+            + '</div>'
+            + (helpText ? '<p class="cp-help">' + escapeHtml(helpText) + '</p>' : '');
+    }
+
+    function wireDropzones(rootEl) {
+        var zones = (rootEl || document).querySelectorAll('[data-dropzone]');
+        var i;
+        for (i = 0; i < zones.length; i++) {
+            (function (zone) {
+                var input = zone.querySelector('input.cp-file');
+                var names = zone.querySelector('.cp-dropzone-names');
+                if (!input || input.getAttribute('data-wired') === '1') {
+                    return;
+                }
+                input.setAttribute('data-wired', '1');
+                function refresh() {
+                    if (!names) {
+                        return;
+                    }
+                    if (!input.files || !input.files.length) {
+                        names.textContent = 'Файл не выбран';
+                        zone.className = zone.className.replace(/\s*cp-dropzone-has\b/g, '');
+                        return;
+                    }
+                    var list = [];
+                    var f;
+                    for (f = 0; f < input.files.length; f++) {
+                        list.push(input.files[f].name);
+                    }
+                    names.textContent = list.join(', ');
+                    if (zone.className.indexOf('cp-dropzone-has') < 0) {
+                        zone.className += ' cp-dropzone-has';
+                    }
+                }
+                input.addEventListener('change', refresh);
+                zone.addEventListener('dragover', function (evt) {
+                    evt.preventDefault();
+                    if (zone.className.indexOf('cp-dropzone-over') < 0) {
+                        zone.className += ' cp-dropzone-over';
+                    }
+                });
+                zone.addEventListener('dragleave', function () {
+                    zone.className = zone.className.replace(/\s*cp-dropzone-over\b/g, '');
+                });
+                zone.addEventListener('drop', function (evt) {
+                    evt.preventDefault();
+                    zone.className = zone.className.replace(/\s*cp-dropzone-over\b/g, '');
+                    if (evt.dataTransfer && evt.dataTransfer.files && evt.dataTransfer.files.length) {
+                        try {
+                            if (typeof DataTransfer !== 'undefined') {
+                                var dt = new DataTransfer();
+                                var d;
+                                for (d = 0; d < evt.dataTransfer.files.length; d++) {
+                                    dt.items.add(evt.dataTransfer.files[d]);
+                                }
+                                input.files = dt.files;
+                            } else {
+                                input.files = evt.dataTransfer.files;
+                            }
+                        } catch (err) {
+                            input.click();
+                            return;
+                        }
+                        refresh();
+                    }
+                });
+            })(zones[i]);
+        }
     }
 
     function loadProjectAvatars(desks, done) {
@@ -552,7 +644,8 @@
     }
 
     function isFlowWidget(type) {
-        return type === 'requestDetail' || type === 'requestList' || type === 'createForm';
+        return type === 'requestDetail' || type === 'requestList' || type === 'createForm'
+            || type === 'portalGrid' || type === 'requestTypeGrid';
     }
 
     function renderLayoutShell(pageName, widgetHtml) {
@@ -601,9 +694,10 @@
                 if (p.borderRadius != null) {
                     flowStyle += ';border-radius:' + p.borderRadius + 'px';
                 }
-                // Create/request flow cards keep their own panel chrome — avoid a second empty white slab.
+                // Data widgets keep their own chrome — avoid a second empty white slab.
                 if (p.background && elItem.type !== 'createForm' && elItem.type !== 'requestDetail'
-                        && elItem.type !== 'requestList') {
+                        && elItem.type !== 'requestList' && elItem.type !== 'portalGrid'
+                        && elItem.type !== 'requestTypeGrid') {
                     flowStyle += ';background:' + safeCss(p.background);
                 }
                 flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
@@ -620,12 +714,13 @@
                 + '</div>';
         }
         var html = '';
-        // Flow-only pages (create / requests / request) must not leave a tall empty artboard.
+        // Flow pages (grids / create / requests) must not leave a tall empty artboard scroll box.
         if (absoluteCount > 0) {
             var width = layoutDoc.artboardWidth || 1200;
             var height = layoutDoc.artboardHeight || 900;
+            var minHeight = flowCount > 0 ? 0 : Math.max(240, height - 80);
             html += '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:'
-                + Math.max(240, height - 80) + 'px">' + absoluteHtml + '</div>';
+                + minHeight + 'px">' + absoluteHtml + '</div>';
         }
         if (flowHtml) {
             html += '<div class="cp-flow">' + flowHtml + '</div>';
@@ -1262,9 +1357,8 @@
         } else if (type === 'array' && items === 'string') {
             html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text" placeholder="через запятую"/>';
         } else if (id === 'attachment') {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
-                + '" type="file" class="cp-file" multiple/>';
-            html += '<p class="cp-help">Можно прикрепить несколько файлов. Они загрузятся вместе с заявкой.</p>';
+            html += fileDropzoneHtml('cp-f-' + id, id,
+                'Можно прикрепить несколько файлов. Они загрузятся вместе с заявкой.');
         } else {
             html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text"/>';
             html += '<p class="cp-help">Поле типа «' + escapeHtml(type) + '» передаётся как текст.</p>';
@@ -1369,17 +1463,26 @@
         xhr.send(formData);
     }
 
-    function attachToRequest(issueKey, temporaryIds, done) {
+    function attachToRequest(issueKey, temporaryIds, done, commentBody) {
         if (!temporaryIds || !temporaryIds.length) {
-            done();
+            done(null);
             return;
         }
-        sendJson('POST', api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/attachment'), {
+        var payload = {
             temporaryAttachmentIds: temporaryIds,
             public: true
-        }, function () {
-            done();
-        });
+        };
+        if (commentBody) {
+            payload.additionalComment = { body: commentBody };
+        }
+        sendJson('POST', api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/attachment'),
+            payload, function (code, text) {
+                if (code < 200 || code >= 300) {
+                    done(extractError(text) || ('Не удалось прикрепить файлы (' + code + ')'));
+                    return;
+                }
+                done(null);
+            });
     }
 
     function renderHome() {
@@ -1634,6 +1737,7 @@
                             var formEl = document.getElementById('cp-create-form');
                             if (formEl) {
                                 mountDynamic(formEl, fields);
+                                wireDropzones(formEl);
                                 formEl.addEventListener('submit', onCreateSubmit);
                             }
                         });
@@ -1715,7 +1819,11 @@
                 }
                 // If create accepted the request but ignored attachment field, attach after create.
                 if (attachmentIds && attachmentIds.length) {
-                    attachToRequest(issueKey, attachmentIds, function () {
+                    attachToRequest(issueKey, attachmentIds, function (attachErr) {
+                        if (attachErr && status) {
+                            status.className = 'cp-status cp-error';
+                            status.textContent = 'Заявка создана, но вложения не прикрепились: ' + attachErr;
+                        }
                         saveAnswers(issueKey, dynBlocks, afterAnswers);
                     });
                 } else {
@@ -1902,9 +2010,15 @@
                             +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
                             +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
                             +   '<div class="cp-comments">' + commentsHtml + '</div>'
-                            +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="' + escapeHtml(issueKey) + '">'
+                            +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
+                            +     escapeHtml(issueKey) + '" data-desk="'
+                            +     escapeHtml(String(item.serviceDeskId || '')) + '">'
                             +     '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
                             +     '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                            +     '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
+                            +       fileDropzoneHtml('cp-comment-files', 'attachment',
+                                'Файлы прикрепятся к комментарию.')
+                            +     '</div>'
                             +     '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
                             +     '<div id="cp-comment-status"></div>'
                             +   '</form>'
@@ -1915,6 +2029,7 @@
                             }
                             var form = document.getElementById('cp-comment-form');
                             if (form) {
+                                wireDropzones(form);
                                 form.addEventListener('submit', onCommentSubmit);
                             }
                         });
@@ -1938,28 +2053,107 @@
         });
     }
 
+    function resolveServiceDeskId(form, issueKey, done) {
+        var fromForm = form.getAttribute('data-desk');
+        if (fromForm) {
+            done(null, fromForm);
+            return;
+        }
+        getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey)), function (status, text) {
+            if (status < 200 || status >= 300) {
+                done('Не удалось определить портал для вложений');
+                return;
+            }
+            try {
+                var item = JSON.parse(text);
+                if (item.serviceDeskId != null) {
+                    done(null, String(item.serviceDeskId));
+                    return;
+                }
+            } catch (e) {
+                // fall through
+            }
+            done('Не удалось определить портал для вложений');
+        });
+    }
+
     function onCommentSubmit(e) {
         e.preventDefault();
         var form = e.target;
         var key = form.getAttribute('data-key');
         var area = form.querySelector('textarea');
         var status = document.getElementById('cp-comment-status');
+        var button = form.querySelector('button[type="submit"]');
         var body = area ? trim(area.value) : '';
-        if (!body) {
+        var files = collectAttachmentFiles(form);
+        if (!body && !files.length) {
             return;
         }
-        sendJson('POST', api('/rest/servicedeskapi/request/' + encodeURIComponent(key) + '/comment'), {
-            body: body,
-            public: true
-        }, function (code, text) {
-            if (code < 200 || code >= 300) {
-                if (status) {
-                    status.className = 'cp-status cp-error';
-                    status.textContent = extractError(text) || ('Не удалось отправить комментарий (' + code + ')');
-                }
+        if (button) {
+            button.disabled = true;
+        }
+        if (status) {
+            status.className = 'cp-status';
+            status.textContent = files.length ? 'Загрузка вложений…' : 'Отправка…';
+        }
+
+        function failComment(message) {
+            if (button) {
+                button.disabled = false;
+            }
+            if (status) {
+                status.className = 'cp-status cp-error';
+                status.textContent = message || 'Не удалось отправить комментарий';
+            }
+        }
+
+        function postTextComment(done) {
+            if (!body) {
+                done(null);
                 return;
             }
-            renderRequest(key);
+            sendJson('POST', api('/rest/servicedeskapi/request/' + encodeURIComponent(key) + '/comment'), {
+                body: body,
+                public: true
+            }, function (code, text) {
+                if (code < 200 || code >= 300) {
+                    done(extractError(text) || ('Не удалось отправить комментарий (' + code + ')'));
+                    return;
+                }
+                done(null);
+            });
+        }
+
+        if (!files.length) {
+            postTextComment(function (err) {
+                if (err) {
+                    failComment(err);
+                    return;
+                }
+                renderRequest(key);
+            });
+            return;
+        }
+
+        resolveServiceDeskId(form, key, function (deskErr, deskId) {
+            if (deskErr) {
+                failComment(deskErr);
+                return;
+            }
+            uploadTemporaryAttachments(deskId, files, function (upErr, ids) {
+                if (upErr) {
+                    failComment(upErr);
+                    return;
+                }
+                // Attachment API can carry the comment body; avoids double-post when both present.
+                attachToRequest(key, ids, function (attachErr) {
+                    if (attachErr) {
+                        failComment(attachErr);
+                        return;
+                    }
+                    renderRequest(key);
+                }, body || null);
+            });
         });
     }
 
