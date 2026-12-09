@@ -424,6 +424,7 @@
     }
 
     function tilePreviewHtml(p) {
+        var mode = p.displayMode || 'cards';
         var style = 'background:' + (p.tileBackground || '#FFFFFF')
             + ';color:' + (p.tileColor || '#172B4D')
             + ';border:' + (p.tileBorder || '1px solid #DFE1E6')
@@ -441,9 +442,14 @@
         }
         var iconA = keys[0] ? '<img class="pd-tile-icon" src="' + esc(map[keys[0]]) + '" alt=""/>' : '<span class="pd-tile-icon pd-tile-icon-fallback">I</span>';
         var iconB = keys[1] ? '<img class="pd-tile-icon" src="' + esc(map[keys[1]]) + '" alt=""/>' : '<span class="pd-tile-icon pd-tile-icon-fallback">H</span>';
-        return '<div class="pd-tile-preview">'
-            + '<div class="pd-tile" style="' + style + '">' + iconA + '<div><strong style="color:' + titleColor + '">IT Support</strong><span>Пример проекта</span></div></div>'
-            + '<div class="pd-tile" style="' + style + '">' + iconB + '<div><strong style="color:' + titleColor + '">HR Help</strong><span>Пример проекта</span></div></div>'
+        var leadA = mode === 'compact' ? '' : '<span>Пример проекта</span>';
+        var leadB = mode === 'compact' ? '' : '<span>Пример проекта</span>';
+        var wrapClass = 'pd-tile-preview'
+            + (mode === 'list' ? ' pd-tile-preview-list' : '')
+            + (mode === 'compact' ? ' pd-tile-preview-compact' : '');
+        return '<div class="' + wrapClass + '">'
+            + '<div class="pd-tile" style="' + style + '">' + iconA + '<div><strong style="color:' + titleColor + '">IT Support</strong>' + leadA + '</div></div>'
+            + '<div class="pd-tile" style="' + style + '">' + iconB + '<div><strong style="color:' + titleColor + '">HR Help</strong>' + leadB + '</div></div>'
             + '</div>';
     }
 
@@ -548,19 +554,43 @@
             node.style.border = p.border || '1px solid rgba(16,42,51,0.08)';
             node.style.overflow = 'hidden';
             node.style.padding = '0 14px';
+            var brandLabel = branding.showBrandName === false
+                ? ''
+                : '<strong>' + esc(branding.brandName || 'Niout Help') + '</strong>';
+            var idlePill = 'border-radius:' + btnRadius + 'px;background:rgba(16,42,51,0.06)';
+            var activePill = 'border-radius:' + btnRadius + 'px;background:' + esc(btnBg) + ';color:' + esc(btnColor);
+            var linkMap = {
+                portals: '<span class="pd-nav-pill pd-nav-pill-active" style="' + activePill + '">Порталы</span>',
+                requests: '<span class="pd-nav-pill" style="' + idlePill + '">Мои заявки</span>',
+                profile: '<span class="pd-nav-pill pd-nav-user" style="' + idlePill + '" title="Профиль">Иван Петров</span>'
+            };
+            var order = String(branding.navOrder || 'portals,requests,profile').split(',');
+            var navBits = '';
+            var oi;
+            var seen = {};
+            for (oi = 0; oi < order.length; oi++) {
+                var ok = String(order[oi] || '').trim().toLowerCase();
+                if (linkMap[ok] && !seen[ok]) {
+                    seen[ok] = true;
+                    navBits += linkMap[ok];
+                }
+            }
+            ['portals', 'requests', 'profile'].forEach(function (k) {
+                if (!seen[k]) {
+                    navBits += linkMap[k];
+                }
+            });
+            if (branding.brandCompact) {
+                node.style.padding = '0 10px';
+            }
             node.innerHTML = ''
-                + '<div class="pd-nav-brand">' + logo + '<strong>' + esc(branding.brandName || 'Brand') + '</strong></div>'
-                + '<div class="pd-nav-links">'
-                +   '<span class="pd-nav-pill pd-nav-pill-active" style="border-radius:' + btnRadius + 'px;background:'
-                +     esc(btnBg) + ';color:' + esc(btnColor) + '">Порталы</span>'
-                +   '<span class="pd-nav-pill" style="border-radius:' + btnRadius + 'px;background:' + idleBg + '">Мои заявки</span>'
-                +   '<span class="pd-nav-user" title="Профиль">Иван Петров</span>'
-                + '</div>';
+                + '<div class="pd-nav-brand">' + logo + brandLabel + '</div>'
+                + '<div class="pd-nav-links">' + navBits + '</div>';
             return;
         }
         if (el.type === 'hero') {
             ensureGradientProps(p);
-            var title = p.useBrand !== false ? (branding.brandName || 'Brand') : (p.title || 'Hero');
+            var title = p.useBrand !== false ? (branding.brandName || 'Niout Help') : (p.title || 'Hero');
             var sub = p.useBrand !== false ? (branding.tagline || '') : (p.subtitle || '');
             var bg = p.useGradient ? buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo) : (p.background || branding.accentColor || '#0052CC');
             if (p.useGradient) {
@@ -767,23 +797,74 @@
 
     function brandPreviewHtml() {
         var accent = branding.accentColor || '#0052CC';
+        var name = branding.brandName || 'Niout Help';
         var mark = branding.logoUrl
             ? '<img src="' + esc(branding.logoUrl) + '" alt=""/>'
             : '<div class="pd-brand-mark" style="background:' + esc(accent) + '">'
-                + esc((branding.brandName || 'B').charAt(0)) + '</div>';
+                + esc(name.charAt(0)) + '</div>';
         return '<div class="pd-brand-preview">' + mark
-            + '<div><strong>' + esc(branding.brandName || 'Brand') + '</strong>'
+            + '<div><strong>' + esc(branding.showBrandName === false ? '(только логотип)' : name) + '</strong>'
             + '<span>' + esc(branding.tagline || 'Подзаголовок бренда') + '</span></div></div>';
+    }
+
+    function navOrderLabels() {
+        return { portals: 'Порталы', requests: 'Мои заявки', profile: 'Профиль' };
+    }
+
+    function parseDesignerNavOrder() {
+        var raw = String(branding.navOrder || 'portals,requests,profile').split(',');
+        var out = [];
+        var seen = {};
+        var i;
+        for (i = 0; i < raw.length; i++) {
+            var key = String(raw[i] || '').trim().toLowerCase();
+            if ((key === 'portals' || key === 'requests' || key === 'profile') && !seen[key]) {
+                seen[key] = true;
+                out.push(key);
+            }
+        }
+        ['portals', 'requests', 'profile'].forEach(function (key) {
+            if (!seen[key]) {
+                out.push(key);
+            }
+        });
+        return out;
+    }
+
+    function navOrderEditorHtml() {
+        var order = parseDesignerNavOrder();
+        var labels = navOrderLabels();
+        var html = '<div class="pd-order-list" id="pd-nav-order">';
+        var i;
+        for (i = 0; i < order.length; i++) {
+            html += '<div class="pd-order-row" data-nav-key="' + esc(order[i]) + '">'
+                + '<span>' + esc(labels[order[i]] || order[i]) + '</span>'
+                + '<span class="pd-order-actions">'
+                +   '<button type="button" class="aui-button" data-nav-up="' + esc(order[i]) + '"'
+                +     (i === 0 ? ' disabled' : '') + '>↑</button>'
+                +   '<button type="button" class="aui-button" data-nav-down="' + esc(order[i]) + '"'
+                +     (i === order.length - 1 ? ' disabled' : '') + '>↓</button>'
+                + '</span></div>';
+        }
+        html += '</div>';
+        return field('Порядок кнопок шапки', html);
     }
 
     function renderInspector() {
         var host = document.getElementById('pd-inspector');
         var html = '';
         html += '<div class="pd-panel-title">Бренд (для всех страниц)</div>';
-        html += '<p class="pd-status">Название, логотип, фон и шапка общие для Главной, Портала, Создания, Моих заявок и Заявки.</p>';
+        html += '<p class="pd-status">После «Сохранить» обновите портал (F5) — настройки подтянутся с сервера.</p>';
         html += brandPreviewHtml();
-        html += field('Название', '<input class="text" type="text" id="pd-brand" value="' + esc(branding.brandName || '') + '"/>');
+        html += field('Название', '<input class="text" type="text" id="pd-brand" value="'
+            + esc(branding.brandName || '') + '" placeholder="Niout Help"/>');
         html += field('Подзаголовок', '<input class="text" type="text" id="pd-tagline" value="' + esc(branding.tagline || '') + '"/>');
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-show-brand-name"'
+            + (branding.showBrandName === false ? '' : ' checked') + '/> Показывать название рядом с логотипом</label></div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-brand-compact"'
+            + (branding.brandCompact ? ' checked' : '') + '/> Компактный бренд (меньше логотип и текст)</label></div>';
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-header-fit"'
+            + (branding.headerFitContent ? ' checked' : '') + '/> Короткая шапка (по ширине содержимого, без растягивания)</label></div>';
         html += '<div class="pd-row">'
             + colorField('Акцент', 'pd-accent', branding.accentColor || '', '#0052CC')
             + colorField('Текст', 'pd-ink', branding.inkColor || '', '#172B4D')
@@ -809,13 +890,14 @@
             + '</div>');
         html += colorField('Фон кнопки', 'pd-site-btn-bg', branding.buttonBackground || branding.accentColor || '#0052CC', '#0052CC');
         html += colorField('Текст кнопки', 'pd-site-btn-color', branding.buttonColor || '#FFFFFF', '#FFFFFF');
-        html += field('Скругление кнопок',
+        html += field('Скругление кнопок (одинаково для всех)',
             '<div class="pd-range-row">'
             + '<input type="range" id="pd-site-btn-radius-range" min="0" max="999" step="1" value="'
             + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
             + '<input class="text" type="number" id="pd-site-btn-radius" min="0" max="999" value="'
             + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
             + '</div>');
+        html += navOrderEditorHtml();
         html += field('Свой CSS', '<textarea class="textarea" id="pd-css">' + esc(branding.customCss || '') + '</textarea>');
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-redirect"'
             + (branding.redirectStockPortal ? ' checked' : '') + '/> '
@@ -868,7 +950,17 @@
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             html += field('Заголовок секции', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
             html += field('Описание', '<input class="text" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
-            html += '<div class="pd-panel-title" style="margin-top:0.85rem">Плитки проектов</div>';
+            html += field('Вариант отображения',
+                '<select class="select" id="pd-display-mode">'
+                + '<option value="cards"' + (p.displayMode === 'cards' || !p.displayMode ? ' selected' : '') + '>Карточки</option>'
+                + '<option value="list"' + (p.displayMode === 'list' ? ' selected' : '') + '>Список</option>'
+                + '<option value="compact"' + (p.displayMode === 'compact' ? ' selected' : '') + '>Компактные плитки</option>'
+                + '</select>');
+            html += '<div class="pd-panel-title" style="margin-top:0.85rem">Порядок '
+                + (el.type === 'portalGrid' ? 'порталов' : 'типов запросов') + '</div>';
+            html += '<p class="pd-status">↑↓ меняют порядок на портале после сохранения.</p>';
+            html += '<div id="pd-item-order" class="pd-order-list"><div class="pd-status">Загрузка…</div></div>';
+            html += '<div class="pd-panel-title" style="margin-top:0.85rem">Плитки</div>';
             html += colorField('Фон плитки', 'pd-tile-bg', p.tileBackground || '#FFFFFF', '#FFFFFF');
             html += colorField('Цвет текста', 'pd-tile-color', p.tileColor || '#172B4D', '#172B4D');
             html += colorField('Цвет заголовка', 'pd-tile-title', p.tileTitleColor || '#172B4D', '#172B4D');
@@ -928,6 +1020,7 @@
         wireObjectFields(el);
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             wireIconMap(el);
+            wireItemOrder(el);
         }
     }
 
@@ -1166,11 +1259,171 @@
                 branding.buttonRadius = 999;
             }
         }
+        var showName = document.getElementById('pd-show-brand-name');
+        if (showName) {
+            branding.showBrandName = !!showName.checked;
+        }
+        var compact = document.getElementById('pd-brand-compact');
+        if (compact) {
+            branding.brandCompact = !!compact.checked;
+        }
+        var fit = document.getElementById('pd-header-fit');
+        if (fit) {
+            branding.headerFitContent = !!fit.checked;
+        }
         var box = document.getElementById('pd-redirect');
         if (box) {
             branding.redirectStockPortal = !!box.checked;
         }
+        branding.navOrder = parseDesignerNavOrder().join(',');
         syncChromeToAllPages();
+    }
+
+    function moveNavOrder(key, dir) {
+        var order = parseDesignerNavOrder();
+        var idx = order.indexOf(key);
+        if (idx < 0) {
+            return;
+        }
+        var swap = idx + dir;
+        if (swap < 0 || swap >= order.length) {
+            return;
+        }
+        var tmp = order[idx];
+        order[idx] = order[swap];
+        order[swap] = tmp;
+        branding.navOrder = order.join(',');
+        dirty = true;
+        renderCanvas();
+        renderInspector();
+    }
+
+    function moveItemOrder(el, id, dir) {
+        var p = propsOf(el);
+        p.itemOrder = p.itemOrder || [];
+        var order = p.itemOrder.slice();
+        var idx = -1;
+        var i;
+        for (i = 0; i < order.length; i++) {
+            if (String(order[i]) === String(id)) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) {
+            return;
+        }
+        var swap = idx + dir;
+        if (swap < 0 || swap >= order.length) {
+            return;
+        }
+        var tmp = order[idx];
+        order[idx] = order[swap];
+        order[swap] = tmp;
+        p.itemOrder = order;
+        dirty = true;
+        renderCanvas();
+        wireItemOrder(el);
+    }
+
+    function wireItemOrder(el) {
+        var host = document.getElementById('pd-item-order');
+        if (!host) {
+            return;
+        }
+        var p = propsOf(el);
+        p.itemOrder = p.itemOrder || [];
+
+        function renderRows(items, idOf, labelOf) {
+            var byId = {};
+            var i;
+            for (i = 0; i < items.length; i++) {
+                byId[String(idOf(items[i]))] = items[i];
+            }
+            var order = [];
+            for (i = 0; i < p.itemOrder.length; i++) {
+                if (byId[String(p.itemOrder[i])]) {
+                    order.push(String(p.itemOrder[i]));
+                }
+            }
+            for (i = 0; i < items.length; i++) {
+                var id = String(idOf(items[i]));
+                if (order.indexOf(id) < 0) {
+                    order.push(id);
+                }
+            }
+            p.itemOrder = order;
+            var html = '';
+            for (i = 0; i < order.length; i++) {
+                var item = byId[order[i]];
+                html += '<div class="pd-order-row" data-item-id="' + esc(order[i]) + '">'
+                    + '<span>' + esc(labelOf(item)) + '</span>'
+                    + '<span class="pd-order-actions">'
+                    +   '<button type="button" class="aui-button" data-item-up="' + esc(order[i]) + '"'
+                    +     (i === 0 ? ' disabled' : '') + '>↑</button>'
+                    +   '<button type="button" class="aui-button" data-item-down="' + esc(order[i]) + '"'
+                    +     (i === order.length - 1 ? ' disabled' : '') + '>↓</button>'
+                    + '</span></div>';
+            }
+            host.innerHTML = html || '<div class="pd-status">Нет элементов.</div>';
+            host.onclick = function (evt) {
+                var up = evt.target.getAttribute && evt.target.getAttribute('data-item-up');
+                var down = evt.target.getAttribute && evt.target.getAttribute('data-item-down');
+                if (up) {
+                    pushHistory();
+                    moveItemOrder(el, up, -1);
+                } else if (down) {
+                    pushHistory();
+                    moveItemOrder(el, down, 1);
+                }
+            };
+        }
+
+        if (el.type === 'portalGrid') {
+            getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (text) {
+                var desks = [];
+                try {
+                    desks = pageValues(JSON.parse(text));
+                } catch (e) {
+                    desks = [];
+                }
+                renderRows(desks, function (d) { return d.id; }, function (d) {
+                    return d.projectName || d.name || ('Портал ' + d.id);
+                });
+            }, function () {
+                host.innerHTML = '<div class="pd-status">Не удалось загрузить порталы.</div>';
+            });
+            return;
+        }
+        getJson(api('/rest/servicedeskapi/servicedesk?limit=20'), function (text) {
+            var desks = [];
+            try {
+                desks = pageValues(JSON.parse(text));
+            } catch (e) {
+                desks = [];
+            }
+            if (!desks.length) {
+                host.innerHTML = '<div class="pd-status">Нет порталов для типов.</div>';
+                return;
+            }
+            var desk = desks[0];
+            getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(desk.id) + '/requesttype?limit=100'),
+                function (typeText) {
+                    var types = [];
+                    try {
+                        types = pageValues(JSON.parse(typeText));
+                    } catch (e2) {
+                        types = [];
+                    }
+                    renderRows(types, function (t) { return t.id; }, function (t) {
+                        return t.name || ('Тип ' + t.id);
+                    });
+                }, function () {
+                    host.innerHTML = '<div class="pd-status">Не удалось загрузить типы.</div>';
+                });
+        }, function () {
+            host.innerHTML = '<div class="pd-status">Не удалось загрузить порталы.</div>';
+        });
     }
 
     function val(id) {
@@ -1304,7 +1557,8 @@
         }
         ['pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah',
             'pd-page-bg', 'pd-header-bg', 'pd-header-color', 'pd-header-border', 'pd-header-radius',
-            'pd-site-btn-bg', 'pd-site-btn-color', 'pd-site-btn-radius'].forEach(function (id) {
+            'pd-site-btn-bg', 'pd-site-btn-color', 'pd-site-btn-radius',
+            'pd-show-brand-name', 'pd-brand-compact', 'pd-header-fit'].forEach(function (id) {
             var node = document.getElementById(id);
             if (node) {
                 node.addEventListener('change', onSite);
@@ -1337,6 +1591,20 @@
         }
         linkSiteRange('pd-header-radius-range', 'pd-header-radius');
         linkSiteRange('pd-site-btn-radius-range', 'pd-site-btn-radius');
+        var navOrderHost = document.getElementById('pd-nav-order');
+        if (navOrderHost) {
+            navOrderHost.onclick = function (evt) {
+                var up = evt.target.getAttribute && evt.target.getAttribute('data-nav-up');
+                var down = evt.target.getAttribute && evt.target.getAttribute('data-nav-down');
+                if (up) {
+                    pushHistory();
+                    moveNavOrder(up, -1);
+                } else if (down) {
+                    pushHistory();
+                    moveNavOrder(down, 1);
+                }
+            };
+        }
         var redirect = document.getElementById('pd-redirect');
         if (redirect) {
             redirect.addEventListener('change', function () {
@@ -1397,6 +1665,9 @@
             }
             if (document.getElementById('pd-lead')) {
                 p.lead = val('pd-lead');
+            }
+            if (document.getElementById('pd-display-mode')) {
+                p.displayMode = val('pd-display-mode') || 'cards';
             }
             if (document.getElementById('pd-src')) {
                 p.src = val('pd-src');
@@ -1526,6 +1797,9 @@
             if (document.getElementById('pd-lead')) {
                 p.lead = val('pd-lead');
             }
+            if (document.getElementById('pd-display-mode')) {
+                p.displayMode = val('pd-display-mode') || 'cards';
+            }
             if (document.getElementById('pd-use-brand')) {
                 p.useBrand = document.getElementById('pd-use-brand').checked;
             }
@@ -1535,7 +1809,7 @@
         }
 
         var ids = ['pd-name', 'pd-x', 'pd-y', 'pd-w', 'pd-h', 'pd-z', 'pd-text', 'pd-title', 'pd-subtitle',
-            'pd-lead', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
+            'pd-lead', 'pd-display-mode', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
             'pd-use-gradient', 'pd-grad-angle', 'pd-grad-from', 'pd-grad-to',
             'pd-tile-bg', 'pd-tile-color', 'pd-tile-title', 'pd-tile-border', 'pd-tile-shadow',
             'pd-tile-padding', 'pd-tile-radius'];
@@ -1832,11 +2106,17 @@
         readBrandingFromForm();
         syncChromeToAllPages();
         setStatus('Сохранение…');
-        putJson(api('/rest/dynamic-fields/1.0/portal-branding'), branding, function () {
+        putJson(api('/rest/dynamic-fields/1.0/portal-branding'), branding, function (brandText) {
+            var savedBrand = safeParse(brandText, null);
+            if (savedBrand) {
+                branding = savedBrand;
+            }
             putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
                 doc = safeParse(text, doc);
                 dirty = false;
-                setStatus('Сохранено');
+                renderCanvas();
+                renderInspector();
+                setStatus('Сохранено. Откройте портал и нажмите F5, чтобы увидеть изменения.');
             }, function (status) {
                 setStatus('Макет не сохранён (' + status + ')');
             });

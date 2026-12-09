@@ -35,6 +35,10 @@ public class PortalBranding {
     private String buttonBackground = DEFAULT_ACCENT;
     private String buttonColor = "#FFFFFF";
     private int buttonRadius = DEFAULT_BUTTON_RADIUS;
+    private boolean showBrandName = true;
+    private boolean brandCompact;
+    private boolean headerFitContent;
+    private String navOrder = "portals,requests,profile";
 
     public String getBrandName() {
         return brandName;
@@ -154,5 +158,37 @@ public class PortalBranding {
 
     public void setButtonRadius(int buttonRadius) {
         this.buttonRadius = buttonRadius;
+    }
+
+    public boolean isShowBrandName() {
+        return showBrandName;
+    }
+
+    public void setShowBrandName(boolean showBrandName) {
+        this.showBrandName = showBrandName;
+    }
+
+    public boolean isBrandCompact() {
+        return brandCompact;
+    }
+
+    public void setBrandCompact(boolean brandCompact) {
+        this.brandCompact = brandCompact;
+    }
+
+    public boolean isHeaderFitContent() {
+        return headerFitContent;
+    }
+
+    public void setHeaderFitContent(boolean headerFitContent) {
+        this.headerFitContent = headerFitContent;
+    }
+
+    public String getNavOrder() {
+        return navOrder;
+    }
+
+    public void setNavOrder(String navOrder) {
+        this.navOrder = navOrder;
     }
 }

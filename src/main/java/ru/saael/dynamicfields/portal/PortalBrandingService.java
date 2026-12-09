@@ -88,6 +88,10 @@ public class PortalBrandingService {
         node.put("buttonBackground", nullToEmpty(value.getButtonBackground()));
         node.put("buttonColor", nullToEmpty(value.getButtonColor()));
         node.put("buttonRadius", value.getButtonRadius());
+        node.put("showBrandName", value.isShowBrandName());
+        node.put("brandCompact", value.isBrandCompact());
+        node.put("headerFitContent", value.isHeaderFitContent());
+        node.put("navOrder", nullToEmpty(value.getNavOrder()));
         try {
             return MAPPER.writeValueAsString(node);
         } catch (IOException e) {
@@ -117,6 +121,10 @@ public class PortalBrandingService {
             branding.setButtonBackground(text(node, "buttonBackground", PortalBranding.DEFAULT_ACCENT));
             branding.setButtonColor(text(node, "buttonColor", "#FFFFFF"));
             branding.setButtonRadius(intValue(node, "buttonRadius", PortalBranding.DEFAULT_BUTTON_RADIUS));
+            branding.setShowBrandName(bool(node, "showBrandName", true));
+            branding.setBrandCompact(bool(node, "brandCompact"));
+            branding.setHeaderFitContent(bool(node, "headerFitContent"));
+            branding.setNavOrder(text(node, "navOrder", "portals,requests,profile"));
             return normalize(branding);
         } catch (Exception e) {
             return new PortalBranding();
@@ -139,7 +147,34 @@ public class PortalBrandingService {
         out.setButtonBackground(safeStyle(out.getButtonBackground(), out.getAccentColor()));
         out.setButtonColor(safeStyle(out.getButtonColor(), "#FFFFFF"));
         out.setButtonRadius(clampRadius(out.getButtonRadius(), PortalBranding.DEFAULT_BUTTON_RADIUS));
+        out.setNavOrder(normalizeNavOrder(out.getNavOrder()));
         return out;
+    }
+
+    private static String normalizeNavOrder(String raw) {
+        String[] allowed = new String[]{"portals", "requests", "profile"};
+        java.util.LinkedHashSet<String> ordered = new java.util.LinkedHashSet<String>();
+        String source = nullToEmpty(raw);
+        String[] parts = source.split(",");
+        for (int i = 0; i < parts.length; i++) {
+            String key = parts[i].trim().toLowerCase();
+            for (int a = 0; a < allowed.length; a++) {
+                if (allowed[a].equals(key)) {
+                    ordered.add(allowed[a]);
+                }
+            }
+        }
+        for (int a = 0; a < allowed.length; a++) {
+            ordered.add(allowed[a]);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String key : ordered) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(key);
+        }
+        return sb.toString();
     }
 
     private static String safeBackground(String value, String fallback) {
@@ -196,14 +231,24 @@ public class PortalBrandingService {
     }
 
     private static boolean bool(ObjectNode node, String field) {
+        return bool(node, field, false);
+    }
+
+    private static boolean bool(ObjectNode node, String field, boolean fallback) {
         if (node == null || !node.has(field) || node.get(field).isNull()) {
-            return false;
+            return fallback;
         }
         if (node.get(field).isBoolean()) {
             return node.get(field).getBooleanValue();
         }
         String raw = node.get(field).asText();
-        return "true".equalsIgnoreCase(raw) || "1".equals(raw) || "yes".equalsIgnoreCase(raw);
+        if ("true".equalsIgnoreCase(raw) || "1".equals(raw) || "yes".equalsIgnoreCase(raw)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(raw) || "0".equals(raw) || "no".equalsIgnoreCase(raw)) {
+            return false;
+        }
+        return fallback;
     }
 
     private static String text(ObjectNode node, String field, String fallback) {

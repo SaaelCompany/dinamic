@@ -28,6 +28,10 @@ public class PortalBrandingServiceTest {
         branding.setButtonBackground("#0052CC");
         branding.setButtonColor("#FFFFFF");
         branding.setButtonRadius(12);
+        branding.setShowBrandName(false);
+        branding.setBrandCompact(true);
+        branding.setHeaderFitContent(true);
+        branding.setNavOrder("profile,requests,portals");
 
         String json = service.toJson(branding);
         PortalBranding again = service.parse(json);
@@ -47,6 +51,18 @@ public class PortalBrandingServiceTest {
         assertEquals("#0052CC", again.getButtonBackground());
         assertEquals("#FFFFFF", again.getButtonColor());
         assertEquals(12, again.getButtonRadius());
+        assertFalse(again.isShowBrandName());
+        assertTrue(again.isBrandCompact());
+        assertTrue(again.isHeaderFitContent());
+        assertEquals("profile,requests,portals", again.getNavOrder());
+    }
+
+    @Test
+    public void normalizeKeepsShortBrandName() {
+        PortalBranding branding = new PortalBranding();
+        branding.setBrandName("N");
+        PortalBranding cleaned = service.normalize(branding);
+        assertEquals("N", cleaned.getBrandName());
     }
 
     @Test

@@ -25,6 +25,26 @@
 
     try {
         branding = JSON.parse(root.getAttribute('data-branding') || '{}') || {};
+        applyBrandingState(branding);
+    } catch (brandingErr) {
+        branding = {};
+    }
+
+    function applyBrandingState(b) {
+        branding = b || {};
+        if (branding.brandName) {
+            brandName = String(branding.brandName);
+        }
+        if (branding.tagline != null) {
+            tagline = String(branding.tagline);
+        }
+        if (branding.logoUrl != null) {
+            logoUrl = String(branding.logoUrl);
+        }
+        var oldCss = document.getElementById('cp-custom-css');
+        if (oldCss && oldCss.parentNode) {
+            oldCss.parentNode.removeChild(oldCss);
+        }
         if (branding.customCss) {
             var style = document.createElement('style');
             style.id = 'cp-custom-css';
@@ -32,8 +52,6 @@
             document.head.appendChild(style);
         }
         applySiteChrome(branding);
-    } catch (brandingErr) {
-        branding = {};
     }
 
     function applySiteChrome(b) {
@@ -49,6 +67,21 @@
         if (b.inkColor) {
             document.documentElement.style.setProperty('--cp-ink', String(b.inkColor));
         }
+        var btnRadius = b.buttonRadius != null ? b.buttonRadius : 999;
+        document.documentElement.style.setProperty('--cp-btn-radius', btnRadius + 'px');
+    }
+
+    function loadBranding(cb) {
+        getJson(api('/rest/dynamic-fields/1.0/portal-branding'), function (status, text) {
+            if (status >= 200 && status < 300) {
+                try {
+                    applyBrandingState(JSON.parse(text) || {});
+                } catch (e) {
+                    // keep servlet-injected branding
+                }
+            }
+            cb();
+        });
     }
 
     function loadLayout(cb) {
@@ -66,6 +99,49 @@
             }
             cb(layoutDoc);
         });
+    }
+
+    function sortByItemOrder(items, orderKeys, idOf) {
+        if (!items || !items.length) {
+            return items || [];
+        }
+        var order = orderKeys || [];
+        var rank = {};
+        var i;
+        for (i = 0; i < order.length; i++) {
+            rank[String(order[i])] = i;
+        }
+        return items.slice().sort(function (a, b) {
+            var ka = String(idOf(a));
+            var kb = String(idOf(b));
+            var ra = rank.hasOwnProperty(ka) ? rank[ka] : 10000;
+            var rb = rank.hasOwnProperty(kb) ? rank[kb] : 10000;
+            if (ra !== rb) {
+                return ra - rb;
+            }
+            return 0;
+        });
+    }
+
+    function parseNavOrder() {
+        var raw = String((branding && branding.navOrder) || 'portals,requests,profile');
+        var parts = raw.split(',');
+        var out = [];
+        var seen = {};
+        var i;
+        for (i = 0; i < parts.length; i++) {
+            var key = trim(parts[i]).toLowerCase();
+            if ((key === 'portals' || key === 'requests' || key === 'profile') && !seen[key]) {
+                seen[key] = true;
+                out.push(key);
+            }
+        }
+        ['portals', 'requests', 'profile'].forEach(function (key) {
+            if (!seen[key]) {
+                out.push(key);
+            }
+        });
+        return out;
     }
 
     function pageElements(pageName) {
@@ -142,17 +218,40 @@
         return safeUrl(urls['48x48'] || urls['24x24'] || urls['16x16'] || urls['32x32'] || '');
     }
 
+    function displayModeOf(tileProps) {
+        var mode = tileProps && tileProps.displayMode;
+        if (mode === 'list' || mode === 'compact' || mode === 'cards') {
+            return mode;
+        }
+        return 'cards';
+    }
+
+    function gridClassFor(tileProps) {
+        var mode = displayModeOf(tileProps);
+        if (mode === 'list') {
+            return 'cp-grid cp-grid-list';
+        }
+        if (mode === 'compact') {
+            return 'cp-grid cp-grid-compact';
+        }
+        return 'cp-grid';
+    }
+
     function renderPortalTile(href, title, lead, tileProps, iconUrl) {
         var src = safeUrl(iconUrl || '');
+        var mode = displayModeOf(tileProps);
         var icon = src
             ? '<img class="cp-tile-icon" src="' + escapeHtml(src) + '" alt=""/>'
             : '<div class="cp-tile-icon cp-tile-icon-fallback" aria-hidden="true">'
                 + escapeHtml(String(title || '?').charAt(0)) + '</div>';
-        return '<a class="cp-tile" href="' + href + '"' + tileStyleAttr(tileProps) + '>'
+        var cls = 'cp-tile'
+            + (mode === 'list' ? ' cp-tile-list' : '')
+            + (mode === 'compact' ? ' cp-tile-compact' : '');
+        return '<a class="' + cls + '" href="' + href + '"' + tileStyleAttr(tileProps) + '>'
             + icon
             + '<div class="cp-tile-copy">'
             +   '<h3' + tileTitleStyle(tileProps) + '>' + escapeHtml(title) + '</h3>'
-            +   '<p>' + escapeHtml(lead) + '</p>'
+            +   (mode === 'compact' ? '' : '<p>' + escapeHtml(lead) + '</p>')
             + '</div>'
             + '</a>';
     }
@@ -397,6 +496,9 @@
         var btnRadius = p.buttonRadius != null ? p.buttonRadius : 999;
         var btnBg = safeCss(p.buttonBackground || '') || '';
         var btnColor = safeCss(p.buttonColor || '') || '';
+        var headerClass = 'cp-top cp-app-header'
+            + (branding.headerFitContent ? ' cp-header-fit' : '')
+            + (branding.brandCompact ? ' cp-header-compact' : '');
         var headerStyle = 'border-radius:' + radius + 'px';
         if (p.background) {
             headerStyle += ';background:' + safeCss(p.background);
@@ -407,6 +509,7 @@
         if (p.border) {
             headerStyle += ';border:' + safeCss(p.border);
         }
+        // Same radius for active and idle — both look like buttons.
         var activeStyle = 'border-radius:' + btnRadius + 'px';
         if (btnBg) {
             activeStyle += ';background:' + btnBg;
@@ -414,27 +517,37 @@
         if (btnColor) {
             activeStyle += ';color:' + btnColor;
         }
-        var idleStyle = 'border-radius:' + btnRadius + 'px';
+        var idleStyle = 'border-radius:' + btnRadius + 'px;background:rgba(16,42,51,0.06);color:inherit';
         var logo = logoUrl && safeUrl(logoUrl)
             ? '<img class="cp-logo" src="' + escapeHtml(safeUrl(logoUrl)) + '" alt=""/>'
             : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
-        var profile = userName
-            ? '<a class="cp-user" href="' + escapeHtml(safeUrl(profileUrl) || profileUrl) + '" title="Профиль">'
-                + escapeHtml(userName) + '</a>'
-            : '';
+        var brandText = branding.showBrandName === false
+            ? ''
+            : '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span>';
+        var links = {
+            portals: '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '" style="'
+                + escapeHtml(opts.nav === 'home' ? activeStyle : idleStyle) + '">Порталы</a>',
+            requests: '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '" style="'
+                + escapeHtml(opts.nav === 'requests' ? activeStyle : idleStyle) + '">Мои заявки</a>',
+            profile: userName
+                ? '<a class="cp-user" href="' + escapeHtml(safeUrl(profileUrl) || profileUrl)
+                    + '" title="Профиль" style="' + escapeHtml(idleStyle) + '">'
+                    + escapeHtml(userName) + '</a>'
+                : ''
+        };
+        var navHtml = '';
+        var order = parseNavOrder();
+        var i;
+        for (i = 0; i < order.length; i++) {
+            navHtml += links[order[i]] || '';
+        }
         return ''
-            + '<header class="cp-top cp-app-header" style="' + escapeHtml(headerStyle) + '">'
-            +   '<a class="cp-brand-lockup" href="#/">'
+            + '<header class="' + headerClass + '" style="' + escapeHtml(headerStyle) + '">'
+            +   '<a class="cp-brand-lockup" href="#/" title="' + escapeHtml(brandName) + '">'
             +     logo
-            +     '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span>'
+            +     brandText
             +   '</a>'
-            +   '<nav class="cp-nav" aria-label="Основная навигация">'
-            +     '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '" style="'
-            +       escapeHtml(opts.nav === 'home' ? activeStyle : idleStyle) + '">Порталы</a>'
-            +     '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '" style="'
-            +       escapeHtml(opts.nav === 'requests' ? activeStyle : idleStyle) + '">Мои заявки</a>'
-            +     profile
-            +   '</nav>'
+            +   '<nav class="cp-nav" aria-label="Основная навигация">' + navHtml + '</nav>'
             + '</header>';
     }
 
@@ -1281,10 +1394,13 @@
                 var gridTitle = tileProps.title || 'Куда обратиться';
                 var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
                 loadProjectAvatars(desks, function (avatarMap) {
+                    var ordered = sortByItemOrder(desks, tileProps.itemOrder || [], function (d) {
+                        return d.id;
+                    });
                     var tiles = '';
                     var i;
-                    for (i = 0; i < desks.length; i++) {
-                        var desk = desks[i];
+                    for (i = 0; i < ordered.length; i++) {
+                        var desk = ordered[i];
                         var icon = resolveMappedIcon(tileProps, 'desk', desk.id)
                             || avatarMap[desk.id]
                             || '';
@@ -1301,7 +1417,7 @@
                     }
                     var grid = '<div class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
                         + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
-                        + '<div class="cp-grid">' + tiles + '</div></div>';
+                        + '<div class="' + gridClassFor(tileProps) + '">' + tiles + '</div></div>';
                     if (present('home', { portalGrid: grid }, { nav: 'home' })) {
                         return;
                     }
@@ -1353,15 +1469,19 @@
                 var title = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
                 loadLayout(function () {
                     var tileProps = findElementProps('desk', 'requestTypeGrid');
+                    var orderedTypes = sortByItemOrder(types, tileProps.itemOrder || [], function (t) {
+                        return t.id;
+                    });
                     var tiles = '';
                     var i;
-                    for (i = 0; i < types.length; i++) {
-                        var typeIcon = resolveMappedIcon(tileProps, 'type', types[i].id, deskId)
-                            || requestTypeIconUrl(types[i]);
+                    for (i = 0; i < orderedTypes.length; i++) {
+                        var typeIcon = resolveMappedIcon(tileProps, 'type', orderedTypes[i].id, deskId)
+                            || requestTypeIconUrl(orderedTypes[i]);
                         tiles += renderPortalTile(
-                            '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(types[i].id),
-                            types[i].name || ('Тип ' + types[i].id),
-                            types[i].description || 'Создать заявку',
+                            '#/desk/' + encodeURIComponent(deskId) + '/create/'
+                                + encodeURIComponent(orderedTypes[i].id),
+                            orderedTypes[i].name || ('Тип ' + orderedTypes[i].id),
+                            orderedTypes[i].description || 'Создать заявку',
                             tileProps,
                             typeIcon
                         );
@@ -1373,7 +1493,8 @@
                     var sectionLead = tileProps.lead || 'Выберите тип запроса.';
                     var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
                         + '<section class="cp-section" style="margin:0"><h2>' + escapeHtml(sectionTitle) + '</h2>'
-                        + '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p><div class="cp-grid">' + tiles + '</div></section>';
+                        + '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p><div class="'
+                        + gridClassFor(tileProps) + '">' + tiles + '</div></section>';
                     if (present('desk', { requestTypeGrid: grid }, { nav: 'home' })) {
                         return;
                     }
@@ -1864,5 +1985,8 @@
     }
 
     window.addEventListener('hashchange', route);
-    route();
+    // Always refresh branding from REST so designer saves show up after reload.
+    loadBranding(function () {
+        route();
+    });
 })();
