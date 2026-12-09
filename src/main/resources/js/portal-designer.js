@@ -280,6 +280,7 @@
             +     '<button type="button" class="aui-button" id="pd-zoom-in" title="Увеличить">+</button>'
             +     '<button type="button" class="aui-button" id="pd-zoom-fit" title="Вписать по ширине">Вписать</button>'
             +     '<button type="button" class="aui-button" id="pd-reset">Шаблон портала</button>'
+            +     '<button type="button" class="aui-button" id="pd-backup" title="Скачать branding+layout">Бэкап</button>'
             +     '<a class="aui-button" href="' + portalPath + '" target="_blank" rel="noopener">Открыть портал</a>'
             +     '<button type="button" class="aui-button aui-button-primary" id="pd-save">Сохранить</button>'
             +   '</div>'
@@ -771,6 +772,59 @@
         reader.readAsDataURL(file);
     }
 
+    function uploadAsset(dataUrl, done, fail) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', api('/rest/dynamic-fields/1.0/portal-asset'), true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4) {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    try {
+                        var body = JSON.parse(xhr.responseText || '{}');
+                        if (body.url) {
+                            done(body.url);
+                            return;
+                        }
+                    } catch (e) {
+                        // fall through
+                    }
+                    fail && fail(xhr.status);
+                } else {
+                    fail && fail(xhr.status);
+                }
+            }
+        };
+        xhr.send(JSON.stringify({ dataUrl: dataUrl }));
+    }
+
+    function downloadBackup() {
+        setStatus('Готовим бэкап…');
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', api('/rest/dynamic-fields/1.0/portal-backup'), true);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4) {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    var blob = new Blob([xhr.responseText || '{}'], { type: 'application/json' });
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'portal-backup.json';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    setStatus('Бэкап скачан');
+                } else {
+                    setStatus('Бэкап не удалось скачать (' + xhr.status + ')');
+                }
+            }
+        };
+        xhr.send();
+    }
+
     function wireSiteFields() {
         function onSite() {
             readBrandingFromForm();
@@ -810,15 +864,20 @@
         if (logoFile) {
             logoFile.addEventListener('change', function () {
                 readFileAsDataUrl(logoFile.files && logoFile.files[0], function (dataUrl) {
-                    branding.logoUrl = dataUrl;
-                    var logoInput = document.getElementById('pd-logo');
-                    if (logoInput) {
-                        logoInput.value = dataUrl;
-                    }
-                    dirty = true;
-                    renderCanvas();
-                    renderInspector();
-                    setStatus('Логотип загружен — нажмите «Сохранить»');
+                    setStatus('Загрузка логотипа…');
+                    uploadAsset(dataUrl, function (url) {
+                        branding.logoUrl = url;
+                        var logoInput = document.getElementById('pd-logo');
+                        if (logoInput) {
+                            logoInput.value = url;
+                        }
+                        dirty = true;
+                        renderCanvas();
+                        renderInspector();
+                        setStatus('Логотип загружен — нажмите «Сохранить»');
+                    }, function (status) {
+                        setStatus('Логотип не загружен (' + status + ')');
+                    });
                 });
             });
         }
@@ -1030,15 +1089,20 @@
         if (imageFile) {
             imageFile.addEventListener('change', function () {
                 readFileAsDataUrl(imageFile.files && imageFile.files[0], function (dataUrl) {
-                    pushHistory();
-                    propsOf(el).src = dataUrl;
-                    var src = document.getElementById('pd-src');
-                    if (src) {
-                        src.value = dataUrl;
-                    }
-                    dirty = true;
-                    renderCanvas();
-                    setStatus('Картинка загружена — нажмите «Сохранить»');
+                    setStatus('Загрузка картинки…');
+                    uploadAsset(dataUrl, function (url) {
+                        pushHistory();
+                        propsOf(el).src = url;
+                        var src = document.getElementById('pd-src');
+                        if (src) {
+                            src.value = url;
+                        }
+                        dirty = true;
+                        renderCanvas();
+                        setStatus('Картинка загружена — нажмите «Сохранить»');
+                    }, function (status) {
+                        setStatus('Картинка не загружена (' + status + ')');
+                    });
                 });
             });
         }
@@ -1329,6 +1393,7 @@
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         document.getElementById('pd-save').addEventListener('click', saveAll);
+        document.getElementById('pd-backup').addEventListener('click', downloadBackup);
         document.getElementById('pd-reset').addEventListener('click', function () {
             pushHistory();
             doc = starterTemplate();

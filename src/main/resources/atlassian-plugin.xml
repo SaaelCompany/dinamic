@@ -87,6 +87,12 @@
         <url-pattern>/dynamic-fields/portal-designer</url-pattern>
     </servlet>
 
+    <servlet key="portal-asset-servlet" name="Custom portal asset servlet"
+             class="ru.saael.dynamicfields.servlet.PortalAssetServlet">
+        <description>Serves uploaded portal images (logo / canvas images).</description>
+        <url-pattern>/dynamic-fields/portal-asset/*</url-pattern>
+    </servlet>
+
     <servlet-filter key="configure-field-filter" name="Dynamic fields configure filter"
                     class="ru.saael.dynamicfields.servlet.ConfigureFieldFilter"
                     location="before-dispatch" weight="100">

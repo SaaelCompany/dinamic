@@ -1,4 +1,16 @@
 /* Parallel customer portal — own shell, not the stock JSM SPA */
+
+/* If customercontext injects stock JSM chrome, hide it — we render one header ourselves. */
+body.cp-body #cv-header,
+body.cp-body .cv-page-content > header,
+body.cp-body .aui-header,
+body.cp-body #header,
+body.cp-body .cv-global-header,
+body.cp-body .jsd-customer-portal-header,
+body.cp-body header[data-test-id="customer-portal-header"] {
+    display: none !important;
+}
+
 .cp-body {
     margin: 0;
     min-height: 100vh;
@@ -8,6 +20,23 @@
         radial-gradient(1200px 700px at 12% -10%, rgba(31, 167, 160, 0.22), transparent 55%),
         radial-gradient(900px 600px at 100% 0%, rgba(16, 42, 51, 0.14), transparent 50%),
         linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%);
+}
+
+.cp-shell-single .cp-app-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    margin-bottom: 1rem;
+    padding: 0.65rem 0.85rem;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(16, 42, 51, 0.08);
+    border-radius: 16px;
+    backdrop-filter: blur(10px);
+}
+
+.cp-shell-single .cp-app-header + .cp-layout .cp-top,
+.cp-shell-single .cp-layout > .cp-layout-nav {
+    display: none !important;
 }
 
 .cp-app {
@@ -475,8 +504,14 @@
     min-height: 100%;
 }
 
-@media (max-width: 720px) {
-    .cp-top {
+@media (max-width: 900px) {
+    .cp-shell {
+        width: calc(100% - 1rem);
+        padding-top: 0.75rem;
+    }
+
+    .cp-top,
+    .cp-app-header {
         flex-direction: column;
         align-items: flex-start;
     }
@@ -491,11 +526,22 @@
         top: auto !important;
         width: 100% !important;
         height: auto !important;
+        min-height: 0 !important;
         margin-bottom: 1rem;
+        overflow: visible;
     }
 
     .cp-layout {
         min-height: 0 !important;
-        padding: 1rem;
+        width: 100% !important;
+        padding: 0;
+    }
+
+    .cp-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cp-hero-brand {
+        font-size: clamp(1.8rem, 8vw, 2.6rem) !important;
     }
 }

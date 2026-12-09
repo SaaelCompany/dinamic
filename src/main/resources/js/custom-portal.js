@@ -75,19 +75,19 @@
             return '';
         }
         if (p.tileBackground) {
-            styles.push('background:' + p.tileBackground);
+            styles.push('background:' + safeCss(p.tileBackground));
         }
         if (p.tileColor) {
-            styles.push('color:' + p.tileColor);
+            styles.push('color:' + safeCss(p.tileColor));
         }
         if (p.tileBorderRadius != null && p.tileBorderRadius !== '') {
             styles.push('border-radius:' + p.tileBorderRadius + 'px');
         }
         if (p.tileBorder) {
-            styles.push('border:' + p.tileBorder);
+            styles.push('border:' + safeCss(p.tileBorder));
         }
         if (p.tileShadow) {
-            styles.push('box-shadow:' + p.tileShadow);
+            styles.push('box-shadow:' + safeCss(p.tileShadow));
         }
         if (p.tilePadding != null && p.tilePadding !== '') {
             styles.push('padding:' + p.tilePadding + 'px');
@@ -109,22 +109,93 @@
             + '</a>';
     }
 
+    function safeCss(value) {
+        var raw = String(value == null ? '' : value);
+        if (/@import|expression\s*\(|javascript:|vbscript:|<\/style|<\/script|<script/i.test(raw)) {
+            return '';
+        }
+        if (raw.indexOf('{') >= 0 || raw.indexOf('}') >= 0 || raw.indexOf('<') >= 0 || raw.indexOf('"') >= 0) {
+            return '';
+        }
+        return raw.length > 500 ? raw.substring(0, 500) : raw;
+    }
+
+    function safeUrl(value) {
+        var raw = String(value == null ? '' : value).trim();
+        if (!raw) {
+            return '';
+        }
+        if (raw.charAt(0) === '/') {
+            return raw.indexOf('..') >= 0 ? '' : raw;
+        }
+        var lower = raw.toLowerCase();
+        if (lower.indexOf('https://') === 0 || lower.indexOf('http://') === 0) {
+            return raw;
+        }
+        if (lower.indexOf('data:image/') === 0 && lower.indexOf('base64,') > 0) {
+            return raw;
+        }
+        return '';
+    }
+
+    /**
+     * Single app chrome. Layout "nav" blocks are design guides only and are skipped at runtime
+     * so logo / Порталы / Мои заявки never duplicate.
+     */
+    function appHeader(opts) {
+        opts = opts || {};
+        var logo = logoUrl && safeUrl(logoUrl)
+            ? '<img class="cp-logo" src="' + escapeHtml(safeUrl(logoUrl)) + '" alt=""/>'
+            : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
+        return ''
+            + '<header class="cp-top cp-app-header">'
+            +   '<a class="cp-brand-lockup" href="#/">'
+            +     logo
+            +     '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span>'
+            +   '</a>'
+            +   '<nav class="cp-nav" aria-label="Основная навигация">'
+            +     '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '">Порталы</a>'
+            +     '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '">Мои заявки</a>'
+            +     (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '')
+            +   '</nav>'
+            + '</header>';
+    }
+
     function renderLayoutShell(pageName, widgetHtml) {
         var els = pageElements(pageName);
         if (!els.length) {
             return null;
         }
+        var i;
+        var minY = null;
+        var visible = 0;
+        for (i = 0; i < els.length; i++) {
+            if (els[i].hidden || els[i].type === 'nav') {
+                continue;
+            }
+            visible += 1;
+            if (minY == null || (els[i].y || 0) < minY) {
+                minY = els[i].y || 0;
+            }
+        }
+        if (!visible) {
+            return null;
+        }
         var width = layoutDoc.artboardWidth || 1200;
         var height = layoutDoc.artboardHeight || 900;
-        var html = '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:' + height + 'px">';
-        var i;
+        var html = '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:' + Math.max(240, height - 80) + 'px">';
+        if (minY == null) {
+            minY = 0;
+        }
+        // Pull content up after skipping the designer nav band.
+        var shift = Math.max(0, minY - 24);
         for (i = 0; i < els.length; i++) {
             var el = els[i];
-            if (el.hidden) {
+            if (el.hidden || el.type === 'nav') {
                 continue;
             }
             html += '<div class="cp-layout-el cp-layout-' + escapeHtml(el.type) + '" data-type="' + escapeHtml(el.type) + '"'
-                + ' style="left:' + (el.x || 0) + 'px;top:' + (el.y || 0) + 'px;width:' + (el.w || 100) + 'px;height:'
+                + ' style="left:' + (el.x || 0) + 'px;top:' + Math.max(0, (el.y || 0) - shift) + 'px;width:' + (el.w || 100) + 'px;height:'
                 + (el.h || 40) + 'px;z-index:' + (el.z || 1) + ';opacity:' + ((el.props && el.props.opacity != null) ? el.props.opacity : 1) + '">'
                 + layoutElementHtml(el, widgetHtml)
                 + '</div>';
@@ -133,42 +204,54 @@
         return html;
     }
 
+    function present(pageName, bodyOrWidgets, opts) {
+        opts = opts || {};
+        var widgetHtml = typeof bodyOrWidgets === 'string' ? null : bodyOrWidgets;
+        var bodyHtml = typeof bodyOrWidgets === 'string' ? bodyOrWidgets : null;
+        var layout = widgetHtml ? renderLayoutShell(pageName, widgetHtml) : renderLayoutShell(pageName, {});
+        if (layout && widgetHtml) {
+            render('<div class="cp-shell cp-shell-single">' + appHeader(opts) + layout + '</div>');
+            return true;
+        }
+        if (layout && bodyHtml) {
+            // Rare: layout page without widgets — still one header.
+            render('<div class="cp-shell cp-shell-single">' + appHeader(opts) + layout + '</div>');
+            return true;
+        }
+        return false;
+    }
+
     function layoutElementHtml(el, widgetHtml) {
         var p = el.props || {};
         if (el.type === 'nav') {
-            var logo = logoUrl
-                ? '<img class="cp-logo" src="' + escapeHtml(logoUrl) + '" alt=""/>'
-                : '<div class="cp-logo-mark">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
-            return '<div class="cp-top" style="margin:0">'
-                + '<a class="cp-brand-lockup" href="#/">' + logo + '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span></a>'
-                + '<nav class="cp-nav"><a href="#/">Порталы</a><a href="#/requests">Мои заявки</a>'
-                + (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '') + '</nav></div>';
+            return '';
         }
         if (el.type === 'hero') {
             var title = p.useBrand !== false ? brandName : (p.title || brandName);
             var sub = p.useBrand !== false ? tagline : (p.subtitle || '');
             return '<section class="cp-hero" style="min-height:100%;border-radius:' + (p.borderRadius || 28) + 'px;background:'
-                + escapeHtml(p.background || '') + ';color:' + escapeHtml(p.color || '#fff') + ';padding:' + (p.padding || 36) + 'px">'
+                + escapeHtml(safeCss(p.background || '')) + ';color:' + escapeHtml(safeCss(p.color || '#fff')) + ';padding:' + (p.padding || 36) + 'px">'
                 + '<h1 class="cp-hero-brand">' + escapeHtml(title) + '</h1>'
                 + '<p class="cp-hero-copy">' + escapeHtml(sub) + '</p></section>';
         }
         if (el.type === 'text') {
-            return '<div class="cp-el-text" style="font-size:' + (p.fontSize || 16) + 'px;color:' + escapeHtml(p.color || 'inherit')
-                + ';font-weight:' + (p.fontWeight || 400) + ';text-align:' + escapeHtml(p.align || 'left')
-                + ';background:' + escapeHtml(p.background || 'transparent') + ';border-radius:' + (p.borderRadius || 0)
+            return '<div class="cp-el-text" style="font-size:' + (p.fontSize || 16) + 'px;color:' + escapeHtml(safeCss(p.color || 'inherit'))
+                + ';font-weight:' + (p.fontWeight || 400) + ';text-align:' + escapeHtml(safeCss(p.align || 'left'))
+                + ';background:' + escapeHtml(safeCss(p.background || 'transparent')) + ';border-radius:' + (p.borderRadius || 0)
                 + 'px;padding:' + (p.padding || 0) + 'px;height:100%;box-sizing:border-box">' + escapeHtml(p.text || '') + '</div>';
         }
         if (el.type === 'image') {
+            var src = safeUrl(p.src || '');
             return '<div style="width:100%;height:100%;border-radius:' + (p.borderRadius || 12)
-                + 'px;background:#d9e2e6 center/cover no-repeat;' + (p.src ? 'background-image:url(\'' + escapeHtml(p.src) + '\')' : '') + '"></div>';
+                + 'px;background:#d9e2e6 center/cover no-repeat;' + (src ? 'background-image:url(\'' + escapeHtml(src) + '\')' : '') + '"></div>';
         }
         if (el.type === 'rect') {
-            return '<div style="width:100%;height:100%;background:' + escapeHtml(p.background || 'rgba(255,255,255,0.7)')
+            return '<div style="width:100%;height:100%;background:' + escapeHtml(safeCss(p.background || 'rgba(255,255,255,0.7)'))
                 + ';border-radius:' + (p.borderRadius || 12) + 'px"></div>';
         }
         if (el.type === 'button') {
-            return '<a class="cp-btn cp-btn-primary" href="' + escapeHtml(p.href || '#/') + '" style="display:grid;place-items:center;height:100%;border-radius:'
-                + (p.borderRadius || 999) + 'px;background:' + escapeHtml(p.background || '') + ';color:' + escapeHtml(p.color || '#fff') + '">'
+            return '<a class="cp-btn cp-btn-primary" href="' + escapeHtml(safeUrl(p.href || '#/') || '#/') + '" style="display:grid;place-items:center;height:100%;border-radius:'
+                + (p.borderRadius || 999) + 'px;background:' + escapeHtml(safeCss(p.background || '')) + ';color:' + escapeHtml(safeCss(p.color || '#fff')) + '">'
                 + escapeHtml(p.text || 'Кнопка') + '</a>';
         }
         if (widgetHtml && widgetHtml[el.type]) {
@@ -260,25 +343,7 @@
     }
 
     function shell(contentHtml, opts) {
-        opts = opts || {};
-        var logo = logoUrl
-            ? '<img class="cp-logo" src="' + escapeHtml(logoUrl) + '" alt=""/>'
-            : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
-        return ''
-            + '<div class="cp-shell">'
-            +   '<header class="cp-top">'
-            +     '<a class="cp-brand-lockup" href="#/">'
-            +       logo
-            +       '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span>'
-            +     '</a>'
-            +     '<nav class="cp-nav">'
-            +       '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '">Порталы</a>'
-            +       '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '">Мои заявки</a>'
-            +       (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '')
-            +     '</nav>'
-            +   '</header>'
-            +   contentHtml
-            + '</div>';
+        return '<div class="cp-shell cp-shell-single">' + appHeader(opts) + contentHtml + '</div>';
     }
 
     function render(html) {
@@ -841,9 +906,7 @@
                 var grid = '<div class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
                     + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
                     + '<div class="cp-grid">' + tiles + '</div></div>';
-                var layout = renderLayoutShell('home', { portalGrid: grid });
-                if (layout) {
-                    render('<div class="cp-shell">' + layout + '</div>');
+                if (present('home', { portalGrid: grid }, { nav: 'home' })) {
                     return;
                 }
                 var html = ''
@@ -911,9 +974,7 @@
                     var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
                         + '<section class="cp-section" style="margin:0"><h2>' + escapeHtml(sectionTitle) + '</h2>'
                         + '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p><div class="cp-grid">' + tiles + '</div></section>';
-                    var layout = renderLayoutShell('desk', { requestTypeGrid: grid });
-                    if (layout) {
-                        render('<div class="cp-shell">' + layout + '</div>');
+                    if (present('desk', { requestTypeGrid: grid }, { nav: 'home' })) {
                         return;
                     }
                     render(shell(grid, { nav: 'home' }));
@@ -1004,13 +1065,13 @@
                             }
                             fieldsHtml += renderJiraField(fields[i]);
                         }
-                        var html = ''
+                        var formInner = ''
                             + '<div class="cp-crumb">'
                             +   '<a href="#/">Порталы</a><span>/</span>'
                             +   '<a href="#/desk/' + encodeURIComponent(deskId) + '">' + escapeHtml(deskTitle) + '</a><span>/</span>'
                             +   '<span>' + escapeHtml(typeTitle) + '</span>'
                             + '</div>'
-                            + '<section class="cp-section">'
+                            + '<section class="cp-section" style="margin:0">'
                             +   '<h2>' + escapeHtml(typeTitle) + '</h2>'
                             +   '<p class="cp-lead">' + escapeHtml((type && type.description) || 'Заполните поля и отправьте заявку.') + '</p>'
                             +   '<div class="cp-panel">'
@@ -1024,12 +1085,16 @@
                             +     '</form>'
                             +   '</div>'
                             + '</section>';
-                        render(shell(html, { nav: 'home' }));
-                        var formEl = document.getElementById('cp-create-form');
-                        if (formEl) {
-                            mountDynamic(formEl, fields);
-                            formEl.addEventListener('submit', onCreateSubmit);
-                        }
+                        loadLayout(function () {
+                            if (!present('create', { createForm: formInner }, { nav: 'home' })) {
+                                render(shell(formInner, { nav: 'home' }));
+                            }
+                            var formEl = document.getElementById('cp-create-form');
+                            if (formEl) {
+                                mountDynamic(formEl, fields);
+                                formEl.addEventListener('submit', onCreateSubmit);
+                            }
+                        });
                     });
                 });
             });
@@ -1191,12 +1256,16 @@
                 rows = '<p class="cp-empty">Заявок пока нет.</p>';
             }
             var html = ''
-                + '<section class="cp-section">'
+                + '<section class="cp-section" style="margin:0">'
                 +   '<h2>Мои заявки</h2>'
                 +   '<p class="cp-lead">Заявки, созданные через JSM — в том числе с этого портала.</p>'
                 +   '<div class="cp-list">' + rows + '</div>'
                 + '</section>';
-            render(shell(html, { nav: 'requests' }));
+            loadLayout(function () {
+                if (!present('requests', { requestList: html }, { nav: 'requests' })) {
+                    render(shell(html, { nav: 'requests' }));
+                }
+            });
         });
     }
 
@@ -1254,7 +1323,7 @@
                     }
                     var html = ''
                         + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>' + escapeHtml(item.issueKey || issueKey) + '</span></div>'
-                        + '<section class="cp-section">'
+                        + '<section class="cp-section" style="margin:0">'
                         +   '<h2>' + escapeHtml(item.summary || item.issueKey || issueKey) + '</h2>'
                         +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
                         +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
@@ -1266,11 +1335,15 @@
                         +     '<div id="cp-comment-status"></div>'
                         +   '</form>'
                         + '</section>';
-                    render(shell(html, { nav: 'requests' }));
-                    var form = document.getElementById('cp-comment-form');
-                    if (form) {
-                        form.addEventListener('submit', onCommentSubmit);
-                    }
+                    loadLayout(function () {
+                        if (!present('request', { requestDetail: html }, { nav: 'requests' })) {
+                            render(shell(html, { nav: 'requests' }));
+                        }
+                        var form = document.getElementById('cp-comment-form');
+                        if (form) {
+                            form.addEventListener('submit', onCommentSubmit);
+                        }
+                    });
                 });
             });
         });
