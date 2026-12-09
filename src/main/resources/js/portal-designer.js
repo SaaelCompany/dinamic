@@ -431,9 +431,19 @@
             + ';padding:' + (p.tilePadding != null ? p.tilePadding : 16) + 'px'
             + ';box-shadow:' + (p.tileShadow || 'none');
         var titleColor = p.tileTitleColor || p.tileColor || '#172B4D';
+        var map = p.iconMap || {};
+        var keys = [];
+        var k;
+        for (k in map) {
+            if (map.hasOwnProperty(k) && map[k]) {
+                keys.push(k);
+            }
+        }
+        var iconA = keys[0] ? '<img class="pd-tile-icon" src="' + esc(map[keys[0]]) + '" alt=""/>' : '<span class="pd-tile-icon pd-tile-icon-fallback">I</span>';
+        var iconB = keys[1] ? '<img class="pd-tile-icon" src="' + esc(map[keys[1]]) + '" alt=""/>' : '<span class="pd-tile-icon pd-tile-icon-fallback">H</span>';
         return '<div class="pd-tile-preview">'
-            + '<div class="pd-tile" style="' + style + '"><strong style="color:' + titleColor + '">IT Support</strong><span>Пример проекта</span></div>'
-            + '<div class="pd-tile" style="' + style + '"><strong style="color:' + titleColor + '">HR Help</strong><span>Пример проекта</span></div>'
+            + '<div class="pd-tile" style="' + style + '">' + iconA + '<div><strong style="color:' + titleColor + '">IT Support</strong><span>Пример проекта</span></div></div>'
+            + '<div class="pd-tile" style="' + style + '">' + iconB + '<div><strong style="color:' + titleColor + '">HR Help</strong><span>Пример проекта</span></div></div>'
             + '</div>';
     }
 
@@ -771,6 +781,9 @@
                 + '<input class="text" type="number" id="pd-tile-radius" min="0" max="999" value="'
                 + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
                 + '</div>');
+            html += '<div class="pd-panel-title" style="margin-top:0.85rem">Иконки</div>';
+            html += '<p class="pd-status">Загрузите свои иконки для проектов/типов. Без загрузки берутся аватар проекта / иконка типа из JSM.</p>';
+            html += '<div id="pd-icon-map" class="pd-icon-map"><div class="pd-status">Загрузка списка…</div></div>';
         }
         if (el.type === 'hero' || el.type === 'rect') {
             ensureGradientProps(p);
@@ -811,6 +824,195 @@
         host.innerHTML = html;
         wireSiteFields();
         wireObjectFields(el);
+        if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
+            wireIconMap(el);
+        }
+    }
+
+    function getJson(url, ok, fail) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4) {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    ok && ok(xhr.responseText || '');
+                } else {
+                    fail && fail(xhr.status);
+                }
+            }
+        };
+        xhr.send();
+    }
+
+    function pageValues(body) {
+        if (!body) {
+            return [];
+        }
+        if (body.values) {
+            return body.values;
+        }
+        return Object.prototype.toString.call(body) === '[object Array]' ? body : [];
+    }
+
+    function setIconMapValue(el, key, url) {
+        var p = propsOf(el);
+        p.iconMap = p.iconMap || {};
+        if (!url) {
+            delete p.iconMap[key];
+        } else {
+            p.iconMap[key] = url;
+        }
+        dirty = true;
+        renderCanvas();
+        renderLayers();
+    }
+
+    function wireIconMap(el) {
+        var host = document.getElementById('pd-icon-map');
+        if (!host) {
+            return;
+        }
+        var p = propsOf(el);
+        p.iconMap = p.iconMap || {};
+
+        function rowHtml(key, label, current) {
+            return '<div class="pd-icon-row" data-icon-key="' + esc(key) + '">'
+                + '<div class="pd-icon-row-main">'
+                +   (current ? '<img class="pd-icon-thumb" src="' + esc(current) + '" alt=""/>'
+                    : '<span class="pd-icon-thumb pd-icon-thumb-empty">?</span>')
+                +   '<div><strong>' + esc(label) + '</strong><div class="pd-status">' + esc(key) + '</div></div>'
+                + '</div>'
+                + '<div class="pd-icon-row-actions">'
+                +   '<input type="file" accept="image/*" data-icon-file="' + esc(key) + '"/>'
+                +   '<button type="button" class="aui-button" data-icon-clear="' + esc(key) + '">Сброс</button>'
+                + '</div>'
+                + '</div>';
+        }
+
+        if (el.type === 'portalGrid') {
+            getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (text) {
+                var desks = [];
+                try {
+                    desks = pageValues(JSON.parse(text));
+                } catch (e) {
+                    desks = [];
+                }
+                if (!desks.length) {
+                    host.innerHTML = '<div class="pd-status">Нет доступных порталов (проверьте права admin к JSM).</div>';
+                    return;
+                }
+                var html = '';
+                var i;
+                for (i = 0; i < desks.length; i++) {
+                    var key = 'desk:' + desks[i].id;
+                    var label = desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id);
+                    html += rowHtml(key, label, p.iconMap[key] || '');
+                }
+                host.innerHTML = html;
+                bindIconRows(el, host);
+            }, function () {
+                host.innerHTML = '<div class="pd-status">Не удалось загрузить порталы.</div>';
+            });
+            return;
+        }
+
+        // requestTypeGrid — load desks then types for the first few desks
+        getJson(api('/rest/servicedeskapi/servicedesk?limit=20'), function (text) {
+            var desks = [];
+            try {
+                desks = pageValues(JSON.parse(text));
+            } catch (e2) {
+                desks = [];
+            }
+            if (!desks.length) {
+                host.innerHTML = '<div class="pd-status">Нет порталов для типов запросов.</div>';
+                return;
+            }
+            var pending = desks.length;
+            var chunks = [];
+            var d;
+            for (d = 0; d < desks.length; d++) {
+                (function (desk) {
+                    getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(desk.id) + '/requesttype?limit=100'), function (typeText) {
+                        var types = [];
+                        try {
+                            types = pageValues(JSON.parse(typeText));
+                        } catch (e3) {
+                            types = [];
+                        }
+                        var block = '<div class="pd-icon-group"><div class="pd-status">'
+                            + esc(desk.projectName || desk.name || ('Портал ' + desk.id)) + '</div>';
+                        var t;
+                        for (t = 0; t < types.length; t++) {
+                            var key = 'type:' + desk.id + ':' + types[t].id;
+                            block += rowHtml(key, types[t].name || ('Тип ' + types[t].id), p.iconMap[key] || '');
+                        }
+                        if (!types.length) {
+                            block += '<div class="pd-status">Нет типов</div>';
+                        }
+                        block += '</div>';
+                        chunks.push(block);
+                        pending -= 1;
+                        if (pending <= 0) {
+                            host.innerHTML = chunks.join('') || '<div class="pd-status">Типы не найдены.</div>';
+                            bindIconRows(el, host);
+                        }
+                    }, function () {
+                        pending -= 1;
+                        if (pending <= 0) {
+                            host.innerHTML = chunks.join('') || '<div class="pd-status">Типы не найдены.</div>';
+                            bindIconRows(el, host);
+                        }
+                    });
+                })(desks[d]);
+            }
+        }, function () {
+            host.innerHTML = '<div class="pd-status">Не удалось загрузить порталы.</div>';
+        });
+    }
+
+    function bindIconRows(el, host) {
+        host.onchange = function (evt) {
+            var input = evt.target;
+            var key = input.getAttribute && input.getAttribute('data-icon-file');
+            if (!key || !input.files || !input.files[0]) {
+                return;
+            }
+            readFileAsDataUrl(input.files[0], function (dataUrl) {
+                setStatus('Загрузка иконки…');
+                uploadAsset(dataUrl, function (url) {
+                    pushHistory();
+                    setIconMapValue(el, key, url);
+                    var thumb = host.querySelector('[data-icon-key="' + key + '"] .pd-icon-thumb');
+                    if (thumb) {
+                        if (thumb.tagName && thumb.tagName.toLowerCase() === 'img') {
+                            thumb.src = url;
+                        } else {
+                            var img = document.createElement('img');
+                            img.className = 'pd-icon-thumb';
+                            img.src = url;
+                            img.alt = '';
+                            thumb.parentNode.replaceChild(img, thumb);
+                        }
+                    }
+                    setStatus('Иконка загружена — нажмите «Сохранить»');
+                }, function (status) {
+                    setStatus('Иконка не загружена (' + status + ')');
+                });
+            });
+        };
+        host.onclick = function (evt) {
+            var btn = evt.target.getAttribute && evt.target.getAttribute('data-icon-clear');
+            if (!btn) {
+                return;
+            }
+            pushHistory();
+            setIconMapValue(el, btn, '');
+            wireIconMap(el);
+            setStatus('Иконка сброшена — нажмите «Сохранить»');
+        };
     }
 
     function readBrandingFromForm() {

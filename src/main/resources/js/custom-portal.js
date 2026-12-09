@@ -102,11 +102,221 @@
         return '';
     }
 
-    function renderPortalTile(href, title, lead, tileProps) {
+    function resolveMappedIcon(tileProps, kind, id, deskId) {
+        var map = (tileProps && tileProps.iconMap) || {};
+        if (!map) {
+            return '';
+        }
+        if (kind === 'desk') {
+            return safeUrl(map['desk:' + id] || map[String(id)] || '');
+        }
+        return safeUrl(map['type:' + deskId + ':' + id] || map['type:' + id] || map[String(id)] || '');
+    }
+
+    function requestTypeIconUrl(type) {
+        if (!type || !type.icon) {
+            return '';
+        }
+        var icon = type.icon;
+        var links = icon._links || icon.links || {};
+        var urls = links.iconUrls || icon.iconUrls || icon.urls || {};
+        return safeUrl(urls['48x48'] || urls['24x24'] || urls['16x16'] || urls['32x32'] || '');
+    }
+
+    function renderPortalTile(href, title, lead, tileProps, iconUrl) {
+        var src = safeUrl(iconUrl || '');
+        var icon = src
+            ? '<img class="cp-tile-icon" src="' + escapeHtml(src) + '" alt=""/>'
+            : '<div class="cp-tile-icon cp-tile-icon-fallback" aria-hidden="true">'
+                + escapeHtml(String(title || '?').charAt(0)) + '</div>';
         return '<a class="cp-tile" href="' + href + '"' + tileStyleAttr(tileProps) + '>'
-            + '<h3' + tileTitleStyle(tileProps) + '>' + escapeHtml(title) + '</h3>'
-            + '<p>' + escapeHtml(lead) + '</p>'
+            + icon
+            + '<div class="cp-tile-copy">'
+            +   '<h3' + tileTitleStyle(tileProps) + '>' + escapeHtml(title) + '</h3>'
+            +   '<p>' + escapeHtml(lead) + '</p>'
+            + '</div>'
             + '</a>';
+    }
+
+    function loadProjectAvatars(desks, done) {
+        var map = {};
+        var pending = 0;
+        var i;
+        function finishOne() {
+            pending -= 1;
+            if (pending <= 0) {
+                done(map);
+            }
+        }
+        for (i = 0; i < desks.length; i++) {
+            (function (desk) {
+                var projectRef = desk.projectId || desk.projectKey;
+                if (!projectRef) {
+                    return;
+                }
+                pending += 1;
+                getJson(api('/rest/api/2/project/' + encodeURIComponent(projectRef)), function (status, text) {
+                    if (status >= 200 && status < 300) {
+                        try {
+                            var project = JSON.parse(text);
+                            map[desk.id] = (project.avatarUrls
+                                && (project.avatarUrls['48x48'] || project.avatarUrls['32x32'] || project.avatarUrls['24x24'])) || '';
+                        } catch (e) {
+                            // ignore
+                        }
+                    }
+                    finishOne();
+                });
+            })(desks[i]);
+        }
+        if (pending === 0) {
+            done(map);
+        }
+    }
+
+    function loadIssueAttachments(issueKey, done) {
+        var index = {};
+        function indexAttachment(att) {
+            if (!att) {
+                return;
+            }
+            var filename = att.filename || att.fileName || '';
+            var content = (att.content && (att.content || ''))
+                || (att._links && (att._links.content || att._links.self))
+                || att.url
+                || '';
+            var thumb = (att.thumbnail)
+                || (att._links && att._links.thumbnail)
+                || '';
+            if (content && content.charAt(0) === '/') {
+                content = contextPath + content;
+            }
+            if (thumb && thumb.charAt(0) === '/') {
+                thumb = contextPath + thumb;
+            }
+            if (!content && !thumb) {
+                return;
+            }
+            var src = content || thumb;
+            if (filename) {
+                index[String(filename).toLowerCase()] = src;
+                index[String(filename).toLowerCase().replace(/\s+/g, '')] = src;
+            }
+            if (att.id != null) {
+                index['id:' + att.id] = src;
+            }
+            var mime = String(att.mimeType || att.mediaType || '');
+            if (mime.indexOf('image/') === 0 && filename) {
+                index['image:' + String(filename).toLowerCase()] = src;
+            }
+        }
+        getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/attachment'), function (status, text) {
+            if (status >= 200 && status < 300) {
+                try {
+                    var values = pageValues(JSON.parse(text));
+                    var i;
+                    for (i = 0; i < values.length; i++) {
+                        indexAttachment(values[i]);
+                    }
+                } catch (e) {
+                    // fall through to issue API
+                }
+                var hasAny = false;
+                var idxKey;
+                for (idxKey in index) {
+                    if (index.hasOwnProperty(idxKey)) {
+                        hasAny = true;
+                        break;
+                    }
+                }
+                if (hasAny) {
+                    done(index);
+                    return;
+                }
+            }
+            getJson(api('/rest/api/2/issue/' + encodeURIComponent(issueKey) + '?fields=attachment'), function (status2, text2) {
+                if (status2 >= 200 && status2 < 300) {
+                    try {
+                        var issue = JSON.parse(text2);
+                        var list = (issue.fields && issue.fields.attachment) || [];
+                        var j;
+                        for (j = 0; j < list.length; j++) {
+                            indexAttachment(list[j]);
+                        }
+                    } catch (e2) {
+                        // ignore
+                    }
+                }
+                done(index);
+            });
+        });
+    }
+
+    function resolveCommentImage(ref, attachmentIndex) {
+        var raw = String(ref || '').trim();
+        if (!raw) {
+            return '';
+        }
+        if (/^https?:\/\//i.test(raw) || raw.indexOf('data:image/') === 0) {
+            return raw;
+        }
+        if (raw.charAt(0) === '/') {
+            return raw.indexOf('..') >= 0 ? '' : (contextPath + raw);
+        }
+        var key = raw.toLowerCase();
+        if (attachmentIndex[key]) {
+            return attachmentIndex[key];
+        }
+        if (attachmentIndex[key.replace(/\s+/g, '')]) {
+            return attachmentIndex[key.replace(/\s+/g, '')];
+        }
+        // basename if path-like
+        var base = key.split('/').pop();
+        if (base && attachmentIndex[base]) {
+            return attachmentIndex[base];
+        }
+        return '';
+    }
+
+    function formatCommentBody(raw, attachmentIndex) {
+        var text = String(raw == null ? '' : raw);
+        var html = '';
+        // Wiki images: !file.png! or !file.png|thumbnail! or !https://...!
+        var re = /!([^!\r\n|]+)(?:\|([^!]*))?!/g;
+        var last = 0;
+        var match;
+        while ((match = re.exec(text)) !== null) {
+            html += escapeHtml(text.slice(last, match.index)).replace(/\r?\n/g, '<br/>');
+            var src = resolveCommentImage(match[1], attachmentIndex || {});
+            if (src) {
+                html += '<a class="cp-comment-img-link" href="' + escapeHtml(src) + '" target="_blank" rel="noopener">'
+                    + '<img class="cp-comment-img" src="' + escapeHtml(src) + '" alt=""/></a>';
+            } else {
+                html += escapeHtml(match[0]);
+            }
+            last = match.index + match[0].length;
+        }
+        html += escapeHtml(text.slice(last)).replace(/\r?\n/g, '<br/>');
+        // Also surface leftover image attachments not mentioned in body.
+        return html;
+    }
+
+    function renderCommentAttachments(comment, attachmentIndex) {
+        var html = '';
+        var list = comment.attachments || comment.attachment || [];
+        var i;
+        for (i = 0; i < list.length; i++) {
+            var att = list[i];
+            var name = att.filename || att.fileName || ('file-' + i);
+            var src = resolveCommentImage(name, attachmentIndex)
+                || safeUrl(att.content || att.url || (att._links && att._links.content) || '');
+            var mime = String(att.mimeType || att.mediaType || '');
+            if (src && (mime.indexOf('image/') === 0 || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name))) {
+                html += '<a class="cp-comment-img-link" href="' + escapeHtml(src) + '" target="_blank" rel="noopener">'
+                    + '<img class="cp-comment-img" src="' + escapeHtml(src) + '" alt="' + escapeHtml(name) + '"/></a>';
+            }
+        }
+        return html;
     }
 
     function safeCss(value) {
@@ -946,32 +1156,39 @@
                 var tileProps = findElementProps('home', 'portalGrid');
                 var gridTitle = tileProps.title || 'Куда обратиться';
                 var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
-                var tiles = '';
-                var i;
-                for (i = 0; i < desks.length; i++) {
-                    tiles += renderPortalTile(
-                        '#/desk/' + encodeURIComponent(desks[i].id),
-                        desks[i].projectName || desks[i].name || ('Портал ' + desks[i].id),
-                        desks[i].description || desks[i].projectKey || 'Открыть типы запросов',
-                        tileProps
-                    );
-                }
-                if (!tiles) {
-                    tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
-                }
-                var grid = '<div class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
-                    + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
-                    + '<div class="cp-grid">' + tiles + '</div></div>';
-                if (present('home', { portalGrid: grid }, { nav: 'home' })) {
-                    return;
-                }
-                var html = ''
-                    + '<section class="cp-hero">'
-                    +   '<h1 class="cp-hero-brand">' + escapeHtml(brandName) + '</h1>'
-                    +   '<p class="cp-hero-copy">' + escapeHtml(tagline) + '</p>'
-                    + '</section>'
-                    + grid;
-                render(shell(html, { nav: 'home' }));
+                loadProjectAvatars(desks, function (avatarMap) {
+                    var tiles = '';
+                    var i;
+                    for (i = 0; i < desks.length; i++) {
+                        var desk = desks[i];
+                        var icon = resolveMappedIcon(tileProps, 'desk', desk.id)
+                            || avatarMap[desk.id]
+                            || '';
+                        tiles += renderPortalTile(
+                            '#/desk/' + encodeURIComponent(desk.id),
+                            desk.projectName || desk.name || ('Портал ' + desk.id),
+                            desk.description || desk.projectKey || 'Открыть типы запросов',
+                            tileProps,
+                            icon
+                        );
+                    }
+                    if (!tiles) {
+                        tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
+                    }
+                    var grid = '<div class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
+                        + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
+                        + '<div class="cp-grid">' + tiles + '</div></div>';
+                    if (present('home', { portalGrid: grid }, { nav: 'home' })) {
+                        return;
+                    }
+                    var html = ''
+                        + '<section class="cp-hero">'
+                        +   '<h1 class="cp-hero-brand">' + escapeHtml(brandName) + '</h1>'
+                        +   '<p class="cp-hero-copy">' + escapeHtml(tagline) + '</p>'
+                        + '</section>'
+                        + grid;
+                    render(shell(html, { nav: 'home' }));
+                });
             });
         });
     }
@@ -1015,11 +1232,14 @@
                     var tiles = '';
                     var i;
                     for (i = 0; i < types.length; i++) {
+                        var typeIcon = resolveMappedIcon(tileProps, 'type', types[i].id, deskId)
+                            || requestTypeIconUrl(types[i]);
                         tiles += renderPortalTile(
                             '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(types[i].id),
                             types[i].name || ('Тип ' + types[i].id),
                             types[i].description || 'Создать заявку',
-                            tileProps
+                            tileProps,
+                            typeIcon
                         );
                     }
                     if (!tiles) {
@@ -1362,43 +1582,46 @@
                     details += '<dt>' + escapeHtml(rows[i].label || rows[i].fieldId || '') + '</dt>';
                     details += '<dd>' + escapeHtml(rows[i].value || '') + '</dd>';
                 }
-                var commentsHtml = '';
-                loadComments(issueKey, function (comments) {
-                    var c;
-                    for (c = 0; c < comments.length; c++) {
-                        commentsHtml += ''
-                            + '<div class="cp-comment">'
-                            +   '<div class="cp-comment-meta">' + escapeHtml((comments[c].author && (comments[c].author.displayName || comments[c].author.name)) || 'Участник')
-                            +   (comments[c].created && comments[c].created.friendly ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
-                            +   '</div>'
-                            +   '<div>' + escapeHtml(comments[c].body || '') + '</div>'
-                            + '</div>';
-                    }
-                    if (!commentsHtml) {
-                        commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
-                    }
-                    var html = ''
-                        + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>' + escapeHtml(item.issueKey || issueKey) + '</span></div>'
-                        + '<section class="cp-section" style="margin:0">'
-                        +   '<h2>' + escapeHtml(item.summary || item.issueKey || issueKey) + '</h2>'
-                        +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
-                        +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
-                        +   '<div class="cp-comments">' + commentsHtml + '</div>'
-                        +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="' + escapeHtml(issueKey) + '">'
-                        +     '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
-                        +     '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
-                        +     '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
-                        +     '<div id="cp-comment-status"></div>'
-                        +   '</form>'
-                        + '</section>';
-                    loadLayout(function () {
-                        if (!present('request', { requestDetail: html }, { nav: 'requests' })) {
-                            render(shell(html, { nav: 'requests' }));
+                loadIssueAttachments(issueKey, function (attachmentIndex) {
+                    loadComments(issueKey, function (comments) {
+                        var commentsHtml = '';
+                        var c;
+                        for (c = 0; c < comments.length; c++) {
+                            commentsHtml += ''
+                                + '<div class="cp-comment">'
+                                +   '<div class="cp-comment-meta">' + escapeHtml((comments[c].author && (comments[c].author.displayName || comments[c].author.name)) || 'Участник')
+                                +   (comments[c].created && comments[c].created.friendly ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
+                                +   '</div>'
+                                +   '<div class="cp-comment-body">' + formatCommentBody(comments[c].body || '', attachmentIndex)
+                                +     renderCommentAttachments(comments[c], attachmentIndex) + '</div>'
+                                + '</div>';
                         }
-                        var form = document.getElementById('cp-comment-form');
-                        if (form) {
-                            form.addEventListener('submit', onCommentSubmit);
+                        if (!commentsHtml) {
+                            commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
                         }
+                        var html = ''
+                            + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>' + escapeHtml(item.issueKey || issueKey) + '</span></div>'
+                            + '<section class="cp-section" style="margin:0">'
+                            +   '<h2>' + escapeHtml(item.summary || item.issueKey || issueKey) + '</h2>'
+                            +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                            +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
+                            +   '<div class="cp-comments">' + commentsHtml + '</div>'
+                            +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="' + escapeHtml(issueKey) + '">'
+                            +     '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
+                            +     '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                            +     '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
+                            +     '<div id="cp-comment-status"></div>'
+                            +   '</form>'
+                            + '</section>';
+                        loadLayout(function () {
+                            if (!present('request', { requestDetail: html }, { nav: 'requests' })) {
+                                render(shell(html, { nav: 'requests' }));
+                            }
+                            var form = document.getElementById('cp-comment-form');
+                            if (form) {
+                                form.addEventListener('submit', onCommentSubmit);
+                            }
+                        });
                     });
                 });
             });
