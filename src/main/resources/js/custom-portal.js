@@ -138,27 +138,64 @@
         return '';
     }
 
+    function chromeNavProps(pageName) {
+        var fromPage = findElementProps(pageName || 'home', 'nav');
+        if (fromPage && (fromPage.borderRadius != null || fromPage.background || fromPage.buttonBackground)) {
+            return fromPage;
+        }
+        return findElementProps('home', 'nav') || {};
+    }
+
     /**
-     * Single app chrome. Layout "nav" blocks are design guides only and are skipped at runtime
-     * so logo / Порталы / Мои заявки never duplicate.
+     * Single app chrome. Layout "nav" blocks are not duplicated as a second header;
+     * their style props drive this sticky header (radius, colors, buttons).
      */
     function appHeader(opts) {
         opts = opts || {};
+        var p = chromeNavProps(opts.page);
+        var radius = p.borderRadius != null ? p.borderRadius : 16;
+        var btnRadius = p.buttonRadius != null ? p.buttonRadius : 999;
+        var btnBg = safeCss(p.buttonBackground || '') || '';
+        var btnColor = safeCss(p.buttonColor || '') || '';
+        var headerStyle = 'border-radius:' + radius + 'px';
+        if (p.background) {
+            headerStyle += ';background:' + safeCss(p.background);
+        }
+        if (p.color) {
+            headerStyle += ';color:' + safeCss(p.color);
+        }
+        if (p.border) {
+            headerStyle += ';border:' + safeCss(p.border);
+        }
+        var activeStyle = 'border-radius:' + btnRadius + 'px';
+        if (btnBg) {
+            activeStyle += ';background:' + btnBg;
+        }
+        if (btnColor) {
+            activeStyle += ';color:' + btnColor;
+        }
+        var idleStyle = 'border-radius:' + btnRadius + 'px';
         var logo = logoUrl && safeUrl(logoUrl)
             ? '<img class="cp-logo" src="' + escapeHtml(safeUrl(logoUrl)) + '" alt=""/>'
             : '<div class="cp-logo-mark" aria-hidden="true">' + escapeHtml((brandName || 'N').charAt(0)) + '</div>';
         return ''
-            + '<header class="cp-top cp-app-header">'
+            + '<header class="cp-top cp-app-header" style="' + escapeHtml(headerStyle) + '">'
             +   '<a class="cp-brand-lockup" href="#/">'
             +     logo
             +     '<span class="cp-brand-name">' + escapeHtml(brandName) + '</span>'
             +   '</a>'
             +   '<nav class="cp-nav" aria-label="Основная навигация">'
-            +     '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '">Порталы</a>'
-            +     '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '">Мои заявки</a>'
+            +     '<a href="#/" class="' + (opts.nav === 'home' ? 'cp-active' : '') + '" style="'
+            +       escapeHtml(opts.nav === 'home' ? activeStyle : idleStyle) + '">Порталы</a>'
+            +     '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '" style="'
+            +       escapeHtml(opts.nav === 'requests' ? activeStyle : idleStyle) + '">Мои заявки</a>'
             +     (userName ? '<span class="cp-user">' + escapeHtml(userName) + '</span>' : '')
             +   '</nav>'
             + '</header>';
+    }
+
+    function isFlowWidget(type) {
+        return type === 'requestDetail' || type === 'requestList' || type === 'createForm';
     }
 
     function renderLayoutShell(pageName, widgetHtml) {
@@ -189,23 +226,42 @@
         }
         // Pull content up after skipping the designer nav band.
         var shift = Math.max(0, minY - 24);
+        var flowHtml = '';
         for (i = 0; i < els.length; i++) {
             var el = els[i];
             if (el.hidden || el.type === 'nav') {
                 continue;
             }
+            var p = el.props || {};
+            var inner = layoutElementHtml(el, widgetHtml);
+            if (isFlowWidget(el.type)) {
+                var flowStyle = 'opacity:' + (p.opacity != null ? p.opacity : 1);
+                if (p.borderRadius != null) {
+                    flowStyle += ';border-radius:' + p.borderRadius + 'px';
+                }
+                if (p.background) {
+                    flowStyle += ';background:' + safeCss(p.background);
+                }
+                flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(el.type) + '" data-type="'
+                    + escapeHtml(el.type) + '" style="' + escapeHtml(flowStyle) + '">' + inner + '</div>';
+                continue;
+            }
             html += '<div class="cp-layout-el cp-layout-' + escapeHtml(el.type) + '" data-type="' + escapeHtml(el.type) + '"'
                 + ' style="left:' + (el.x || 0) + 'px;top:' + Math.max(0, (el.y || 0) - shift) + 'px;width:' + (el.w || 100) + 'px;height:'
-                + (el.h || 40) + 'px;z-index:' + (el.z || 1) + ';opacity:' + ((el.props && el.props.opacity != null) ? el.props.opacity : 1) + '">'
-                + layoutElementHtml(el, widgetHtml)
+                + (el.h || 40) + 'px;z-index:' + (el.z || 1) + ';opacity:' + (p.opacity != null ? p.opacity : 1) + '">'
+                + inner
                 + '</div>';
         }
         html += '</div>';
+        if (flowHtml) {
+            html += '<div class="cp-flow">' + flowHtml + '</div>';
+        }
         return html;
     }
 
     function present(pageName, bodyOrWidgets, opts) {
         opts = opts || {};
+        opts.page = pageName;
         var widgetHtml = typeof bodyOrWidgets === 'string' ? null : bodyOrWidgets;
         var bodyHtml = typeof bodyOrWidgets === 'string' ? bodyOrWidgets : null;
         var layout = widgetHtml ? renderLayoutShell(pageName, widgetHtml) : renderLayoutShell(pageName, {});
@@ -214,7 +270,6 @@
             return true;
         }
         if (layout && bodyHtml) {
-            // Rare: layout page without widgets — still one header.
             render('<div class="cp-shell cp-shell-single">' + appHeader(opts) + layout + '</div>');
             return true;
         }
@@ -343,6 +398,7 @@
     }
 
     function shell(contentHtml, opts) {
+        opts = opts || {};
         return '<div class="cp-shell cp-shell-single">' + appHeader(opts) + contentHtml + '</div>';
     }
 

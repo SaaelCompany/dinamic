@@ -32,11 +32,40 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     border: 1px solid rgba(16, 42, 51, 0.08);
     border-radius: 16px;
     backdrop-filter: blur(10px);
+    overflow: hidden;
 }
 
 .cp-shell-single .cp-app-header + .cp-layout .cp-top,
 .cp-shell-single .cp-layout > .cp-layout-nav {
     display: none !important;
+}
+
+.cp-flow {
+    width: min(1120px, 100%);
+    margin: 0 auto;
+    display: grid;
+    gap: 1rem;
+}
+
+.cp-flow-el {
+    box-sizing: border-box;
+    overflow: visible;
+}
+
+.cp-flow-el.cp-layout-requestDetail,
+.cp-flow-el.cp-layout-requestList,
+.cp-flow-el.cp-layout-createForm {
+    padding: 0;
+}
+
+.cp-flow-el .cp-section,
+.cp-flow-el .cp-panel,
+.cp-flow-el .cp-form {
+    max-width: 100%;
+}
+
+.cp-flow-el .cp-detail dl {
+    margin: 0;
 }
 
 .cp-app {

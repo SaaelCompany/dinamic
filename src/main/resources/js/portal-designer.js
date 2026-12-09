@@ -74,7 +74,14 @@
             artboardHeight: 980,
             pages: {
                 home: { elements: [
-                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('nav', 40, 24, 1120, 64, 10, {
+                        borderRadius: 16,
+                        background: 'rgba(255,255,255,0.92)',
+                        color: '#172B4D',
+                        buttonRadius: 999,
+                        buttonBackground: '#0052CC',
+                        buttonColor: '#FFFFFF'
+                    }),
                     block('hero', 40, 108, 1120, 340, 20, {
                         useBrand: true,
                         borderRadius: 3,
@@ -98,7 +105,10 @@
                     })
                 ] },
                 desk: { elements: [
-                    block('nav', 40, 24, 1120, 64, 10, {}),
+                    block('nav', 40, 24, 1120, 64, 10, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
+                        buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
+                    }),
                     block('text', 40, 108, 1120, 48, 20, { text: 'Типы запросов', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
                     block('requestTypeGrid', 40, 172, 1120, 720, 30, {
                         title: 'Выберите тип запроса',
@@ -112,18 +122,32 @@
                     })
                 ] },
                 create: { elements: [
-                    block('nav', 40, 24, 1120, 64, 10, {}),
-                    block('text', 40, 108, 720, 48, 20, { text: 'Новая заявка', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
-                    block('createForm', 40, 172, 760, 720, 30, {})
+                    block('nav', 40, 24, 1120, 64, 10, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
+                        buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
+                    }),
+                    block('createForm', 40, 108, 1120, 760, 30, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.9)', title: 'Новая заявка'
+                    })
                 ] },
                 requests: { elements: [
-                    block('nav', 40, 24, 1120, 64, 10, {}),
-                    block('text', 40, 108, 1120, 48, 20, { text: 'Мои заявки', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
-                    block('requestList', 40, 172, 1120, 720, 30, {})
+                    block('nav', 40, 24, 1120, 64, 10, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
+                        buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
+                    }),
+                    block('requestList', 40, 108, 1120, 760, 30, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.9)', title: 'Мои заявки'
+                    })
                 ] },
                 request: { elements: [
-                    block('nav', 40, 24, 1120, 64, 10, {}),
-                    block('requestDetail', 40, 108, 1120, 800, 20, {})
+                    block('nav', 40, 24, 1120, 64, 10, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
+                        buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
+                    }),
+                    block('requestDetail', 40, 108, 1120, 760, 20, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)',
+                        title: 'DEMO-123 Не печатает принтер'
+                    })
                 ] }
             }
         };
@@ -418,11 +442,27 @@
         if (el.type === 'nav') {
             var logo = branding.logoUrl
                 ? '<img src="' + esc(branding.logoUrl) + '" alt=""/>'
-                : '<span class="pd-brand-mark" style="width:28px;height:28px;background:'
+                : '<span class="pd-brand-mark" style="width:28px;height:28px;border-radius:8px;background:'
                     + esc(branding.accentColor || '#0052CC') + '">'
                     + esc((branding.brandName || 'B').charAt(0)) + '</span>';
-            node.innerHTML = '<div class="pd-nav-brand">' + logo + '<strong>'
-                + esc(branding.brandName || 'Brand') + '</strong></div><span>Порталы · Мои заявки</span>';
+            var btnRadius = p.buttonRadius != null ? p.buttonRadius : 999;
+            var btnBg = p.buttonBackground || branding.accentColor || '#0052CC';
+            var btnColor = p.buttonColor || '#FFFFFF';
+            var idleBg = 'rgba(255,255,255,0.7)';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.style.color = p.color || '#172B4D';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.border = p.border || '1px solid rgba(16,42,51,0.08)';
+            node.style.overflow = 'hidden';
+            node.style.padding = '0 14px';
+            node.innerHTML = ''
+                + '<div class="pd-nav-brand">' + logo + '<strong>' + esc(branding.brandName || 'Brand') + '</strong></div>'
+                + '<div class="pd-nav-links">'
+                +   '<span class="pd-nav-pill pd-nav-pill-active" style="border-radius:' + btnRadius + 'px;background:'
+                +     esc(btnBg) + ';color:' + esc(btnColor) + '">Порталы</span>'
+                +   '<span class="pd-nav-pill" style="border-radius:' + btnRadius + 'px;background:' + idleBg + '">Мои заявки</span>'
+                +   '<span class="pd-nav-user">Иван Петров</span>'
+                + '</div>';
             return;
         }
         if (el.type === 'hero') {
@@ -483,12 +523,65 @@
         }
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             node.className += ' pd-el-widget';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 12) + 'px';
+            node.style.background = p.background || '#FFFFFF';
             node.innerHTML = '<h3>' + esc(p.title || TYPE_LABELS[el.type]) + '</h3>'
                 + '<p>' + esc(p.lead || 'Превью плиток проектов') + '</p>'
                 + tilePreviewHtml(p);
             return;
         }
+        if (el.type === 'requestList') {
+            node.className += ' pd-el-widget pd-el-request-list';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.innerHTML = ''
+                + '<h3>' + esc(p.title || 'Мои заявки') + '</h3>'
+                + '<p>Как список выглядит на портале</p>'
+                + '<div class="pd-request-rows">'
+                +   '<div class="pd-request-row"><strong>DEMO-101</strong><span>Не печатает принтер</span><em>В работе</em></div>'
+                +   '<div class="pd-request-row"><strong>DEMO-98</strong><span>Доступ к VPN</span><em>Ожидает</em></div>'
+                +   '<div class="pd-request-row"><strong>DEMO-77</strong><span>Новый ноутбук</span><em>Решено</em></div>'
+                + '</div>';
+            return;
+        }
+        if (el.type === 'createForm') {
+            node.className += ' pd-el-widget pd-el-create-form';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.innerHTML = ''
+                + '<h3>' + esc(p.title || 'Новая заявка') + '</h3>'
+                + '<p>Превью формы создания</p>'
+                + '<div class="pd-form-preview">'
+                +   '<label>Краткое описание</label><div class="pd-fake-input">Не работает принтер на 3 этаже</div>'
+                +   '<label>Описание</label><div class="pd-fake-input pd-fake-area">Подробности заявки…</div>'
+                +   '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>'
+                + '</div>';
+            return;
+        }
+        if (el.type === 'requestDetail') {
+            node.className += ' pd-el-widget pd-el-request-detail';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.style.overflow = 'auto';
+            node.innerHTML = ''
+                + '<div class="pd-crumb">Мои заявки / DEMO-123</div>'
+                + '<h3>' + esc(p.title || 'DEMO-123 Не печатает принтер') + '</h3>'
+                + '<div class="pd-detail-card">'
+                +   '<dl>'
+                +     '<dt>Ключ</dt><dd>DEMO-123</dd>'
+                +     '<dt>Статус</dt><dd>В работе</dd>'
+                +     '<dt>Тип</dt><dd>Инцидент</dd>'
+                +     '<dt>Создано</dt><dd>сегодня</dd>'
+                +   '</dl>'
+                + '</div>'
+                + '<h4>Комментарии</h4>'
+                + '<div class="pd-comment"><strong>Агент поддержки</strong><span>Проверяем драйвер принтера.</span></div>'
+                + '<div class="pd-fake-input pd-fake-area">Новый комментарий…</div>'
+                + '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>';
+            return;
+        }
         node.className += ' pd-el-widget';
+        node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 12) + 'px';
         node.innerHTML = '<h3>' + esc(TYPE_LABELS[el.type] || el.type) + '</h3>'
             + '<p>' + esc(p.title || p.lead || 'Виджет с данными JSM') + '</p>';
     }
@@ -630,11 +723,28 @@
         if (el.type === 'text' || el.type === 'button') {
             html += field('Текст', '<textarea class="textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
         }
+        if (el.type === 'nav') {
+            html += '<div class="pd-panel-title" style="margin-top:0.35rem">Кнопки шапки</div>';
+            html += colorField('Фон кнопки', 'pd-btn-bg', p.buttonBackground || branding.accentColor || '#0052CC', '#0052CC');
+            html += colorField('Текст кнопки', 'pd-btn-color', p.buttonColor || '#FFFFFF', '#FFFFFF');
+            html += field('Скругление кнопок',
+                '<div class="pd-range-row">'
+                + '<input type="range" id="pd-btn-radius-range" min="0" max="999" step="1" value="'
+                + (p.buttonRadius != null ? p.buttonRadius : 999) + '"/>'
+                + '<input class="text" type="number" id="pd-btn-radius" min="0" max="999" value="'
+                + (p.buttonRadius != null ? p.buttonRadius : 999) + '"/>'
+                + '</div>');
+            html += field('Рамка шапки', '<input class="text" type="text" id="pd-border" value="'
+                + esc(p.border || '1px solid rgba(16,42,51,0.08)') + '"/>');
+        }
         if (el.type === 'hero') {
             html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-brand"'
                 + (p.useBrand !== false ? ' checked' : '') + '/> Брать название/слоган из бренда</label></div>';
             html += field('Заголовок', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
             html += field('Подзаголовок', '<input class="text" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
+        }
+        if (el.type === 'requestDetail' || el.type === 'requestList' || el.type === 'createForm') {
+            html += field('Заголовок превью', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
         }
         if (el.type === 'image') {
             html += field('URL картинки', '<input class="text" type="text" id="pd-src" value="' + esc(p.src || '') + '"/>');
@@ -953,6 +1063,17 @@
                     p.tileBorderRadius = 3;
                 }
             }
+            if (document.getElementById('pd-btn-bg')) {
+                p.buttonBackground = val('pd-btn-bg');
+                p.buttonColor = val('pd-btn-color');
+                p.buttonRadius = parseInt(val('pd-btn-radius'), 10);
+                if (isNaN(p.buttonRadius)) {
+                    p.buttonRadius = 999;
+                }
+            }
+            if (document.getElementById('pd-border')) {
+                p.border = val('pd-border');
+            }
             if (!p.useGradient) {
                 p.color = val('pd-color');
                 if (document.getElementById('pd-bg') && document.getElementById('pd-bg').type !== 'hidden') {
@@ -1017,6 +1138,17 @@
                 p.tileShadow = val('pd-tile-shadow');
                 p.tilePadding = parseInt(val('pd-tile-padding'), 10) || 16;
             }
+            if (document.getElementById('pd-btn-bg')) {
+                p.buttonBackground = val('pd-btn-bg');
+                p.buttonColor = val('pd-btn-color');
+                p.buttonRadius = parseInt(val('pd-btn-radius'), 10);
+                if (isNaN(p.buttonRadius)) {
+                    p.buttonRadius = 999;
+                }
+            }
+            if (document.getElementById('pd-border')) {
+                p.border = val('pd-border');
+            }
             if (document.getElementById('pd-color')) {
                 p.color = val('pd-color');
             }
@@ -1050,7 +1182,7 @@
             'pd-lead', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
             'pd-use-gradient', 'pd-grad-angle', 'pd-grad-from', 'pd-grad-to',
             'pd-tile-bg', 'pd-tile-color', 'pd-tile-title', 'pd-tile-border', 'pd-tile-shadow',
-            'pd-tile-padding', 'pd-tile-radius'];
+            'pd-tile-padding', 'pd-tile-radius', 'pd-btn-bg', 'pd-btn-color', 'pd-btn-radius', 'pd-border'];
         ids.forEach(function (id) {
             var node = document.getElementById(id);
             if (node) {
@@ -1061,7 +1193,8 @@
             }
         });
 
-        ['pd-color', 'pd-bg', 'pd-grad-from', 'pd-grad-to', 'pd-tile-bg', 'pd-tile-color', 'pd-tile-title'].forEach(syncColorPair);
+        ['pd-color', 'pd-bg', 'pd-grad-from', 'pd-grad-to', 'pd-tile-bg', 'pd-tile-color', 'pd-tile-title',
+            'pd-btn-bg', 'pd-btn-color'].forEach(syncColorPair);
 
         function linkRange(rangeId, inputId) {
             var range = document.getElementById(rangeId);
@@ -1084,6 +1217,7 @@
         linkRange('pd-radius-range', 'pd-radius');
         linkRange('pd-opacity-range', 'pd-opacity');
         linkRange('pd-tile-radius-range', 'pd-tile-radius');
+        linkRange('pd-btn-radius-range', 'pd-btn-radius');
 
         var imageFile = document.getElementById('pd-image-file');
         if (imageFile) {
@@ -1163,7 +1297,13 @@
                     background: branding.accentColor || '#0052CC', color: '#FFFFFF'
                 }
             },
-            nav: { w: 1120, h: 56, props: {} },
+            nav: {
+                w: 1120, h: 64, props: {
+                    borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
+                    buttonRadius: 999, buttonBackground: branding.accentColor || '#0052CC', buttonColor: '#FFFFFF',
+                    border: '1px solid rgba(16,42,51,0.08)'
+                }
+            },
             portalGrid: {
                 w: 1120, h: 280, props: {
                     title: 'Куда обратиться', lead: '',
@@ -1180,9 +1320,22 @@
                     tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
                 }
             },
-            createForm: { w: 720, h: 560, props: {} },
-            requestList: { w: 1120, h: 480, props: {} },
-            requestDetail: { w: 1120, h: 640, props: {} }
+            createForm: {
+                w: 1120, h: 560, props: {
+                    title: 'Новая заявка', borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
+            },
+            requestList: {
+                w: 1120, h: 480, props: {
+                    title: 'Мои заявки', borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
+            },
+            requestDetail: {
+                w: 1120, h: 640, props: {
+                    title: 'DEMO-123 Не печатает принтер',
+                    borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
+            }
         };
         var conf = defaults[type] || { w: 200, h: 80, props: {} };
         var maxZ = 1;
