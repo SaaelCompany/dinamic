@@ -26,7 +26,8 @@
         desk: 'Портал',
         create: 'Создание',
         requests: 'Мои заявки',
-        request: 'Заявка'
+        request: 'Заявка',
+        profile: 'Профиль'
     };
 
     var TYPE_LABELS = {
@@ -40,7 +41,8 @@
         requestTypeGrid: 'Типы запросов',
         createForm: 'Форма заявки',
         requestList: 'Список заявок',
-        requestDetail: 'Карточка заявки'
+        requestDetail: 'Карточка заявки',
+        profileCard: 'Карточка профиля'
     };
 
     function safeParse(text, fallback) {
@@ -148,9 +150,31 @@
                         borderRadius: 16, background: 'rgba(255,255,255,0.92)',
                         title: 'DEMO-123 Не печатает принтер'
                     })
+                ] },
+                profile: { elements: [
+                    block('nav', 40, 24, 1120, 64, 10, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
+                        buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
+                    }),
+                    block('profileCard', 40, 108, 1120, 320, 20, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)',
+                        title: 'Профиль',
+                        lead: 'Данные вашей учётной записи в Jira.'
+                    })
                 ] }
             }
         };
+    }
+
+    function ensureProfilePage(layout) {
+        if (!layout || !layout.pages) {
+            return layout;
+        }
+        var page = layout.pages.profile;
+        if (!page || !page.elements || !page.elements.length) {
+            layout.pages.profile = starterTemplate().pages.profile;
+        }
+        return layout;
     }
 
     function isBlank(layout) {
@@ -331,7 +355,8 @@
             ['requestTypeGrid', 'Типы'],
             ['createForm', 'Форма'],
             ['requestList', 'Заявки'],
-            ['requestDetail', 'Карточка']
+            ['requestDetail', 'Карточка'],
+            ['profileCard', 'Профиль']
         ];
         var html = '';
         var i;
@@ -344,7 +369,7 @@
 
     function pageTabs() {
         var host = document.getElementById('pd-pages');
-        var ids = ['home', 'desk', 'create', 'requests', 'request'];
+        var ids = ['home', 'desk', 'create', 'requests', 'request', 'profile'];
         var html = '';
         var i;
         for (i = 0; i < ids.length; i++) {
@@ -708,6 +733,19 @@
                 + '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>';
             return;
         }
+        if (el.type === 'profileCard') {
+            node.className += ' pd-el-widget pd-el-profile-card';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.innerHTML = ''
+                + '<h3>' + esc(p.title || 'Профиль') + '</h3>'
+                + '<p>' + esc(p.lead || 'Данные вашей учётной записи в Jira.') + '</p>'
+                + '<div class="pd-profile-preview">'
+                +   '<span class="pd-tile-icon pd-tile-icon-fallback" style="width:56px;height:56px;border-radius:50%">A</span>'
+                +   '<div><strong>Иван Петров</strong><span>user@example.com</span><span>ivan.petrov</span></div>'
+                + '</div>';
+            return;
+        }
         node.className += ' pd-el-widget';
         node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 12) + 'px';
         node.innerHTML = '<h3>' + esc(TYPE_LABELS[el.type] || el.type) + '</h3>'
@@ -1016,7 +1054,7 @@
             html += field('Текст', '<textarea class="textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
         }
         if (el.type === 'nav') {
-            html += '<p class="pd-status">Стили шапки задаются в блоке «Бренд» выше и применяются ко всем страницам. Имя пользователя ведёт в профиль JSM.</p>';
+            html += '<p class="pd-status">Стили шапки задаются в блоке «Бренд» выше и применяются ко всем страницам. Имя пользователя открывает страницу «Профиль».</p>';
         }
         if (el.type === 'hero') {
             html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-brand"'
@@ -1024,8 +1062,12 @@
             html += field('Заголовок', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
             html += field('Подзаголовок', '<input class="text" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
         }
-        if (el.type === 'requestDetail' || el.type === 'requestList' || el.type === 'createForm') {
-            html += field('Заголовок превью', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+        if (el.type === 'requestDetail' || el.type === 'requestList' || el.type === 'createForm'
+                || el.type === 'profileCard') {
+            html += field('Заголовок', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+        }
+        if (el.type === 'profileCard') {
+            html += field('Подзаголовок', '<input class="text" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
         }
         if (el.type === 'image') {
             html += field('URL картинки', '<input class="text" type="text" id="pd-src" value="' + esc(p.src || '') + '"/>');
@@ -2152,6 +2194,13 @@
                     title: 'DEMO-123 Не печатает принтер',
                     borderRadius: 16, background: 'rgba(255,255,255,0.92)'
                 }
+            },
+            profileCard: {
+                w: 1120, h: 280, props: {
+                    title: 'Профиль',
+                    lead: 'Данные вашей учётной записи в Jira.',
+                    borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
             }
         };
         var conf = defaults[type] || { w: 200, h: 80, props: {} };
@@ -2300,7 +2349,7 @@
                 branding = savedBrand;
             }
             putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
-                doc = safeParse(text, doc);
+                doc = ensureProfilePage(safeParse(text, doc) || doc);
                 dirty = false;
                 renderCanvas();
                 renderInspector();
@@ -2451,6 +2500,7 @@
         if (!doc || !doc.pages || isBlank(doc)) {
             doc = starterTemplate();
         }
+        ensureProfilePage(doc);
         hydrateBrandingChromeFromNav();
         syncChromeToAllPages();
         shell();

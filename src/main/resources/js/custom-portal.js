@@ -22,6 +22,7 @@
     var layoutDoc = null;
     var branding = {};
     var userAvatarUrl = '';
+    var routeSeq = 0;
     var state = { route: parseRoute(), cache: {} };
 
     try {
@@ -85,6 +86,38 @@
         });
     }
 
+    function ensureProfileLayout(doc) {
+        if (!doc || !doc.pages) {
+            return doc;
+        }
+        var page = doc.pages.profile;
+        if (!page || !page.elements || !page.elements.length) {
+            doc.pages.profile = {
+                elements: [
+                    {
+                        id: 'profileCard-20-40',
+                        type: 'profileCard',
+                        name: 'Карточка профиля',
+                        x: 40,
+                        y: 108,
+                        w: 1120,
+                        h: 320,
+                        z: 20,
+                        locked: false,
+                        hidden: false,
+                        props: {
+                            borderRadius: 16,
+                            background: 'rgba(255,255,255,0.92)',
+                            title: 'Профиль',
+                            lead: 'Данные вашей учётной записи в Jira.'
+                        }
+                    }
+                ]
+            };
+        }
+        return doc;
+    }
+
     function loadLayout(cb) {
         if (layoutDoc) {
             cb(layoutDoc);
@@ -93,7 +126,7 @@
         getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
             if (status >= 200 && status < 300) {
                 try {
-                    layoutDoc = JSON.parse(text);
+                    layoutDoc = ensureProfileLayout(JSON.parse(text));
                 } catch (e) {
                     layoutDoc = null;
                 }
@@ -681,7 +714,22 @@
 
     function isFlowWidget(type) {
         return type === 'requestDetail' || type === 'requestList' || type === 'createForm'
-            || type === 'portalGrid' || type === 'requestTypeGrid' || type === 'hero';
+            || type === 'portalGrid' || type === 'requestTypeGrid' || type === 'hero'
+            || type === 'profileCard';
+    }
+
+    function navKeyForRoute(name) {
+        if (name === 'requests' || name === 'request') {
+            return 'requests';
+        }
+        if (name === 'profile') {
+            return 'profile';
+        }
+        return 'home';
+    }
+
+    function isCurrentRoute(seq, expectedName) {
+        return seq === routeSeq && state.route && state.route.name === expectedName;
     }
 
     function pageHasDataGrid(els) {
@@ -768,7 +816,7 @@
                     // hero paints its own background inside the section
                 } else if (p.background && elItem.type !== 'createForm' && elItem.type !== 'requestDetail'
                         && elItem.type !== 'requestList' && elItem.type !== 'portalGrid'
-                        && elItem.type !== 'requestTypeGrid') {
+                        && elItem.type !== 'requestTypeGrid' && elItem.type !== 'profileCard') {
                     flowStyle += ';background:' + safeCss(p.background);
                 }
                 flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
@@ -894,7 +942,12 @@
     }
 
     function go(path) {
-        location.hash = path;
+        var next = path.charAt(0) === '#' ? path : ('#' + path);
+        if (location.hash === next) {
+            route();
+            return;
+        }
+        location.hash = next;
     }
 
     function api(path) {
@@ -959,7 +1012,9 @@
     }
 
     function loading(message) {
-        render(shell('<div class="cp-loading">' + escapeHtml(message || 'Загрузка…') + '</div>', { nav: state.route.name === 'requests' ? 'requests' : 'home' }));
+        render(shell('<div class="cp-loading">' + escapeHtml(message || 'Загрузка…') + '</div>', {
+            nav: navKeyForRoute(state.route && state.route.name)
+        }));
     }
 
     function fail(message) {
@@ -1567,10 +1622,16 @@
             });
     }
 
-    function renderHome() {
+    function renderHome(seq) {
         loading('Загрузка порталов…');
         loadLayout(function () {
+            if (!isCurrentRoute(seq, 'home')) {
+                return;
+            }
             loadDesks(function (err, desks) {
+                if (!isCurrentRoute(seq, 'home')) {
+                    return;
+                }
                 if (err) {
                     fail(err);
                     return;
@@ -1579,6 +1640,9 @@
                 var gridTitle = tileProps.title || 'Куда обратиться';
                 var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
                 loadProjectAvatars(desks, function (avatarMap) {
+                    if (!isCurrentRoute(seq, 'home')) {
+                        return;
+                    }
                     var ordered = sortByItemOrder(desks, tileProps.itemOrder || [], function (d) {
                         return d.id;
                     });
@@ -1638,21 +1702,30 @@
         return null;
     }
 
-    function renderDesk(deskId) {
+    function renderDesk(deskId, seq) {
         loading('Загрузка типов запросов…');
         loadDesks(function (err, desks) {
+            if (!isCurrentRoute(seq, 'desk')) {
+                return;
+            }
             if (err) {
                 fail(err);
                 return;
             }
             var desk = findDesk(desks, deskId);
             loadRequestTypes(deskId, function (err2, types) {
+                if (!isCurrentRoute(seq, 'desk')) {
+                    return;
+                }
                 if (err2) {
                     fail(err2);
                     return;
                 }
                 var title = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
                 loadLayout(function () {
+                    if (!isCurrentRoute(seq, 'desk')) {
+                        return;
+                    }
                     var tileProps = findElementProps('desk', 'requestTypeGrid');
                     var orderedTypes = sortByItemOrder(types, tileProps.itemOrder || [], function (t) {
                         return t.id;
@@ -1740,22 +1813,34 @@
         wireDyn(formEl);
     }
 
-    function renderCreate(deskId, requestTypeId) {
+    function renderCreate(deskId, requestTypeId, seq) {
         loading('Загрузка формы…');
         loadDesks(function (err, desks) {
+            if (!isCurrentRoute(seq, 'create')) {
+                return;
+            }
             if (err) {
                 fail(err);
                 return;
             }
             var desk = findDesk(desks, deskId);
             loadRequestTypes(deskId, function (err2, types) {
+                if (!isCurrentRoute(seq, 'create')) {
+                    return;
+                }
                 if (err2) {
                     fail(err2);
                     return;
                 }
                 var type = findType(types, requestTypeId);
                 loadFormConfig(function () {
+                    if (!isCurrentRoute(seq, 'create')) {
+                        return;
+                    }
                     loadFields(deskId, requestTypeId, function (err3, fields) {
+                        if (!isCurrentRoute(seq, 'create')) {
+                            return;
+                        }
                         if (err3) {
                             fail(err3);
                             return;
@@ -1781,6 +1866,9 @@
                             });
                         }
                         loadLayout(function () {
+                            if (!isCurrentRoute(seq, 'create')) {
+                                return;
+                            }
                             var tileProps = findElementProps('desk', 'requestTypeGrid');
                             var typeIcon = resolveMappedIcon(tileProps, 'type', requestTypeId, deskId)
                                 || requestTypeIconUrl(type);
@@ -1989,9 +2077,12 @@
         return '';
     }
 
-    function renderRequests() {
+    function renderRequests(seq) {
         loading('Загрузка заявок…');
         getJson(api('/rest/servicedeskapi/request?limit=50'), function (status, text) {
+            if (!isCurrentRoute(seq, 'requests')) {
+                return;
+            }
             if (status < 200 || status >= 300) {
                 fail('Не удалось загрузить заявки (' + status + ')');
                 return;
@@ -2034,6 +2125,9 @@
                 +   '<div class="cp-list">' + rows + '</div>'
                 + '</section>';
             loadLayout(function () {
+                if (!isCurrentRoute(seq, 'requests')) {
+                    return;
+                }
                 if (!present('requests', { requestList: html }, { nav: 'requests' })) {
                     render(shell(html, { nav: 'requests' }));
                 }
@@ -2041,9 +2135,12 @@
         });
     }
 
-    function renderRequest(issueKey) {
+    function renderRequest(issueKey, seq) {
         loading('Загрузка заявки…');
         getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey)), function (status, text) {
+            if (!isCurrentRoute(seq, 'request')) {
+                return;
+            }
             if (status < 200 || status >= 300) {
                 fail('Не удалось открыть заявку (' + status + ')');
                 return;
@@ -2056,6 +2153,9 @@
                 return;
             }
             getJson(api('/rest/dynamic-fields/1.0/answers/' + encodeURIComponent(issueKey)), function (aStatus, aText) {
+                if (!isCurrentRoute(seq, 'request')) {
+                    return;
+                }
                 var rows = [];
                 if (aStatus === 200) {
                     try {
@@ -2086,7 +2186,13 @@
                     details += '<dd>' + escapeHtml(rows[i].value || '') + '</dd>';
                 }
                 loadIssueAttachments(issueKey, function (attachmentIndex) {
+                    if (!isCurrentRoute(seq, 'request')) {
+                        return;
+                    }
                     loadComments(issueKey, function (comments) {
+                        if (!isCurrentRoute(seq, 'request')) {
+                            return;
+                        }
                         var commentsHtml = '';
                         var c;
                         for (c = 0; c < comments.length; c++) {
@@ -2129,6 +2235,9 @@
                             +   '</form>'
                             + '</section>';
                         loadLayout(function () {
+                            if (!isCurrentRoute(seq, 'request')) {
+                                return;
+                            }
                             if (!present('request', { requestDetail: html }, { nav: 'requests' })) {
                                 render(shell(html, { nav: 'requests' }));
                             }
@@ -2262,9 +2371,12 @@
         });
     }
 
-    function renderProfile() {
+    function renderProfile(seq) {
         loading('Загрузка профиля…');
         getJson(api('/rest/api/2/myself'), function (status, text) {
+            if (!isCurrentRoute(seq, 'profile')) {
+                return;
+            }
             var me = null;
             if (status >= 200 && status < 300) {
                 try {
@@ -2283,10 +2395,13 @@
             var email = (me && (me.emailAddress || me.email)) || '';
             var key = (me && (me.name || me.key || me.accountId)) || '';
             var avatar = pickAvatarUrl(me && me.avatarUrls) || userAvatarUrl;
+            var titleProps = findElementProps('profile', 'profileCard');
+            var heading = (titleProps && titleProps.title) || 'Профиль';
+            var lead = (titleProps && titleProps.lead) || 'Данные вашей учётной записи в Jira.';
             var html = ''
                 + '<section class="cp-section" style="margin:0">'
-                +   '<h2>Профиль</h2>'
-                +   '<p class="cp-lead">Данные вашей учётной записи в Jira.</p>'
+                +   '<h2>' + escapeHtml(heading) + '</h2>'
+                +   (lead ? '<p class="cp-lead">' + escapeHtml(lead) + '</p>' : '')
                 +   '<div class="cp-panel cp-profile">'
                 +     '<div class="cp-profile-head">'
                 +       avatarHtml(avatar, name, 'cp-avatar-profile')
@@ -2296,12 +2411,15 @@
                 +         (key ? '<div class="cp-meta">' + escapeHtml(String(key)) + '</div>' : '')
                 +       '</div>'
                 +     '</div>'
-                +     '<p class="cp-lead" style="margin:1rem 0 0">Профиль открывается внутри кастомного портала,'
-                +       ' без перехода на штатный JSM.</p>'
                 +   '</div>'
                 + '</section>';
             loadLayout(function () {
-                render(shell(html, { nav: 'profile' }));
+                if (!isCurrentRoute(seq, 'profile')) {
+                    return;
+                }
+                if (!present('profile', { profileCard: html }, { nav: 'profile' })) {
+                    render(shell(html, { nav: 'profile' }));
+                }
             });
         });
     }
@@ -2326,29 +2444,53 @@
     }
 
     function route() {
+        var seq = ++routeSeq;
         state.route = parseRoute();
         if (state.route.name === 'desk') {
-            renderDesk(state.route.deskId);
+            renderDesk(state.route.deskId, seq);
             return;
         }
         if (state.route.name === 'create') {
-            renderCreate(state.route.deskId, state.route.requestTypeId);
+            renderCreate(state.route.deskId, state.route.requestTypeId, seq);
             return;
         }
         if (state.route.name === 'requests') {
-            renderRequests();
+            renderRequests(seq);
             return;
         }
         if (state.route.name === 'request') {
-            renderRequest(state.route.issueKey);
+            renderRequest(state.route.issueKey, seq);
             return;
         }
         if (state.route.name === 'profile') {
-            renderProfile();
+            renderProfile(seq);
             return;
         }
-        renderHome();
+        renderHome(seq);
     }
+
+    function findAnchor(node) {
+        while (node && node !== root) {
+            if (node.tagName && String(node.tagName).toLowerCase() === 'a') {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    root.addEventListener('click', function (evt) {
+        var anchor = findAnchor(evt.target);
+        if (!anchor) {
+            return;
+        }
+        var href = anchor.getAttribute('href') || '';
+        if (!href || href.charAt(0) !== '#') {
+            return;
+        }
+        evt.preventDefault();
+        go(href);
+    });
 
     window.addEventListener('hashchange', route);
     // Always refresh branding from REST so designer saves show up after reload.

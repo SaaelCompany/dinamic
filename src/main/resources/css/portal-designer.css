@@ -506,6 +506,27 @@
     min-width: 0;
 }
 
+.pd-profile-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid var(--pd-line);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.pd-profile-preview div {
+    display: grid;
+    gap: 2px;
+}
+
+.pd-profile-preview span {
+    font-size: 12px;
+    color: #6B778C;
+}
+
 .pd-tile-icon-fallback {
     display: grid;
     place-items: center;

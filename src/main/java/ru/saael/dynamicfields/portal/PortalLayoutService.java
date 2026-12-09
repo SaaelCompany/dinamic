@@ -34,7 +34,33 @@ public class PortalLayoutService {
         if (raw == null || String.valueOf(raw).trim().isEmpty() || isEmptyLayout(String.valueOf(raw))) {
             return defaultJson();
         }
-        return String.valueOf(raw);
+        try {
+            return ensureRequiredPages(String.valueOf(raw));
+        } catch (IOException e) {
+            return String.valueOf(raw);
+        }
+    }
+
+    private String ensureRequiredPages(String json) throws IOException {
+        ObjectNode root = (ObjectNode) MAPPER.readTree(json);
+        if (root.get("pages") == null || !root.get("pages").isObject()) {
+            return json;
+        }
+        ObjectNode pages = (ObjectNode) root.get("pages");
+        if (!hasElements(pages.get("profile"))) {
+            pages.put("profile", page(
+                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
+                    el("profileCard", 40, 100, 1120, 280, 20,
+                            propsTitle("Профиль", "Данные вашей учётной записи в Jira."))
+            ));
+            return MAPPER.writeValueAsString(root);
+        }
+        return json;
+    }
+
+    private static boolean hasElements(org.codehaus.jackson.JsonNode page) {
+        return page != null && page.get("elements") != null && page.get("elements").isArray()
+                && page.get("elements").size() > 0;
     }
 
     private boolean isEmptyLayout(String json) {
@@ -83,6 +109,14 @@ public class PortalLayoutService {
         if (!root.has("artboardHeight")) {
             root.put("artboardHeight", 900);
         }
+        ObjectNode pages = (ObjectNode) root.get("pages");
+        if (!hasElements(pages.get("profile"))) {
+            pages.put("profile", page(
+                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
+                    el("profileCard", 40, 100, 1120, 280, 20,
+                            propsTitle("Профиль", "Данные вашей учётной записи в Jira."))
+            ));
+        }
         return MAPPER.writeValueAsString(root);
     }
 
@@ -116,6 +150,11 @@ public class PortalLayoutService {
             pages.put("request", page(
                     el("nav", 40, 24, 1120, 56, 10, propsText("")),
                     el("requestDetail", 40, 100, 1120, 700, 20, propsText(""))
+            ));
+            pages.put("profile", page(
+                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
+                    el("profileCard", 40, 100, 1120, 280, 20,
+                            propsTitle("Профиль", "Данные вашей учётной записи в Jira."))
             ));
             return MAPPER.writeValueAsString(root);
         } catch (IOException e) {
