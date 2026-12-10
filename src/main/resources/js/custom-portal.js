@@ -754,13 +754,19 @@
     }
 
     function paintSlaHost(host, model, dense) {
-        if (!host || !model || !model.enabled || !slaRenderAvailable()) {
+        if (!host) {
+            return;
+        }
+        if (!model || !model.enabled || !slaRenderAvailable()) {
+            clear(host);
+            host.style.display = 'none';
             return;
         }
         var blocks = model.blocks || [];
         var i;
         clear(host);
         for (i = 0; i < blocks.length; i++) {
+            // Detail card skips blocks that are list-only; list mounts get every block densely.
             if (blocks[i].zone === 'my-requests' && !dense) {
                 continue;
             }
@@ -771,11 +777,7 @@
                 }
             }
         }
-        if (!host.firstChild) {
-            host.style.display = 'none';
-        } else {
-            host.style.display = '';
-        }
+        host.style.display = host.firstChild ? '' : 'none';
     }
 
     function findSlaMetric(id) {

@@ -21,7 +21,7 @@
       "metricIds": [],
       "riskPercent": 20,
       "refreshSeconds": 60,
-      "hideWhenEmpty": true,
+      "hideWhenEmpty": false,
       "customSelector": "",
       "customPosition": "after"
     }

@@ -871,7 +871,7 @@
                 metricIds: [],
                 riskPercent: 20,
                 refreshSeconds: 60,
-                hideWhenEmpty: true,
+                hideWhenEmpty: false,
                 customSelector: '',
                 customPosition: 'after'
             }],
@@ -892,7 +892,9 @@
     function slaEditorHtml() {
         var block = ensureSlaLayout();
         var html = '<div class="pd-panel-title" style="margin-top:0.85rem">SLA на портале</div>';
-        html += '<p class="pd-status">Общие настройки для всех проектов. Блок показывается на карточке заявки и в «Мои заявки».</p>';
+        html += '<p class="pd-status">Общие настройки для всех проектов. На кастомном портале блок виден '
+            + 'на карточке заявки (под деталями) и в списке «Мои заявки». Режим «Только отмеченные на портале» '
+            + 'показывает только метрики JSM с галкой Display on customer portal.</p>';
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-enabled"'
             + (slaLayout.enabled ? ' checked' : '') + '/> Показывать SLA клиентам</label></div>';
         html += field('Заголовок', '<input class="text" type="text" id="pd-sla-title" value="'
