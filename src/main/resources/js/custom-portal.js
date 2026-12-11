@@ -57,21 +57,88 @@
         applySiteChrome(branding);
     }
 
+    var FONT_STACKS = {
+        manrope: { css: '"Manrope", "Segoe UI", sans-serif', google: 'Manrope:wght@400;500;600;700' },
+        'dm-sans': { css: '"DM Sans", "Segoe UI", sans-serif', google: 'DM+Sans:wght@400;500;600;700' },
+        'ibm-plex': { css: '"IBM Plex Sans", "Segoe UI", sans-serif', google: 'IBM+Plex+Sans:wght@400;500;600;700' },
+        'source-sans': { css: '"Source Sans 3", "Segoe UI", sans-serif', google: 'Source+Sans+3:wght@400;500;600;700' },
+        system: { css: 'system-ui, -apple-system, "Segoe UI", sans-serif', google: null },
+        fraunces: { css: '"Fraunces", Georgia, serif', google: 'Fraunces:opsz,wght@9..144,500;9..144,700' },
+        'source-serif': { css: '"Source Serif 4", Georgia, serif', google: 'Source+Serif+4:opsz,wght@8..60,500;8..60,700' },
+        literata: { css: '"Literata", Georgia, serif', google: 'Literata:opsz,wght@7..72,500;7..72,700' },
+        georgia: { css: 'Georgia, "Times New Roman", serif', google: null }
+    };
+
+    function ensurePortalFonts(bodyKey, displayKey) {
+        var body = FONT_STACKS[bodyKey] || FONT_STACKS.manrope;
+        var display = FONT_STACKS[displayKey] || FONT_STACKS.fraunces;
+        var families = [];
+        if (body.google) {
+            families.push(body.google);
+        }
+        if (display.google && display.google !== body.google) {
+            families.push(display.google);
+        }
+        var old = document.getElementById('cp-theme-fonts');
+        if (old && old.parentNode) {
+            old.parentNode.removeChild(old);
+        }
+        if (!families.length) {
+            return;
+        }
+        var link = document.createElement('link');
+        link.id = 'cp-theme-fonts';
+        link.rel = 'stylesheet';
+        link.href = 'https://fonts.googleapis.com/css2?family='
+            + families.join('&family=')
+            + '&display=swap';
+        document.head.appendChild(link);
+    }
+
     function applySiteChrome(b) {
         if (!b) {
             return;
         }
+        var rootStyle = document.documentElement.style;
         if (b.pageBackground) {
             document.body.style.background = String(b.pageBackground);
         }
         if (b.accentColor) {
-            document.documentElement.style.setProperty('--cp-accent', String(b.accentColor));
+            rootStyle.setProperty('--cp-accent', String(b.accentColor));
         }
         if (b.inkColor) {
-            document.documentElement.style.setProperty('--cp-ink', String(b.inkColor));
+            rootStyle.setProperty('--cp-ink', String(b.inkColor));
         }
         var btnRadius = b.buttonRadius != null ? b.buttonRadius : 999;
-        document.documentElement.style.setProperty('--cp-btn-radius', btnRadius + 'px');
+        rootStyle.setProperty('--cp-btn-radius', btnRadius + 'px');
+        if (b.buttonBackground) {
+            rootStyle.setProperty('--cp-btn-bg', String(b.buttonBackground));
+        }
+        if (b.buttonColor) {
+            rootStyle.setProperty('--cp-btn-color', String(b.buttonColor));
+        }
+        var bodyKey = b.fontBody || 'manrope';
+        var displayKey = b.fontDisplay || 'fraunces';
+        var bodyFont = FONT_STACKS[bodyKey] || FONT_STACKS.manrope;
+        var displayFont = FONT_STACKS[displayKey] || FONT_STACKS.fraunces;
+        rootStyle.setProperty('--cp-font-body', bodyFont.css);
+        rootStyle.setProperty('--cp-font-display', displayFont.css);
+        ensurePortalFonts(bodyKey, displayKey);
+        if (b.surfaceColor) {
+            rootStyle.setProperty('--cp-surface', String(b.surfaceColor));
+        }
+        if (b.surfaceBorder) {
+            rootStyle.setProperty('--cp-surface-border', String(b.surfaceBorder));
+        }
+        var surfaceRadius = b.surfaceRadius != null ? b.surfaceRadius : 22;
+        rootStyle.setProperty('--cp-radius', surfaceRadius + 'px');
+        if (b.mutedColor) {
+            rootStyle.setProperty('--cp-muted', String(b.mutedColor));
+        }
+        document.body.classList.remove('cp-density-comfortable', 'cp-density-compact');
+        document.body.classList.add(
+            b.density === 'compact' ? 'cp-density-compact' : 'cp-density-comfortable'
+        );
     }
 
     function loadBranding(cb) {

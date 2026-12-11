@@ -92,6 +92,13 @@ public class PortalBrandingService {
         node.put("brandCompact", value.isBrandCompact());
         node.put("headerFitContent", value.isHeaderFitContent());
         node.put("navOrder", nullToEmpty(value.getNavOrder()));
+        node.put("fontBody", nullToEmpty(value.getFontBody()));
+        node.put("fontDisplay", nullToEmpty(value.getFontDisplay()));
+        node.put("surfaceColor", nullToEmpty(value.getSurfaceColor()));
+        node.put("surfaceBorder", nullToEmpty(value.getSurfaceBorder()));
+        node.put("surfaceRadius", value.getSurfaceRadius());
+        node.put("mutedColor", nullToEmpty(value.getMutedColor()));
+        node.put("density", nullToEmpty(value.getDensity()));
         try {
             return MAPPER.writeValueAsString(node);
         } catch (IOException e) {
@@ -125,6 +132,13 @@ public class PortalBrandingService {
             branding.setBrandCompact(bool(node, "brandCompact"));
             branding.setHeaderFitContent(bool(node, "headerFitContent"));
             branding.setNavOrder(text(node, "navOrder", "portals,requests,profile"));
+            branding.setFontBody(text(node, "fontBody", PortalBranding.DEFAULT_FONT_BODY));
+            branding.setFontDisplay(text(node, "fontDisplay", PortalBranding.DEFAULT_FONT_DISPLAY));
+            branding.setSurfaceColor(text(node, "surfaceColor", PortalBranding.DEFAULT_SURFACE));
+            branding.setSurfaceBorder(text(node, "surfaceBorder", PortalBranding.DEFAULT_SURFACE_BORDER));
+            branding.setSurfaceRadius(intValue(node, "surfaceRadius", PortalBranding.DEFAULT_SURFACE_RADIUS));
+            branding.setMutedColor(text(node, "mutedColor", PortalBranding.DEFAULT_MUTED));
+            branding.setDensity(text(node, "density", PortalBranding.DEFAULT_DENSITY));
             return normalize(branding);
         } catch (Exception e) {
             return new PortalBranding();
@@ -148,7 +162,40 @@ public class PortalBrandingService {
         out.setButtonColor(safeStyle(out.getButtonColor(), "#FFFFFF"));
         out.setButtonRadius(clampRadius(out.getButtonRadius(), PortalBranding.DEFAULT_BUTTON_RADIUS));
         out.setNavOrder(normalizeNavOrder(out.getNavOrder()));
+        out.setFontBody(safeFontBody(out.getFontBody()));
+        out.setFontDisplay(safeFontDisplay(out.getFontDisplay()));
+        out.setSurfaceColor(safeStyle(out.getSurfaceColor(), PortalBranding.DEFAULT_SURFACE));
+        out.setSurfaceBorder(safeStyle(out.getSurfaceBorder(), PortalBranding.DEFAULT_SURFACE_BORDER));
+        out.setSurfaceRadius(clampRadius(out.getSurfaceRadius(), PortalBranding.DEFAULT_SURFACE_RADIUS));
+        out.setMutedColor(safeColor(out.getMutedColor(), PortalBranding.DEFAULT_MUTED));
+        out.setDensity(safeDensity(out.getDensity()));
         return out;
+    }
+
+    private static String safeFontBody(String value) {
+        String key = nullToEmpty(value).trim().toLowerCase();
+        if ("manrope".equals(key) || "dm-sans".equals(key) || "ibm-plex".equals(key)
+                || "source-sans".equals(key) || "system".equals(key)) {
+            return key;
+        }
+        return PortalBranding.DEFAULT_FONT_BODY;
+    }
+
+    private static String safeFontDisplay(String value) {
+        String key = nullToEmpty(value).trim().toLowerCase();
+        if ("fraunces".equals(key) || "source-serif".equals(key) || "ibm-plex".equals(key)
+                || "literata".equals(key) || "georgia".equals(key)) {
+            return key;
+        }
+        return PortalBranding.DEFAULT_FONT_DISPLAY;
+    }
+
+    private static String safeDensity(String value) {
+        String key = nullToEmpty(value).trim().toLowerCase();
+        if ("compact".equals(key) || "comfortable".equals(key)) {
+            return key;
+        }
+        return PortalBranding.DEFAULT_DENSITY;
     }
 
     private static String normalizeNavOrder(String raw) {

@@ -32,6 +32,13 @@ public class PortalBrandingServiceTest {
         branding.setBrandCompact(true);
         branding.setHeaderFitContent(true);
         branding.setNavOrder("profile,requests,portals");
+        branding.setFontBody("dm-sans");
+        branding.setFontDisplay("literata");
+        branding.setSurfaceColor("rgba(255,255,255,0.96)");
+        branding.setSurfaceBorder("1px solid #E5E7EB");
+        branding.setSurfaceRadius(10);
+        branding.setMutedColor("#6B7280");
+        branding.setDensity("compact");
 
         String json = service.toJson(branding);
         PortalBranding again = service.parse(json);
@@ -55,6 +62,25 @@ public class PortalBrandingServiceTest {
         assertTrue(again.isBrandCompact());
         assertTrue(again.isHeaderFitContent());
         assertEquals("profile,requests,portals", again.getNavOrder());
+        assertEquals("dm-sans", again.getFontBody());
+        assertEquals("literata", again.getFontDisplay());
+        assertEquals("rgba(255,255,255,0.96)", again.getSurfaceColor());
+        assertEquals("1px solid #E5E7EB", again.getSurfaceBorder());
+        assertEquals(10, again.getSurfaceRadius());
+        assertEquals("#6B7280", again.getMutedColor());
+        assertEquals("compact", again.getDensity());
+    }
+
+    @Test
+    public void normalizeRejectsUnknownFontsAndDensity() {
+        PortalBranding branding = new PortalBranding();
+        branding.setFontBody("comic-sans");
+        branding.setFontDisplay("papyrus");
+        branding.setDensity("ultra");
+        PortalBranding cleaned = service.normalize(branding);
+        assertEquals(PortalBranding.DEFAULT_FONT_BODY, cleaned.getFontBody());
+        assertEquals(PortalBranding.DEFAULT_FONT_DISPLAY, cleaned.getFontDisplay());
+        assertEquals(PortalBranding.DEFAULT_DENSITY, cleaned.getDensity());
     }
 
     @Test

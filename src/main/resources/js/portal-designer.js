@@ -988,6 +988,66 @@
             + (String(current || '') === value ? ' selected' : '') + '>' + esc(label) + '</option>';
     }
 
+    function themeFontOption(value, label, current) {
+        return slaOption(value, label, current);
+    }
+
+    function applyThemePreset(name) {
+        if (name === 'minimal') {
+            branding.fontBody = 'dm-sans';
+            branding.fontDisplay = 'georgia';
+            branding.surfaceColor = '#FFFFFF';
+            branding.surfaceBorder = '1px solid #E6E8EB';
+            branding.surfaceRadius = 8;
+            branding.mutedColor = '#6B7280';
+            branding.density = 'comfortable';
+            branding.pageBackground = 'linear-gradient(180deg, #F7F8FA 0%, #EEF1F4 100%)';
+            branding.accentColor = branding.accentColor || '#2563EB';
+            branding.buttonRadius = 8;
+            return;
+        }
+        if (name === 'editorial') {
+            branding.fontBody = 'source-sans';
+            branding.fontDisplay = 'literata';
+            branding.surfaceColor = 'rgba(255,252,247,0.96)';
+            branding.surfaceBorder = '1px solid rgba(60,40,20,0.12)';
+            branding.surfaceRadius = 4;
+            branding.mutedColor = '#6B5A4A';
+            branding.density = 'comfortable';
+            branding.pageBackground = 'linear-gradient(165deg, #F7F1EA 0%, #EFE6DA 100%)';
+            branding.buttonRadius = 4;
+            return;
+        }
+        if (name === 'tech') {
+            branding.fontBody = 'ibm-plex';
+            branding.fontDisplay = 'ibm-plex';
+            branding.surfaceColor = 'rgba(16,24,32,0.92)';
+            branding.surfaceBorder = '1px solid rgba(140,170,190,0.22)';
+            branding.surfaceRadius = 12;
+            branding.mutedColor = '#9BB0BF';
+            branding.inkColor = '#E8F1F5';
+            branding.headerBackground = 'rgba(12,18,24,0.94)';
+            branding.headerColor = '#E8F1F5';
+            branding.density = 'compact';
+            branding.pageBackground = 'radial-gradient(900px 500px at 10% 0%, rgba(40,120,140,0.28), transparent 55%), linear-gradient(160deg, #0B1218 0%, #121C24 100%)';
+            branding.buttonRadius = 6;
+            return;
+        }
+        // niout default look
+        branding.fontBody = 'manrope';
+        branding.fontDisplay = 'fraunces';
+        branding.surfaceColor = 'rgba(255,255,255,0.92)';
+        branding.surfaceBorder = '1px solid rgba(16,42,51,0.08)';
+        branding.surfaceRadius = 22;
+        branding.mutedColor = '#5B6B73';
+        branding.density = 'comfortable';
+        branding.inkColor = '#102A33';
+        branding.headerBackground = 'rgba(255,255,255,0.92)';
+        branding.headerColor = '#172B4D';
+        branding.pageBackground = defaultPageBackground();
+        branding.buttonRadius = 999;
+    }
+
     function readSlaFromForm() {
         if (!document.getElementById('pd-sla-enabled')) {
             return;
@@ -1280,8 +1340,51 @@
             + '<input class="text" type="number" id="pd-site-btn-radius" min="0" max="999" value="'
             + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
             + '</div>');
+        html += '<div class="pd-panel-title" style="margin-top:0.75rem">Тема интерфейса</div>';
+        html += '<p class="pd-status">Шрифты, панели, плотность — на весь портал (не только hero). '
+            + 'Быстрые пресеты ниже меняют сразу несколько полей.</p>';
+        html += '<div class="pd-actions-inline" style="margin:0 0 8px;flex-wrap:wrap;gap:6px">'
+            + '<button type="button" class="aui-button" data-theme-preset="niout">Niout</button>'
+            + '<button type="button" class="aui-button" data-theme-preset="minimal">Минимализм</button>'
+            + '<button type="button" class="aui-button" data-theme-preset="editorial">Редакционный</button>'
+            + '<button type="button" class="aui-button" data-theme-preset="tech">Техно</button>'
+            + '</div>';
+        html += field('Шрифт текста',
+            '<select class="select" id="pd-font-body">'
+            + themeFontOption('manrope', 'Manrope', branding.fontBody)
+            + themeFontOption('dm-sans', 'DM Sans', branding.fontBody)
+            + themeFontOption('ibm-plex', 'IBM Plex Sans', branding.fontBody)
+            + themeFontOption('source-sans', 'Source Sans 3', branding.fontBody)
+            + themeFontOption('system', 'System UI', branding.fontBody)
+            + '</select>');
+        html += field('Шрифт заголовков',
+            '<select class="select" id="pd-font-display">'
+            + themeFontOption('fraunces', 'Fraunces', branding.fontDisplay)
+            + themeFontOption('source-serif', 'Source Serif 4', branding.fontDisplay)
+            + themeFontOption('literata', 'Literata', branding.fontDisplay)
+            + themeFontOption('ibm-plex', 'IBM Plex Sans', branding.fontDisplay)
+            + themeFontOption('georgia', 'Georgia', branding.fontDisplay)
+            + '</select>');
+        html += colorField('Фон панелей', 'pd-surface', branding.surfaceColor || 'rgba(255,255,255,0.92)', '#FFFFFF');
+        html += field('Рамка панелей', '<input class="text" type="text" id="pd-surface-border" value="'
+            + esc(branding.surfaceBorder || '1px solid rgba(16,42,51,0.08)') + '"/>');
+        html += field('Скругление панелей',
+            '<div class="pd-range-row">'
+            + '<input type="range" id="pd-surface-radius-range" min="0" max="48" step="1" value="'
+            + (branding.surfaceRadius != null ? branding.surfaceRadius : 22) + '"/>'
+            + '<input class="text" type="number" id="pd-surface-radius" min="0" max="999" value="'
+            + (branding.surfaceRadius != null ? branding.surfaceRadius : 22) + '"/>'
+            + '</div>');
+        html += colorField('Приглушённый текст', 'pd-muted', branding.mutedColor || '#5B6B73', '#5B6B73');
+        html += field('Плотность',
+            '<select class="select" id="pd-density">'
+            + themeFontOption('comfortable', 'Обычная', branding.density || 'comfortable')
+            + themeFontOption('compact', 'Компактная', branding.density)
+            + '</select>');
         html += navOrderEditorHtml();
-        html += field('Свой CSS', '<textarea class="textarea" id="pd-css">' + esc(branding.customCss || '') + '</textarea>');
+        html += field('Свой CSS', '<textarea class="textarea" id="pd-css" rows="6">' + esc(branding.customCss || '') + '</textarea>');
+        html += '<p class="pd-status">Свой CSS перекрывает тему. Классы: <code>.cp-panel</code>, <code>.cp-section</code>, '
+            + '<code>.cp-btn</code>, <code>.cp-tile</code>, переменные <code>--cp-*</code>.</p>';
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-redirect"'
             + (branding.redirectStockPortal ? ' checked' : '') + '/> '
             + 'Редирект /servicedesk/customer → кастомный портал</label></div>';
@@ -1656,6 +1759,30 @@
                 branding.buttonRadius = 999;
             }
         }
+        if (document.getElementById('pd-font-body')) {
+            branding.fontBody = val('pd-font-body') || 'manrope';
+        }
+        if (document.getElementById('pd-font-display')) {
+            branding.fontDisplay = val('pd-font-display') || 'fraunces';
+        }
+        if (document.getElementById('pd-surface')) {
+            branding.surfaceColor = val('pd-surface');
+        }
+        if (document.getElementById('pd-surface-border')) {
+            branding.surfaceBorder = val('pd-surface-border');
+        }
+        if (document.getElementById('pd-surface-radius')) {
+            branding.surfaceRadius = parseInt(val('pd-surface-radius'), 10);
+            if (isNaN(branding.surfaceRadius)) {
+                branding.surfaceRadius = 22;
+            }
+        }
+        if (document.getElementById('pd-muted')) {
+            branding.mutedColor = val('pd-muted');
+        }
+        if (document.getElementById('pd-density')) {
+            branding.density = val('pd-density') || 'comfortable';
+        }
         var showName = document.getElementById('pd-show-brand-name');
         if (showName) {
             branding.showBrandName = !!showName.checked;
@@ -1956,6 +2083,8 @@
             'pd-page-bg', 'pd-page-bg-solid', 'pd-page-bg-from', 'pd-page-bg-to', 'pd-page-bg-angle',
             'pd-header-bg', 'pd-header-color', 'pd-header-border', 'pd-header-radius',
             'pd-site-btn-bg', 'pd-site-btn-color', 'pd-site-btn-radius',
+            'pd-font-body', 'pd-font-display', 'pd-surface', 'pd-surface-border', 'pd-surface-radius',
+            'pd-muted', 'pd-density',
             'pd-show-brand-name', 'pd-brand-compact', 'pd-header-fit'].forEach(function (id) {
             var node = document.getElementById(id);
             if (node) {
@@ -1972,6 +2101,20 @@
         syncColorPair('pd-header-color');
         syncColorPair('pd-site-btn-bg');
         syncColorPair('pd-site-btn-color');
+        syncColorPair('pd-surface');
+        syncColorPair('pd-muted');
+        var themePresets = document.querySelectorAll('[data-theme-preset]');
+        var pi;
+        for (pi = 0; pi < themePresets.length; pi++) {
+            themePresets[pi].onclick = function (evt) {
+                var name = evt.currentTarget.getAttribute('data-theme-preset');
+                applyThemePreset(name);
+                dirty = true;
+                renderInspector();
+                renderCanvas();
+                setStatus('Пресет «' + name + '» применён — нажмите «Сохранить»');
+            };
+        }
         function setPageBgMode(mode) {
             var solidWrap = document.getElementById('pd-page-bg-solid-wrap');
             var gradWrap = document.getElementById('pd-page-bg-grad-wrap');
@@ -2082,6 +2225,7 @@
         }
         linkSiteRange('pd-header-radius-range', 'pd-header-radius');
         linkSiteRange('pd-site-btn-radius-range', 'pd-site-btn-radius');
+        linkSiteRange('pd-surface-radius-range', 'pd-surface-radius');
         var navOrderHost = document.getElementById('pd-nav-order');
         if (navOrderHost) {
             navOrderHost.onclick = function (evt) {

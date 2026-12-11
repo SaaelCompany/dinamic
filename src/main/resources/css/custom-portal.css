@@ -15,7 +15,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     margin: 0;
     min-height: 100vh;
     color: var(--cp-ink, #102A33);
-    font-family: "Manrope", "Segoe UI", sans-serif;
+    font-family: var(--cp-font-body, "Manrope", "Segoe UI", sans-serif);
     background: var(--cp-page-bg,
         radial-gradient(1200px 700px at 12% -10%, rgba(31, 167, 160, 0.22), transparent 55%),
         radial-gradient(900px 600px at 100% 0%, rgba(16, 42, 51, 0.14), transparent 50%),
@@ -99,9 +99,9 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-create-section {
     margin: 0;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgba(16, 42, 51, 0.08);
-    border-radius: 22px;
+    background: var(--cp-surface, rgba(255, 255, 255, 0.92));
+    border: var(--cp-surface-border, 1px solid rgba(16, 42, 51, 0.08));
+    border-radius: var(--cp-radius, 22px);
     padding: clamp(1.25rem, 3vw, 1.85rem);
     box-shadow: 0 16px 40px rgba(16, 42, 51, 0.06);
 }
@@ -115,7 +115,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-create-head h2 {
     margin: 0 0 0.35rem;
-    font-family: "Manrope", "Segoe UI", sans-serif;
+    font-family: var(--cp-font-body, "Manrope", "Segoe UI", sans-serif);
     font-size: clamp(1.35rem, 2.2vw, 1.7rem);
     font-weight: 700;
     letter-spacing: -0.01em;
@@ -260,13 +260,13 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     place-items: center;
     background: linear-gradient(145deg, var(--cp-accent, #1FA7A0), #0B6E6A);
     color: #fff;
-    font-family: "Fraunces", Georgia, serif;
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
     font-weight: 700;
     font-size: 1.15rem;
 }
 
 .cp-brand-name {
-    font-family: "Fraunces", Georgia, serif;
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
     font-size: clamp(1.45rem, 2.4vw, 1.9rem);
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -527,7 +527,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-hero-brand {
-    font-family: "Fraunces", Georgia, serif;
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
     font-size: clamp(2.4rem, 6vw, 4.2rem);
     line-height: 0.98;
     letter-spacing: -0.03em;
@@ -553,7 +553,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-section h2 {
-    font-family: "Fraunces", Georgia, serif;
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
     font-size: 1.55rem;
     margin: 0 0 0.35rem;
     letter-spacing: -0.02em;
@@ -561,7 +561,8 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-section p.cp-lead {
     margin: 0 0 1.25rem;
-    opacity: 0.72;
+    color: var(--cp-muted, #5B6B73);
+    opacity: 1;
     max-width: 40rem;
 }
 
@@ -678,9 +679,9 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-panel {
-    background: rgba(255, 255, 255, 0.78);
-    border: 1px solid rgba(16, 42, 51, 0.08);
-    border-radius: 22px;
+    background: var(--cp-surface, rgba(255, 255, 255, 0.78));
+    border: var(--cp-surface-border, 1px solid rgba(16, 42, 51, 0.08));
+    border-radius: var(--cp-radius, 22px);
     padding: clamp(1.25rem, 3vw, 1.85rem);
     box-shadow: 0 16px 40px rgba(16, 42, 51, 0.06);
 }
@@ -762,7 +763,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-dyn-block h3 {
     margin: 0 0 0.85rem;
-    font-family: "Fraunces", Georgia, serif;
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
     font-size: 1.15rem;
 }
 
@@ -990,4 +991,50 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     .cp-hero-brand {
         font-size: clamp(1.8rem, 8vw, 2.6rem) !important;
     }
+}
+
+
+/* Theme density */
+body.cp-density-compact .cp-panel,
+body.cp-density-compact .cp-create-section {
+    padding: 0.9rem 1rem;
+    border-radius: calc(var(--cp-radius, 22px) * 0.7);
+}
+body.cp-density-compact .cp-section {
+    margin-top: 1.15rem;
+}
+body.cp-density-compact .cp-section h2 {
+    font-size: 1.25rem;
+}
+body.cp-density-compact .cp-tile {
+    padding: 0.85rem 0.95rem;
+    border-radius: calc(var(--cp-radius, 22px) * 0.65);
+}
+body.cp-density-compact .cp-request-row {
+    padding: 0.65rem 0.75rem;
+}
+body.cp-density-compact .cp-field label,
+body.cp-density-compact .cp-dyn-field > label {
+    margin-bottom: 0.25rem;
+}
+body.cp-density-compact .cp-form {
+    gap: 0.75rem;
+}
+
+.cp-panel,
+.cp-create-section {
+    background: var(--cp-surface, rgba(255, 255, 255, 0.92));
+    border: var(--cp-surface-border, 1px solid rgba(16, 42, 51, 0.08));
+    border-radius: var(--cp-radius, 22px);
+}
+
+.cp-btn-primary,
+.cp-btn.cp-btn-primary {
+    background: var(--cp-btn-bg, var(--cp-accent, #1FA7A0));
+    color: var(--cp-btn-color, #FFFFFF);
+}
+.cp-btn-primary:hover,
+.cp-btn.cp-btn-primary:hover {
+    background: var(--cp-btn-bg, var(--cp-accent, #1FA7A0));
+    filter: brightness(0.94);
 }

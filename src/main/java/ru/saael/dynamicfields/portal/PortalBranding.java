@@ -19,6 +19,13 @@ public class PortalBranding {
     public static final String DEFAULT_HEADER_BORDER = "1px solid rgba(16,42,51,0.08)";
     public static final int DEFAULT_HEADER_RADIUS = 16;
     public static final int DEFAULT_BUTTON_RADIUS = 999;
+    public static final String DEFAULT_FONT_BODY = "manrope";
+    public static final String DEFAULT_FONT_DISPLAY = "fraunces";
+    public static final String DEFAULT_SURFACE = "rgba(255,255,255,0.92)";
+    public static final String DEFAULT_SURFACE_BORDER = "1px solid rgba(16,42,51,0.08)";
+    public static final int DEFAULT_SURFACE_RADIUS = 22;
+    public static final String DEFAULT_MUTED = "#5B6B73";
+    public static final String DEFAULT_DENSITY = "comfortable";
 
     private String brandName = DEFAULT_BRAND;
     private String tagline = DEFAULT_TAGLINE;
@@ -39,6 +46,13 @@ public class PortalBranding {
     private boolean brandCompact;
     private boolean headerFitContent;
     private String navOrder = "portals,requests,profile";
+    private String fontBody = DEFAULT_FONT_BODY;
+    private String fontDisplay = DEFAULT_FONT_DISPLAY;
+    private String surfaceColor = DEFAULT_SURFACE;
+    private String surfaceBorder = DEFAULT_SURFACE_BORDER;
+    private int surfaceRadius = DEFAULT_SURFACE_RADIUS;
+    private String mutedColor = DEFAULT_MUTED;
+    private String density = DEFAULT_DENSITY;
 
     public String getBrandName() {
         return brandName;
@@ -190,5 +204,61 @@ public class PortalBranding {
 
     public void setNavOrder(String navOrder) {
         this.navOrder = navOrder;
+    }
+
+    public String getFontBody() {
+        return fontBody;
+    }
+
+    public void setFontBody(String fontBody) {
+        this.fontBody = fontBody;
+    }
+
+    public String getFontDisplay() {
+        return fontDisplay;
+    }
+
+    public void setFontDisplay(String fontDisplay) {
+        this.fontDisplay = fontDisplay;
+    }
+
+    public String getSurfaceColor() {
+        return surfaceColor;
+    }
+
+    public void setSurfaceColor(String surfaceColor) {
+        this.surfaceColor = surfaceColor;
+    }
+
+    public String getSurfaceBorder() {
+        return surfaceBorder;
+    }
+
+    public void setSurfaceBorder(String surfaceBorder) {
+        this.surfaceBorder = surfaceBorder;
+    }
+
+    public int getSurfaceRadius() {
+        return surfaceRadius;
+    }
+
+    public void setSurfaceRadius(int surfaceRadius) {
+        this.surfaceRadius = surfaceRadius;
+    }
+
+    public String getMutedColor() {
+        return mutedColor;
+    }
+
+    public void setMutedColor(String mutedColor) {
+        this.mutedColor = mutedColor;
+    }
+
+    public String getDensity() {
+        return density;
+    }
+
+    public void setDensity(String density) {
+        this.density = density;
     }
 }
