@@ -18,14 +18,18 @@ public final class LayoutSanitizer {
             "compact", "badges", "progress", "cards", "timeline", "status-strip",
             "plain", "portal", "when", "facts", "clock", "traffic"));
 
+    /** Placement on the custom portal (stock JSM zones are mapped in {@link #legacyZone}). */
     public static final List<String> ZONES = Collections.unmodifiableList(Arrays.asList(
+            "after-title", "after-details", "before-comments", "after-comments", "my-requests",
+            // Legacy stock-portal zones — accepted then remapped.
             "header", "under-title", "beside-status", "above-description", "above-activity",
-            "sidebar-top", "sidebar-bottom", "portal-panel", "request-footer", "my-requests", "custom"));
+            "sidebar-top", "sidebar-bottom", "portal-panel", "request-footer", "custom"));
 
     private static final List<String> TIME_MODES = Arrays.asList("remaining", "elapsed", "goal");
     private static final List<String> TIME_STYLES = Arrays.asList("largest", "precise", "spoken");
     private static final List<String> TEXT_SOURCES = Arrays.asList("portal", "jira");
     private static final List<String> METRIC_MODES = Arrays.asList("customer-visible", "all", "selected");
+    private static final List<String> THEMES = Arrays.asList("brand", "jira");
     private static final List<String> POSITIONS = Arrays.asList("before", "after", "prepend", "append");
 
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9_-]{1,40}$");
@@ -102,7 +106,7 @@ public final class LayoutSanitizer {
         PortalSlaLayout.Block block = new PortalSlaLayout.Block();
         block.id = cleanId(raw.id, usedIds);
         block.variant = enumValue(legacyVariant(raw.variant), VARIANTS, "compact", "bad-variant:" + index, errors);
-        block.zone = enumValue(raw.zone, ZONES, "sidebar-top", "bad-zone:" + index, errors);
+        block.zone = legacyZone(enumValue(raw.zone, ZONES, "after-details", "bad-zone:" + index, errors));
         block.title = cleanTitle(raw.title);
         block.collapsed = Boolean.valueOf(Boolean.TRUE.equals(raw.collapsed));
         block.showName = Boolean.valueOf(raw.showName == null ? !"compact".equals(block.variant) && !"status-strip".equals(block.variant) : raw.showName.booleanValue());
@@ -113,21 +117,18 @@ public final class LayoutSanitizer {
         block.timeStyle = enumValue(raw.timeStyle, TIME_STYLES, "largest", "bad-time-style:" + index, errors);
         block.textSource = enumValue(raw.textSource, TEXT_SOURCES, "portal", "bad-text-source:" + index, errors);
         block.metricMode = enumValue(raw.metricMode, METRIC_MODES, "customer-visible", "bad-metric-mode:" + index, errors);
+        block.theme = enumValue(raw.theme, THEMES, "brand", "bad-theme:" + index, errors);
         block.metricIds = cleanMetricIds(raw.metricIds, index, errors);
         block.riskPercent = Integer.valueOf(clampInt(raw.riskPercent, 20, 1, 90));
         block.refreshSeconds = Integer.valueOf(clampInt(raw.refreshSeconds, 60, 15, 600));
         block.hideWhenEmpty = Boolean.valueOf(raw.hideWhenEmpty == null || raw.hideWhenEmpty.booleanValue());
-        block.customPosition = enumValue(raw.customPosition, POSITIONS, "after", "bad-position:" + index, errors);
-        block.customSelector = cleanSelector(raw.customSelector, false);
-        if ("custom".equals(block.zone)) {
-            if (block.customSelector.length() == 0 || !SELECTOR.matcher(block.customSelector).matches()) {
-                errors.add("custom-selector:" + index);
-                block.customSelector = "";
-            }
-        } else if (block.customSelector.length() > 0 && !SELECTOR.matcher(block.customSelector).matches()) {
-            errors.add("bad-selector:" + index);
-            block.customSelector = "";
+        block.showInList = Boolean.valueOf(raw.showInList == null || raw.showInList.booleanValue());
+        if ("my-requests".equals(block.zone)) {
+            block.showInList = Boolean.TRUE;
         }
+        block.customPosition = enumValue(raw.customPosition, POSITIONS, "after", "bad-position:" + index, errors);
+        // Custom CSS selectors targeted the stock JSM DOM; the parallel portal uses fixed slots.
+        block.customSelector = "";
         return block;
     }
 
@@ -136,6 +137,25 @@ public final class LayoutSanitizer {
             return "portal";
         }
         return value;
+    }
+
+    private static String legacyZone(String zone) {
+        if (zone == null || zone.length() == 0) {
+            return "after-details";
+        }
+        if ("after-title".equals(zone) || "after-details".equals(zone)
+                || "before-comments".equals(zone) || "after-comments".equals(zone)
+                || "my-requests".equals(zone)) {
+            return zone;
+        }
+        if ("under-title".equals(zone) || "header".equals(zone) || "beside-status".equals(zone)) {
+            return "after-title";
+        }
+        if ("above-activity".equals(zone) || "request-footer".equals(zone)) {
+            return "before-comments";
+        }
+        // sidebar-*, portal-panel, above-description, custom, …
+        return "after-details";
     }
 
     private static String enumValue(String value, List<String> allowed, String fallback, String code, List<String> errors) {

@@ -338,6 +338,10 @@ public class PortalSlaService {
         return issue;
     }
 
+    /**
+     * Custom portal uses fixed slots (after-title / after-details / …), not stock JSM CSS selectors.
+     * Keep one block, drop leftover stock-portal selector maps, leave zone as the designer chose.
+     */
     private void lockPlacement(PortalSlaLayout layout) {
         if (layout == null) {
             return;
@@ -358,7 +362,6 @@ public class PortalSlaService {
             if (block == null) {
                 continue;
             }
-            block.zone = "sidebar-bottom";
             block.customSelector = "";
             block.customPosition = "after";
         }

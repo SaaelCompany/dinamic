@@ -434,6 +434,11 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     margin-top: 1.1rem;
 }
 
+.cp-sla-host:empty,
+.cp-sla-host[style*="display: none"] {
+    margin: 0;
+}
+
 .cp-sla-host .psla-block {
     margin: 0;
 }
@@ -449,6 +454,48 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-sla-inline .psla-block {
     margin: 0;
     box-shadow: none;
+}
+
+/* SLA theme: brand — follow portal accent/ink from :root / branding */
+.psla-theme-brand {
+    color: var(--cp-ink, #102A33);
+}
+
+.psla-theme-brand .psla-head,
+.psla-theme-brand .psla-portal-name,
+.psla-theme-brand .psla-name,
+.psla-theme-brand .psla-time {
+    color: var(--cp-ink, #102A33);
+}
+
+.psla-theme-brand .psla-state-running .psla-time,
+.psla-theme-brand .psla-time.psla-state-running,
+.psla-theme-brand .psla-state-met .psla-time,
+.psla-theme-brand .psla-fill.psla-state-running,
+.psla-theme-brand .psla-fill.psla-state-met,
+.psla-theme-brand .psla-dot.psla-state-running,
+.psla-theme-brand .psla-dot.psla-state-met {
+    color: var(--cp-accent, #1FA7A0);
+}
+
+.psla-theme-brand .psla-fill.psla-state-running,
+.psla-theme-brand .psla-fill.psla-state-met {
+    background: var(--cp-accent, #1FA7A0);
+}
+
+.psla-theme-brand .psla-dot.psla-state-running,
+.psla-theme-brand .psla-dot.psla-state-met {
+    background: var(--cp-accent, #1FA7A0);
+}
+
+.psla-theme-brand .psla-badge.psla-state-running,
+.psla-theme-brand .psla-badge.psla-state-met {
+    background: color-mix(in srgb, var(--cp-accent, #1FA7A0) 18%, white);
+    color: var(--cp-ink, #102A33);
+}
+
+.psla-theme-brand .psla-head:hover {
+    background: color-mix(in srgb, var(--cp-accent, #1FA7A0) 10%, white);
 }
 
 .cp-hero {

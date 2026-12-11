@@ -857,7 +857,7 @@
             blocks: [{
                 id: 'sla-main',
                 variant: 'portal',
-                zone: 'sidebar-bottom',
+                zone: 'after-details',
                 title: 'SLA',
                 collapsed: false,
                 showName: true,
@@ -872,6 +872,8 @@
                 riskPercent: 20,
                 refreshSeconds: 60,
                 hideWhenEmpty: false,
+                showInList: true,
+                theme: 'brand',
                 customSelector: '',
                 customPosition: 'after'
             }],
@@ -892,13 +894,30 @@
     function slaEditorHtml() {
         var block = ensureSlaLayout();
         var html = '<div class="pd-panel-title" style="margin-top:0.85rem">SLA на портале</div>';
-        html += '<p class="pd-status">Общие настройки для всех проектов. На кастомном портале блок виден '
-            + 'на карточке заявки (под деталями) и в списке «Мои заявки». Режим «Только отмеченные на портале» '
-            + 'показывает только метрики JSM с галкой Display on customer portal.</p>';
+        html += '<p class="pd-status">Общие настройки для всех проектов. Позицию и вид задаёте здесь; '
+            + 'цвета темы «Бренд портала» берутся из блока «Бренд». Режим «Только отмеченные на портале» — '
+            + 'метрики JSM с галкой Display on customer portal.</p>';
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-enabled"'
             + (slaLayout.enabled ? ' checked' : '') + '/> Показывать SLA клиентам</label></div>';
         html += field('Заголовок', '<input class="text" type="text" id="pd-sla-title" value="'
             + esc(block.title || 'SLA') + '"/>');
+        html += field('Где на карточке заявки',
+            '<select class="select" id="pd-sla-zone">'
+            + slaOption('after-title', 'Под заголовком', block.zone)
+            + slaOption('after-details', 'Под деталями', block.zone)
+            + slaOption('before-comments', 'Перед комментариями', block.zone)
+            + slaOption('after-comments', 'После комментариев', block.zone)
+            + slaOption('my-requests', 'Только в «Мои заявки»', block.zone)
+            + '</select>');
+        html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-in-list"'
+            + (block.showInList !== false ? ' checked' : '')
+            + (block.zone === 'my-requests' ? ' disabled' : '')
+            + '/> Также в списке «Мои заявки»</label></div>';
+        html += field('Тема оформления',
+            '<select class="select" id="pd-sla-theme">'
+            + slaOption('brand', 'Бренд портала (accent / ink)', block.theme || 'brand')
+            + slaOption('jira', 'Классический Jira', block.theme)
+            + '</select>');
         html += field('Как показывать',
             '<select class="select" id="pd-sla-variant">'
             + slaOption('portal', 'Как в портале', block.variant)
@@ -1002,7 +1021,13 @@
         block.showBreachTime = !!document.getElementById('pd-sla-breach').checked;
         block.collapsed = !!document.getElementById('pd-sla-collapsed').checked;
         block.hideWhenEmpty = !!document.getElementById('pd-sla-hide-empty').checked;
-        block.zone = 'sidebar-bottom';
+        block.zone = val('pd-sla-zone') || 'after-details';
+        block.theme = val('pd-sla-theme') || 'brand';
+        block.showInList = block.zone === 'my-requests'
+            ? true
+            : !!document.getElementById('pd-sla-in-list').checked;
+        block.customSelector = '';
+        block.customPosition = 'after';
         block.metricIds = block.metricIds || [];
         slaDirty = true;
     }
@@ -1013,10 +1038,18 @@
         }
         function onSla() {
             readSlaFromForm();
+            var list = document.getElementById('pd-sla-in-list');
+            if (list) {
+                list.disabled = (val('pd-sla-zone') || '') === 'my-requests';
+                if (list.disabled) {
+                    list.checked = true;
+                }
+            }
             dirty = true;
         }
-        ['pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-metric-mode', 'pd-sla-time-mode',
-            'pd-sla-time-style', 'pd-sla-text-source', 'pd-sla-risk', 'pd-sla-refresh', 'pd-sla-hpd', 'pd-sla-dpw',
+        ['pd-sla-enabled', 'pd-sla-title', 'pd-sla-zone', 'pd-sla-in-list', 'pd-sla-theme', 'pd-sla-variant',
+            'pd-sla-metric-mode', 'pd-sla-time-mode', 'pd-sla-time-style', 'pd-sla-text-source',
+            'pd-sla-risk', 'pd-sla-refresh', 'pd-sla-hpd', 'pd-sla-dpw',
             'pd-sla-show-name', 'pd-sla-pause', 'pd-sla-breach', 'pd-sla-collapsed', 'pd-sla-hide-empty']
             .forEach(function (id) {
                 var node = document.getElementById(id);

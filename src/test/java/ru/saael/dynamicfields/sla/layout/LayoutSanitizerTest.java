@@ -32,7 +32,9 @@ public class LayoutSanitizerTest {
         assertEquals(1, result.layout.blocks.size());
         PortalSlaLayout.Block block = result.layout.blocks.get(0);
         assertEquals("portal", block.variant);
-        assertEquals("sidebar-bottom", block.zone);
+        assertEquals("after-details", block.zone);
+        assertEquals("brand", block.theme);
+        assertTrue(block.showInList.booleanValue());
         assertEquals("SLA", block.title);
         assertTrue(block.showName.booleanValue());
         assertFalse(block.showStatus.booleanValue());
@@ -44,7 +46,7 @@ public class LayoutSanitizerTest {
     }
 
     @Test
-    public void rejectsUnknownVariantAndUnsafeSelector() {
+    public void rejectsUnknownVariantAndMapsLegacyZone() {
         PortalSlaLayout layout = new PortalSlaLayout();
         layout.enabled = Boolean.TRUE;
         PortalSlaLayout.Block block = new PortalSlaLayout.Block();
@@ -52,6 +54,7 @@ public class LayoutSanitizerTest {
         block.zone = "custom";
         block.title = "<script>alert(1)</script>SLA";
         block.customSelector = "div <script>";
+        block.theme = "neon";
         block.metricIds = Arrays.asList(Integer.valueOf(3), Integer.valueOf(-1), Integer.valueOf(3));
         layout.blocks = Collections.singletonList(block);
 
@@ -59,10 +62,32 @@ public class LayoutSanitizerTest {
 
         assertFalse(result.ok());
         assertTrue(result.errors.contains("bad-variant:0"));
-        assertTrue(result.errors.contains("custom-selector:0"));
+        assertTrue(result.errors.contains("bad-theme:0"));
         assertTrue(result.errors.contains("bad-metric-id:0"));
+        assertEquals("after-details", result.layout.blocks.get(0).zone);
+        assertEquals("", result.layout.blocks.get(0).customSelector);
+        assertEquals("brand", result.layout.blocks.get(0).theme);
         assertEquals("scriptalert(1)/scriptSLA", result.layout.blocks.get(0).title);
         assertEquals(Collections.singletonList(Integer.valueOf(3)), result.layout.blocks.get(0).metricIds);
+    }
+
+    @Test
+    public void acceptsCustomPortalPlacement() {
+        PortalSlaLayout layout = new PortalSlaLayout();
+        layout.enabled = Boolean.TRUE;
+        PortalSlaLayout.Block block = new PortalSlaLayout.Block();
+        block.variant = "portal";
+        block.zone = "before-comments";
+        block.theme = "jira";
+        block.showInList = Boolean.FALSE;
+        layout.blocks = Collections.singletonList(block);
+
+        LayoutSanitizer.Result result = LayoutSanitizer.sanitize(layout);
+
+        assertTrue(result.ok());
+        assertEquals("before-comments", result.layout.blocks.get(0).zone);
+        assertEquals("jira", result.layout.blocks.get(0).theme);
+        assertFalse(result.layout.blocks.get(0).showInList.booleanValue());
     }
 
     @Test

@@ -34,6 +34,10 @@ public class PortalSlaLayout {
         public Integer riskPercent;
         public Integer refreshSeconds;
         public Boolean hideWhenEmpty;
+        /** When true (default), also render a dense strip on «Мои заявки». */
+        public Boolean showInList;
+        /** Visual theme: brand (portal colors) or jira (classic AUI). */
+        public String theme;
         public String customSelector;
         public String customPosition;
     }
