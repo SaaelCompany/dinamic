@@ -798,13 +798,6 @@
             + '" aria-live="polite"></div>';
     }
 
-    function requestSlaHostsHtml() {
-        return slaSlot('after-title')
-            + slaSlot('after-details')
-            + slaSlot('before-comments')
-            + slaSlot('after-comments');
-    }
-
     function resolveRequestSlaHost(model) {
         var zone = 'after-details';
         if (model && model.blocks && model.blocks[0] && model.blocks[0].zone
