@@ -376,14 +376,34 @@
     function fitZoom() {
         var wrap = document.querySelector('.pd-canvas-wrap');
         var aw = doc.artboardWidth || 1200;
+        var ah = doc.artboardHeight || 900;
         if (!wrap) {
-            zoom = 0.7;
+            zoom = 0.55;
             return;
         }
-        var avail = Math.max(180, wrap.clientWidth - 32);
-        zoom = Math.max(0.2, Math.min(1, avail / aw));
+        // Leave room for dock, HUD and side margins so the whole board fits on screen.
+        var availW = Math.max(160, wrap.clientWidth - 48);
+        var availH = Math.max(160, wrap.clientHeight - 96);
+        var byW = availW / aw;
+        var byH = availH / ah;
+        zoom = Math.max(0.15, Math.min(0.85, Math.min(byW, byH)));
         fitMode = true;
         updateZoomLabel();
+    }
+
+    function applyWheelZoom(evt) {
+        if (!evt) {
+            return;
+        }
+        evt.preventDefault();
+        fitMode = false;
+        var step = evt.deltaY > 0 ? -0.05 : 0.05;
+        // Some mice report large deltas — keep steps small.
+        if (Math.abs(evt.deltaY) > 80) {
+            step = evt.deltaY > 0 ? -0.08 : 0.08;
+        }
+        zoom = Math.max(0.15, Math.min(1.5, Math.round((zoom + step) * 100) / 100));
+        renderCanvas();
     }
 
     function setPropsOpen(open) {
@@ -511,7 +531,7 @@
             ['rect', 'Прямоуг.'],
             ['image', 'Картинка'],
             ['button', 'Кнопка'],
-            ['nav', 'Навигация'],
+            ['nav', 'Нав.'],
             ['portalGrid', 'Порталы'],
             ['requestTypeGrid', 'Типы'],
             ['createForm', 'Форма'],
@@ -3052,6 +3072,14 @@
             fitZoom();
             renderCanvas();
         });
+        var canvasWrap = document.querySelector('.pd-canvas-wrap');
+        if (canvasWrap && canvasWrap.addEventListener) {
+            try {
+                canvasWrap.addEventListener('wheel', applyWheelZoom, { passive: false });
+            } catch (wheelErr) {
+                canvasWrap.addEventListener('wheel', applyWheelZoom, false);
+            }
+        }
         window.addEventListener('resize', function () {
             if (fitMode) {
                 fitZoom();

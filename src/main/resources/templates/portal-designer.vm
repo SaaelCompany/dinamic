@@ -5,10 +5,21 @@
     <meta name="admin.active.section" content="admin_plugins_menu/dynamic-fields-section">
     <meta name="admin.active.tab" content="portal-designer-admin-link">
     <style type="text/css">
-        /* Give layout C more vertical room inside atl.admin */
+        /* Compact atl.admin chrome so the designer fits one viewport */
         #content > .aui-page-panel { margin-top: 0; }
-        .pd-designer-page .aui-page-header { margin-bottom: 8px; }
-        .pd-designer-page .aui-page-panel-content { padding-top: 8px; }
+        .pd-designer-page .aui-page-header {
+            margin: 0 0 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+        }
+        .pd-designer-page .aui-page-header h1 {
+            font-size: 16px;
+            margin: 0;
+        }
+        .pd-designer-page .aui-page-panel-content {
+            padding-top: 4px;
+            padding-bottom: 4px;
+        }
     </style>
 </head>
 <body class="pd-designer-page">
