@@ -186,6 +186,40 @@
         return doc;
     }
 
+    function ensureRequestSlaLayout(doc) {
+        if (!doc || !doc.pages || !doc.pages.request) {
+            return doc;
+        }
+        var page = doc.pages.request;
+        if (!page.elements) {
+            page.elements = [];
+        }
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            if (page.elements[i] && page.elements[i].type === 'slaBlock') {
+                return doc;
+            }
+        }
+        page.elements.push({
+            id: 'slaBlock-25-820',
+            type: 'slaBlock',
+            name: 'SLA',
+            x: 820,
+            y: 108,
+            w: 340,
+            h: 280,
+            z: 25,
+            locked: false,
+            hidden: false,
+            props: {
+                title: 'SLA',
+                borderRadius: 16,
+                background: 'rgba(255,255,255,0.92)'
+            }
+        });
+        return doc;
+    }
+
     function loadLayout(cb) {
         if (layoutDoc) {
             cb(layoutDoc);
@@ -194,7 +228,7 @@
         getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
             if (status >= 200 && status < 300) {
                 try {
-                    layoutDoc = ensureProfileLayout(JSON.parse(text));
+                    layoutDoc = ensureRequestSlaLayout(ensureProfileLayout(JSON.parse(text)));
                 } catch (e) {
                     layoutDoc = null;
                 }
@@ -788,7 +822,29 @@
     }
 
     function isArtboardWidget(type) {
-        return isFlowWidget(type);
+        return isFlowWidget(type) || type === 'slaBlock';
+    }
+
+    function pageHasArtboardNav(pageName) {
+        var els = pageElements(pageName);
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'nav' && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function pageHasSlaCanvas(pageName) {
+        var els = pageElements(pageName);
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'slaBlock' && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function navKeyForRoute(name) {
@@ -877,21 +933,22 @@
                     collapsed: false,
                     hideWhenEmpty: true
                 });
-            } else if (block.zone === 'in-details') {
+            } else if (block.zone === 'in-details' || host.getAttribute('data-cp-sla-slot') === 'canvas') {
                 renderBlock = cloneSlaBlock(block, { collapsed: false });
             }
+            var onCanvas = host.getAttribute('data-cp-sla-slot') === 'canvas';
             var mount = document.createElement('div');
             if (window.PortalSlaRender.render(mount, renderBlock, model, {
                 editor: false,
                 dense: !!dense,
-                embed: !dense && block.zone === 'in-details'
+                embed: !dense && (block.zone === 'in-details' || onCanvas)
             })) {
                 while (mount.firstChild) {
                     var node = mount.firstChild;
                     if (node.nodeType === 1) {
                         node.className = (node.className || '')
                             + ' psla-theme-' + slaBlockTheme(block)
-                            + (block.zone === 'in-details' && !dense ? ' psla-embed' : '');
+                            + ((!dense && (block.zone === 'in-details' || onCanvas)) ? ' psla-embed' : '');
                     }
                     host.appendChild(node);
                 }
@@ -906,13 +963,25 @@
     }
 
     function resolveRequestSlaHost(model) {
+        // Canvas slaBlock on the artboard wins over legacy zone slots.
+        var canvas = document.querySelector('.cp-sla-canvas[data-cp-sla-slot="canvas"]')
+            || document.querySelector('.cp-layout-el[data-type="slaBlock"] .cp-sla-canvas');
+        var hosts = document.querySelectorAll('.cp-sla-host[data-cp-sla-slot], .cp-sla-canvas[data-cp-sla-slot]');
+        var i;
+        if (canvas) {
+            for (i = 0; i < hosts.length; i++) {
+                if (hosts[i] !== canvas) {
+                    clear(hosts[i]);
+                    hosts[i].style.display = 'none';
+                }
+            }
+            return canvas;
+        }
         var zone = 'in-details';
         if (model && model.blocks && model.blocks[0] && model.blocks[0].zone
-                && model.blocks[0].zone !== 'my-requests') {
+                && model.blocks[0].zone !== 'my-requests' && model.blocks[0].zone !== 'canvas') {
             zone = model.blocks[0].zone;
         }
-        var hosts = document.querySelectorAll('.cp-sla-host[data-cp-sla-slot]');
-        var i;
         var chosen = null;
         for (i = 0; i < hosts.length; i++) {
             if (hosts[i].getAttribute('data-cp-sla-slot') === zone) {
@@ -1082,8 +1151,7 @@
     }
 
     function skipAbsoluteAtRuntime(el) {
-        // Sticky app chrome is rebuilt from branding — artboard "nav" is a design guide only.
-        return !el || el.hidden || el.type === 'nav';
+        return !el || el.hidden;
     }
 
     /**
@@ -1116,8 +1184,8 @@
         if (minY == null) {
             minY = 0;
         }
-        // Pull content up after skipping the designer nav band.
-        var shift = Math.max(0, minY - 24);
+        // Exact designer coords when nav is on the artboard; otherwise pull up after the old sticky band.
+        var shift = pageHasArtboardNav(pageName) ? 0 : Math.max(0, minY - 24);
 
         for (i = 0; i < els.length; i++) {
             var elItem = els[i];
@@ -1168,12 +1236,16 @@
         var widgetHtml = typeof bodyOrWidgets === 'string' ? null : bodyOrWidgets;
         var bodyHtml = typeof bodyOrWidgets === 'string' ? bodyOrWidgets : null;
         var layout = widgetHtml ? renderLayoutShell(pageName, widgetHtml) : renderLayoutShell(pageName, {});
+        // If the page designs a nav layer, that is the header (Figma contract). Else sticky branding chrome.
+        var header = pageHasArtboardNav(pageName) ? '' : appHeader(opts);
         if (layout && widgetHtml) {
-            render('<div class="cp-shell cp-shell-single">' + appHeader(opts) + layout + '</div>');
+            render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '">'
+                + header + layout + '</div>');
             return true;
         }
         if (layout && bodyHtml) {
-            render('<div class="cp-shell cp-shell-single">' + appHeader(opts) + layout + '</div>');
+            render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '">'
+                + header + layout + '</div>');
             return true;
         }
         return false;
@@ -1182,9 +1254,46 @@
     function layoutElementHtml(el, widgetHtml) {
         var p = el.props || {};
         if (el.type === 'nav') {
-            return '';
+            if (window.PortalWidgets && window.PortalWidgets.renderNav) {
+                return window.PortalWidgets.renderNav({
+                    brandName: brandName,
+                    logoUrl: logoUrl && safeUrl(logoUrl),
+                    showBrandName: branding.showBrandName !== false,
+                    navOrder: branding.navOrder,
+                    userName: userName,
+                    active: navKeyForRoute(state.route && state.route.name),
+                    borderRadius: p.borderRadius,
+                    background: p.background || branding.headerBackground,
+                    color: p.color || branding.headerColor,
+                    border: p.border || branding.headerBorder,
+                    buttonRadius: p.buttonRadius != null ? p.buttonRadius : branding.buttonRadius,
+                    buttonBackground: p.buttonBackground || branding.buttonBackground || branding.accentColor,
+                    buttonColor: p.buttonColor || branding.buttonColor || '#FFFFFF',
+                    accent: branding.accentColor
+                });
+            }
+            return appHeader({ nav: navKeyForRoute(state.route && state.route.name) });
+        }
+        if (el.type === 'slaBlock') {
+            if (window.PortalWidgets && window.PortalWidgets.renderSlaBlock) {
+                return window.PortalWidgets.renderSlaBlock({
+                    title: p.title || 'SLA',
+                    hostOnly: true
+                });
+            }
+            return '<div class="cp-sla-canvas" data-cp-sla-slot="canvas" aria-live="polite"></div>';
         }
         if (el.type === 'hero') {
+            if (window.PortalWidgets && window.PortalWidgets.renderHero) {
+                return window.PortalWidgets.renderHero({
+                    title: p.useBrand !== false ? brandName : (p.title || brandName),
+                    subtitle: p.useBrand !== false ? tagline : (p.subtitle || ''),
+                    background: p.background || '',
+                    color: p.color || '#fff',
+                    borderRadius: p.borderRadius != null ? p.borderRadius : 28,
+                    padding: p.padding != null ? p.padding : 36
+                });
+            }
             var title = p.useBrand !== false ? brandName : (p.title || brandName);
             var sub = p.useBrand !== false ? tagline : (p.subtitle || '');
             return '<section class="cp-hero" style="border-radius:' + (p.borderRadius || 28) + 'px;background:'
@@ -2688,33 +2797,34 @@
                             +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
                             +   '<div id="cp-comment-status"></div>'
                             + '</form>';
-                        var html = window.PortalWidgets
-                            ? window.PortalWidgets.renderRequestDetail({
-                                title: title,
-                                data: {
-                                    issueKey: item.issueKey || issueKey,
-                                    summary: title,
-                                    description: descriptionText || ''
-                                },
-                                detailsHtml: details,
-                                commentsHtml: commentsHtml,
-                                formHtml: formHtml,
-                                afterTitleHtml: slaSlot('after-title'),
-                                inDetailsHtml: slaSlot('in-details'),
-                                afterDetailsHtml: slaSlot('after-details'),
-                                beforeCommentsHtml: slaSlot('before-comments'),
-                                afterCommentsHtml: slaSlot('after-comments')
-                            })
-                            : (''
-                                + '<div class="cp-widget-body cp-request-widget">'
-                                +   '<h2>' + escapeHtml(title) + '</h2>'
-                                +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
-                                +   commentsHtml + formHtml
-                                + '</div>');
                         loadLayout(function () {
                             if (!isCurrentRoute(seq, 'request')) {
                                 return;
                             }
+                            var useCanvasSla = pageHasSlaCanvas('request');
+                            var html = window.PortalWidgets
+                                ? window.PortalWidgets.renderRequestDetail({
+                                    title: title,
+                                    data: {
+                                        issueKey: item.issueKey || issueKey,
+                                        summary: title,
+                                        description: descriptionText || ''
+                                    },
+                                    detailsHtml: details,
+                                    commentsHtml: commentsHtml,
+                                    formHtml: formHtml,
+                                    afterTitleHtml: useCanvasSla ? '' : slaSlot('after-title'),
+                                    inDetailsHtml: useCanvasSla ? '' : slaSlot('in-details'),
+                                    afterDetailsHtml: useCanvasSla ? '' : slaSlot('after-details'),
+                                    beforeCommentsHtml: useCanvasSla ? '' : slaSlot('before-comments'),
+                                    afterCommentsHtml: useCanvasSla ? '' : slaSlot('after-comments')
+                                })
+                                : (''
+                                    + '<div class="cp-widget-body cp-request-widget">'
+                                    +   '<h2>' + escapeHtml(title) + '</h2>'
+                                    +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                                    +   commentsHtml + formHtml
+                                    + '</div>');
                             if (!present('request', { requestDetail: html }, { nav: 'requests' })) {
                                 render(shell(html, { nav: 'requests' }));
                             }

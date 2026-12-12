@@ -48,7 +48,8 @@
         createForm: 'Форма заявки',
         requestList: 'Список заявок',
         requestDetail: 'Карточка заявки',
-        profileCard: 'Карточка профиля'
+        profileCard: 'Карточка профиля',
+        slaBlock: 'SLA'
     };
 
     /** Same stacks as custom-portal.js — preview must match the live portal. */
@@ -220,9 +221,14 @@
                         borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
                         buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
                     }),
-                    block('requestDetail', 40, 108, 1120, 760, 20, {
+                    block('requestDetail', 40, 108, 760, 760, 20, {
                         borderRadius: 16, background: 'rgba(255,255,255,0.92)',
                         title: 'DEMO-123 Не печатает принтер'
+                    }),
+                    block('slaBlock', 820, 108, 340, 280, 25, {
+                        title: 'SLA',
+                        borderRadius: 16,
+                        background: 'rgba(255,255,255,0.92)'
                     })
                 ] },
                 profile: { elements: [
@@ -248,6 +254,28 @@
         if (!page || !page.elements || !page.elements.length) {
             layout.pages.profile = starterTemplate().pages.profile;
         }
+        return layout;
+    }
+
+    function ensureRequestSlaBlock(layout) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        if (!page.elements) {
+            page.elements = [];
+        }
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            if (page.elements[i] && page.elements[i].type === 'slaBlock') {
+                return layout;
+            }
+        }
+        page.elements.push(block('slaBlock', 820, 108, 340, 280, 25, {
+            title: 'SLA',
+            borderRadius: 16,
+            background: 'rgba(255,255,255,0.92)'
+        }));
         return layout;
     }
 
@@ -544,6 +572,7 @@
             ['createForm', 'Форма'],
             ['requestList', 'Заявки'],
             ['requestDetail', 'Карточка'],
+            ['slaBlock', 'SLA'],
             ['profileCard', 'Профиль']
         ];
         var html = '';
@@ -752,53 +781,41 @@
         var p = propsOf(el);
         if (el.type === 'nav') {
             applyChromeToNavProps(p);
-            var logo = branding.logoUrl
-                ? '<img src="' + esc(branding.logoUrl) + '" alt=""/>'
-                : '<span class="pd-brand-mark" style="width:28px;height:28px;border-radius:8px;background:'
-                    + esc(branding.accentColor || '#0052CC') + '">'
-                    + esc((branding.brandName || 'B').charAt(0)) + '</span>';
-            var btnRadius = p.buttonRadius != null ? p.buttonRadius : 999;
-            var btnBg = p.buttonBackground || branding.accentColor || '#0052CC';
-            var btnColor = p.buttonColor || '#FFFFFF';
-            var idleBg = 'rgba(255,255,255,0.7)';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.style.color = p.color || '#172B4D';
-            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.border = p.border || '1px solid rgba(16,42,51,0.08)';
+            node.style.background = 'transparent';
+            node.style.padding = '0';
             node.style.overflow = 'hidden';
-            node.style.padding = '0 14px';
-            var brandLabel = branding.showBrandName === false
-                ? ''
-                : '<strong>' + esc(branding.brandName || 'Niout Help') + '</strong>';
-            var idlePill = 'border-radius:' + btnRadius + 'px;background:rgba(16,42,51,0.06)';
-            var activePill = 'border-radius:' + btnRadius + 'px;background:' + esc(btnBg) + ';color:' + esc(btnColor);
-            var linkMap = {
-                portals: '<span class="pd-nav-pill pd-nav-pill-active" style="' + activePill + '">Порталы</span>',
-                requests: '<span class="pd-nav-pill" style="' + idlePill + '">Мои заявки</span>',
-                profile: '<span class="pd-nav-pill pd-nav-user" style="' + idlePill + '" title="Профиль">Иван Петров</span>'
-            };
-            var order = String(branding.navOrder || 'portals,requests,profile').split(',');
-            var navBits = '';
-            var oi;
-            var seen = {};
-            for (oi = 0; oi < order.length; oi++) {
-                var ok = String(order[oi] || '').trim().toLowerCase();
-                if (linkMap[ok] && !seen[ok]) {
-                    seen[ok] = true;
-                    navBits += linkMap[ok];
-                }
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            if (window.PortalWidgets && window.PortalWidgets.renderNav) {
+                node.innerHTML = window.PortalWidgets.renderNav({
+                    preview: true,
+                    brandName: branding.brandName || 'Niout Help',
+                    logoUrl: branding.logoUrl || '',
+                    showBrandName: branding.showBrandName !== false,
+                    navOrder: branding.navOrder,
+                    userName: 'Иван Петров',
+                    active: 'home',
+                    borderRadius: p.borderRadius,
+                    background: p.background || branding.headerBackground || 'rgba(255,255,255,0.92)',
+                    color: p.color || branding.headerColor || '#172B4D',
+                    border: p.border || branding.headerBorder || '1px solid rgba(16,42,51,0.08)',
+                    buttonRadius: p.buttonRadius,
+                    buttonBackground: p.buttonBackground || branding.accentColor || '#0052CC',
+                    buttonColor: p.buttonColor || '#FFFFFF',
+                    accent: branding.accentColor || '#0052CC'
+                });
+            } else {
+                node.textContent = 'Навигация';
             }
-            ['portals', 'requests', 'profile'].forEach(function (k) {
-                if (!seen[k]) {
-                    navBits += linkMap[k];
-                }
-            });
-            if (branding.brandCompact) {
-                node.style.padding = '0 10px';
-            }
-            node.innerHTML = ''
-                + '<div class="pd-nav-brand">' + logo + brandLabel + '</div>'
-                + '<div class="pd-nav-links">' + navBits + '</div>';
+            return;
+        }
+        if (el.type === 'slaBlock') {
+            node.className += ' pd-el-widget pd-el-shared pd-el-sla';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.style.overflow = 'auto';
+            node.innerHTML = window.PortalWidgets && window.PortalWidgets.renderSlaBlock
+                ? window.PortalWidgets.renderSlaBlock({ title: p.title || 'SLA', preview: true })
+                : '<p>SLA</p>';
             return;
         }
         if (el.type === 'hero') {
@@ -1710,7 +1727,8 @@
             html += field('Текст', '<textarea class="pd-input pd-textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
         }
         if (el.type === 'nav') {
-            html += '<p class="pd-status">Стили шапки задаются в блоке «Бренд» выше и применяются ко всем страницам. Имя пользователя открывает страницу «Профиль».</p>';
+            html += '<p class="pd-status">Слой «Навигация» ставится на портал по x/y/w/h. Цвета кнопок/фона — здесь или в «Бренд». '
+                + 'Если nav скрыт — портал покажет sticky-шапку из бренда.</p>';
         }
         if (el.type === 'hero') {
             html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-brand"'
@@ -1719,8 +1737,12 @@
             html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
         }
         if (el.type === 'requestDetail' || el.type === 'requestList' || el.type === 'createForm'
-                || el.type === 'profileCard') {
+                || el.type === 'profileCard' || el.type === 'slaBlock') {
             html += field('Заголовок', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+        }
+        if (el.type === 'slaBlock') {
+            html += '<p class="pd-status">Блок SLA на холсте: живые метрики рисуются сюда. Зоны в панели SLA '
+                + 'игнорируются, если на странице есть этот слой.</p>';
         }
         if (el.type === 'profileCard') {
             html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
@@ -2897,6 +2919,13 @@
                     lead: 'Данные вашей учётной записи в Jira.',
                     borderRadius: 16, background: 'rgba(255,255,255,0.92)'
                 }
+            },
+            slaBlock: {
+                w: 340, h: 280, props: {
+                    title: 'SLA',
+                    borderRadius: 16,
+                    background: 'rgba(255,255,255,0.92)'
+                }
             }
         };
         var conf = defaults[type] || { w: 200, h: 80, props: {} };
@@ -3046,7 +3075,7 @@
                 branding = savedBrand;
             }
             putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
-                doc = ensureProfilePage(safeParse(text, doc) || doc);
+                doc = ensureRequestSlaBlock(ensureProfilePage(safeParse(text, doc) || doc));
                 saveSlaConfig(function () {
                     dirty = false;
                     renderCanvas();
@@ -3239,7 +3268,7 @@
         if (!doc || !doc.pages || isBlank(doc)) {
             doc = starterTemplate();
         }
-        ensureProfilePage(doc);
+        ensureRequestSlaBlock(ensureProfilePage(doc));
         hydrateBrandingChromeFromNav();
         syncChromeToAllPages();
         shell();

@@ -149,7 +149,8 @@ public class PortalLayoutService {
             ));
             pages.put("request", page(
                     el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("requestDetail", 40, 100, 1120, 700, 20, propsText(""))
+                    el("requestDetail", 40, 100, 760, 700, 20, propsText("")),
+                    el("slaBlock", 820, 100, 340, 280, 25, propsTitle("SLA", ""))
             ));
             pages.put("profile", page(
                     el("nav", 40, 24, 1120, 56, 10, propsText("")),

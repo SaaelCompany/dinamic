@@ -357,3 +357,85 @@
     margin: 0;
     opacity: 0.85;
 }
+
+.pd-artboard .cp-artboard-nav,
+.pd-artboard .cp-top.cp-app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0.55rem 0.85rem;
+    box-sizing: border-box;
+}
+
+.pd-artboard .cp-artboard-nav .cp-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.pd-artboard .cp-artboard-nav .cp-nav a {
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.9rem;
+    padding: 0.4rem 0.75rem;
+}
+
+.pd-artboard .cp-sla-widget {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 1rem 1.1rem;
+    overflow: auto;
+}
+
+.pd-artboard .cp-sla-widget .psla-embed-label {
+    margin: 0 0 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgba(16, 42, 51, 0.55);
+}
+
+.pd-artboard .psla-portal-list {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.pd-artboard .psla-portal-item {
+    padding: 0.75rem 0.85rem;
+    border-radius: 12px;
+    background: rgba(16, 42, 51, 0.04);
+    border: 1px solid rgba(16, 42, 51, 0.08);
+}
+
+.pd-artboard .psla-portal-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    align-items: baseline;
+}
+
+.pd-artboard .psla-portal-name {
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+.pd-artboard .psla-portal-timewrap .psla-time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.pd-artboard .psla-portal-foot {
+    margin-top: 0.45rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+    font-size: 0.8rem;
+    color: rgba(16, 42, 51, 0.65);
+}
