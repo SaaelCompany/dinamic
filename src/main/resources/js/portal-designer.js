@@ -22,6 +22,7 @@
     var historyIndex = -1;
     var dirty = false;
     var propsOpen = false;
+    var propsTab = 'page'; // page | object | layers
     var MAX_IMAGE_BYTES = 450000;
 
     var PAGE_LABELS = {
@@ -410,49 +411,95 @@
     }
 
     function shell() {
-        // Layout C: full canvas, bottom tool dock, slide-over properties drawer.
+        // Layout C: full canvas, floating dock, non-modal properties drawer.
+        // Click/drag never auto-opens properties — only «Свойства» or double-click.
         root.innerHTML = ''
             + '<div class="pd-top">'
-            +   '<div class="pd-top-left">'
-            +     '<div class="pd-brand">Конструктор портала</div>'
-            +     '<div class="pd-pages" id="pd-pages"></div>'
-            +   '</div>'
+            +   '<div class="pd-pages" id="pd-pages"></div>'
             +   '<div class="pd-top-right">'
             +     '<span class="pd-status" id="pd-status"></span>'
-            +     '<button type="button" class="aui-button" id="pd-undo" title="Отменить">↩</button>'
-            +     '<button type="button" class="aui-button" id="pd-redo" title="Повторить">↪</button>'
-            +     '<button type="button" class="aui-button" id="pd-zoom-out" title="Уменьшить">−</button>'
-            +     '<span class="pd-zoom-label" id="pd-zoom-label">100%</span>'
-            +     '<button type="button" class="aui-button" id="pd-zoom-in" title="Увеличить">+</button>'
-            +     '<button type="button" class="aui-button" id="pd-zoom-fit" title="Вписать по ширине">Вписать</button>'
             +     '<button type="button" class="aui-button" id="pd-props-toggle">Свойства</button>'
             +     '<button type="button" class="aui-button aui-button-primary" id="pd-save">Сохранить</button>'
             +   '</div>'
             + '</div>'
             + '<div class="pd-workspace">'
-            +   '<div class="pd-canvas-wrap"><div class="pd-canvas-stage" id="pd-stage">'
-            +     '<div class="pd-artboard" id="pd-artboard"></div>'
-            +   '</div></div>'
-            +   '<div class="pd-drawer-backdrop" id="pd-drawer-backdrop" title="Закрыть свойства"></div>'
+            +   '<div class="pd-canvas-wrap">'
+            +     '<div class="pd-canvas-hud">'
+            +       '<button type="button" class="pd-hud-btn" id="pd-undo" title="Отменить">↩</button>'
+            +       '<button type="button" class="pd-hud-btn" id="pd-redo" title="Повторить">↪</button>'
+            +       '<button type="button" class="pd-hud-btn" id="pd-zoom-out" title="Уменьшить">−</button>'
+            +       '<span class="pd-zoom-label" id="pd-zoom-label">100%</span>'
+            +       '<button type="button" class="pd-hud-btn" id="pd-zoom-in" title="Увеличить">+</button>'
+            +       '<button type="button" class="pd-hud-btn" id="pd-zoom-fit" title="Вписать">Вписать</button>'
+            +     '</div>'
+            +     '<div class="pd-canvas-stage" id="pd-stage">'
+            +       '<div class="pd-artboard" id="pd-artboard"></div>'
+            +     '</div>'
+            +   '</div>'
             +   '<aside class="pd-drawer" id="pd-drawer" aria-hidden="true">'
             +     '<div class="pd-drawer-head">'
-            +       '<div class="pd-panel-title" style="margin:0">Свойства</div>'
-            +       '<button type="button" class="aui-button" id="pd-drawer-close" title="Закрыть">✕</button>'
+            +       '<strong class="pd-drawer-title">Свойства</strong>'
+            +       '<button type="button" class="pd-icon-btn" id="pd-drawer-close" title="Закрыть">✕</button>'
+            +     '</div>'
+            +     '<div class="pd-drawer-tabs" id="pd-drawer-tabs">'
+            +       '<button type="button" class="pd-drawer-tab" data-props-tab="page">Страница</button>'
+            +       '<button type="button" class="pd-drawer-tab" data-props-tab="object">Объект</button>'
+            +       '<button type="button" class="pd-drawer-tab" data-props-tab="layers">Слои</button>'
             +     '</div>'
             +     '<div class="pd-drawer-body">'
-            +       '<div class="pd-layers"><div class="pd-panel-title">Слои</div><div id="pd-layer-list"></div></div>'
-            +       '<div class="pd-props"><div class="pd-panel-title">Параметры</div><div id="pd-inspector"></div></div>'
+            +       '<div class="pd-props" id="pd-props-page"><div id="pd-inspector-page"></div></div>'
+            +       '<div class="pd-props" id="pd-props-object" hidden><div id="pd-inspector-object"></div></div>'
+            +       '<div class="pd-layers" id="pd-props-layers" hidden>'
+            +         '<div id="pd-layer-list"></div>'
+            +       '</div>'
             +     '</div>'
             +   '</aside>'
-            + '</div>'
-            + '<nav class="pd-dock" aria-label="Инструменты">'
-            +   '<div class="pd-tools" id="pd-tools"></div>'
-            +   '<div class="pd-dock-actions">'
-            +     '<button type="button" class="aui-button" id="pd-reset">Шаблон</button>'
-            +     '<button type="button" class="aui-button" id="pd-backup" title="Скачать branding+layout">Бэкап</button>'
-            +     '<a class="aui-button" href="' + portalPath + '" target="_blank" rel="noopener">Портал</a>'
-            +   '</div>'
-            + '</nav>';
+            +   '<nav class="pd-dock" aria-label="Инструменты">'
+            +     '<div class="pd-dock-inner">'
+            +       '<div class="pd-tools" id="pd-tools"></div>'
+            +       '<span class="pd-dock-sep"></span>'
+            +       '<div class="pd-dock-actions">'
+            +         '<button type="button" class="pd-dock-btn" id="pd-reset" title="Шаблон портала">Шаблон</button>'
+            +         '<button type="button" class="pd-dock-btn" id="pd-backup" title="Скачать бэкап">Бэкап</button>'
+            +         '<a class="pd-dock-btn" href="' + portalPath + '" target="_blank" rel="noopener">Портал</a>'
+            +       '</div>'
+            +     '</div>'
+            +   '</nav>'
+            + '</div>';
+        syncPropsTabUi();
+    }
+
+    function syncPropsTabUi() {
+        var tabs = document.querySelectorAll('[data-props-tab]');
+        var i;
+        for (i = 0; i < tabs.length; i++) {
+            var tab = tabs[i];
+            if (tab.getAttribute('data-props-tab') === propsTab) {
+                tab.classList.add('pd-active');
+            } else {
+                tab.classList.remove('pd-active');
+            }
+        }
+        var page = document.getElementById('pd-props-page');
+        var object = document.getElementById('pd-props-object');
+        var layers = document.getElementById('pd-props-layers');
+        if (page) {
+            page.hidden = propsTab !== 'page';
+        }
+        if (object) {
+            object.hidden = propsTab !== 'object';
+        }
+        if (layers) {
+            layers.hidden = propsTab !== 'layers';
+        }
+    }
+
+    function setPropsTab(tab) {
+        if (tab !== 'page' && tab !== 'object' && tab !== 'layers') {
+            return;
+        }
+        propsTab = tab;
+        syncPropsTabUi();
     }
 
     function toolButtons() {
@@ -475,7 +522,7 @@
         var html = '';
         var i;
         for (i = 0; i < tools.length; i++) {
-            html += '<button type="button" class="aui-button' + (tool === tools[i][0] ? ' pd-active' : '')
+            html += '<button type="button" class="pd-dock-btn' + (tool === tools[i][0] ? ' pd-active' : '')
                 + '" data-tool="' + tools[i][0] + '">' + tools[i][1] + '</button>';
         }
         host.innerHTML = html;
@@ -487,7 +534,7 @@
         var html = '';
         var i;
         for (i = 0; i < ids.length; i++) {
-            html += '<button type="button" class="aui-button' + (pageId === ids[i] ? ' pd-active' : '')
+            html += '<button type="button" class="pd-page-tab' + (pageId === ids[i] ? ' pd-active' : '')
                 + '" data-page="' + ids[i] + '">' + PAGE_LABELS[ids[i]] + '</button>';
         }
         host.innerHTML = html;
@@ -928,7 +975,16 @@
     }
 
     function field(label, html) {
-        return '<label>' + esc(label) + '</label>' + html;
+        return '<div class="pd-field"><label class="pd-field-label">' + esc(label)
+            + '</label><div class="pd-field-control">' + html + '</div></div>';
+    }
+
+    function sectionTitle(text) {
+        return '<div class="pd-section-title">' + esc(text) + '</div>';
+    }
+
+    function hint(text) {
+        return '<p class="pd-hint">' + text + '</p>';
     }
 
     function colorField(label, id, value, fallback) {
@@ -936,17 +992,21 @@
         return field(label,
             '<div class="pd-color-row">'
             + '<input type="color" id="' + id + '-swatch" value="' + esc(hex) + '"/>'
-            + '<input class="text" type="text" id="' + id + '" value="' + esc(value || hex) + '"/>'
+            + '<input class="pd-input" type="text" id="' + id + '" value="' + esc(value || hex) + '"/>'
+            + '</div>');
+    }
+
+    function rangeField(label, rangeId, numId, value, min, max) {
+        var n = value != null ? value : min;
+        return field(label,
+            '<div class="pd-range-row">'
+            + '<input type="range" id="' + rangeId + '" min="' + min + '" max="' + max + '" step="1" value="' + n + '"/>'
+            + '<input class="pd-input pd-input-num" type="number" id="' + numId + '" min="' + min + '" max="' + max + '" value="' + n + '"/>'
             + '</div>');
     }
 
     function radiusField(value) {
-        var n = value != null ? value : 3;
-        return field('Скругление (радиус)',
-            '<div class="pd-range-row">'
-            + '<input type="range" id="pd-radius-range" min="0" max="64" step="1" value="' + n + '"/>'
-            + '<input class="text" type="number" id="pd-radius" min="0" max="999" value="' + n + '"/>'
-            + '</div>');
+        return rangeField('Скругление', 'pd-radius-range', 'pd-radius', value != null ? value : 3, 0, 64);
     }
 
     function brandPreviewHtml() {
@@ -1012,10 +1072,10 @@
             + 'метрики JSM с галкой Display on customer portal.</p>';
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-enabled"'
             + (slaLayout.enabled ? ' checked' : '') + '/> Показывать SLA клиентам</label></div>';
-        html += field('Заголовок', '<input class="text" type="text" id="pd-sla-title" value="'
+        html += field('Заголовок', '<input class="pd-input" type="text" id="pd-sla-title" value="'
             + esc(block.title || 'SLA') + '"/>');
         html += field('Где на карточке заявки',
-            '<select class="select" id="pd-sla-zone">'
+            '<select class="pd-input" id="pd-sla-zone">'
             + slaOption('after-title', 'Под заголовком', block.zone)
             + slaOption('after-details', 'Под деталями', block.zone)
             + slaOption('before-comments', 'Перед комментариями', block.zone)
@@ -1027,12 +1087,12 @@
             + (block.zone === 'my-requests' ? ' disabled' : '')
             + '/> Также в списке «Мои заявки»</label></div>';
         html += field('Тема оформления',
-            '<select class="select" id="pd-sla-theme">'
+            '<select class="pd-input" id="pd-sla-theme">'
             + slaOption('brand', 'Бренд портала (accent / ink)', block.theme || 'brand')
             + slaOption('jira', 'Классический Jira', block.theme)
             + '</select>');
         html += field('Как показывать',
-            '<select class="select" id="pd-sla-variant">'
+            '<select class="pd-input" id="pd-sla-variant">'
             + slaOption('portal', 'Как в портале', block.variant)
             + slaOption('plain', 'Одной фразой', block.variant)
             + slaOption('when', 'Дата срока', block.variant)
@@ -1047,37 +1107,37 @@
             + slaOption('traffic', 'Светофор', block.variant)
             + '</select>');
         html += field('Какие SLA',
-            '<select class="select" id="pd-sla-metric-mode">'
+            '<select class="pd-input" id="pd-sla-metric-mode">'
             + slaOption('customer-visible', 'Только отмеченные на портале', block.metricMode)
             + slaOption('all', 'Все SLA проекта', block.metricMode)
             + '</select>');
         html += field('Какое время',
-            '<select class="select" id="pd-sla-time-mode">'
+            '<select class="pd-input" id="pd-sla-time-mode">'
             + slaOption('remaining', 'Осталось', block.timeMode)
             + slaOption('elapsed', 'Прошло', block.timeMode)
             + slaOption('goal', 'Цель', block.timeMode)
             + '</select>');
         html += field('Формат времени',
-            '<select class="select" id="pd-sla-time-style">'
+            '<select class="pd-input" id="pd-sla-time-style">'
             + slaOption('precise', 'Две единицы (1 д. 2 ч.)', block.timeStyle)
             + slaOption('largest', 'Крупная единица (1 д.)', block.timeStyle)
             + slaOption('spoken', 'Словами', block.timeStyle)
             + '</select>');
         html += field('Откуда текст',
-            '<select class="select" id="pd-sla-text-source">'
+            '<select class="pd-input" id="pd-sla-text-source">'
             + slaOption('portal', 'Стиль портала', block.textSource)
             + slaOption('jira', 'Формат Jira', block.textSource)
             + '</select>');
         html += '<div class="pd-row">'
-            + field('Порог «истекает», %', '<input class="text" type="number" id="pd-sla-risk" min="1" max="99" value="'
+            + field('Порог «истекает», %', '<input class="pd-input" type="number" id="pd-sla-risk" min="1" max="99" value="'
                 + (block.riskPercent != null ? block.riskPercent : 20) + '"/>')
-            + field('Обновление, сек', '<input class="text" type="number" id="pd-sla-refresh" min="15" max="600" value="'
+            + field('Обновление, сек', '<input class="pd-input" type="number" id="pd-sla-refresh" min="15" max="600" value="'
                 + (block.refreshSeconds != null ? block.refreshSeconds : 60) + '"/>')
             + '</div>';
         html += '<div class="pd-row">'
-            + field('Часов в дне (0 = Jira)', '<input class="text" type="number" id="pd-sla-hpd" min="0" max="24" value="'
+            + field('Часов в дне (0 = Jira)', '<input class="pd-input" type="number" id="pd-sla-hpd" min="0" max="24" value="'
                 + (slaLayout.hoursPerDay != null ? slaLayout.hoursPerDay : 0) + '"/>')
-            + field('Дней в неделе (0 = Jira)', '<input class="text" type="number" id="pd-sla-dpw" min="0" max="7" value="'
+            + field('Дней в неделе (0 = Jira)', '<input class="pd-input" type="number" id="pd-sla-dpw" min="0" max="7" value="'
                 + (slaLayout.daysPerWeek != null ? slaLayout.daysPerWeek : 0) + '"/>')
             + '</div>';
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-show-name"'
@@ -1308,8 +1368,8 @@
         var g = parseGradient(mode === 'gradient' ? bg : '');
         var solid = mode === 'solid' ? bg : '#F3F7F8';
         var presets = pageBackgroundPresets();
-        var html = '<div class="pd-panel-title" style="margin-top:0.75rem">Фон портала</div>';
-        html += '<p class="pd-status">Цвет или градиент всей страницы (не шапки). Сразу видно на артборде.</p>';
+        var html = sectionTitle('Фон портала');
+        html += hint('Цвет или градиент всей страницы (не шапки).');
         html += '<div class="pd-page-bg-box">';
         html += '<div class="pd-page-bg-preview" id="pd-page-bg-preview" style="background:'
             + esc(bg) + '"></div>';
@@ -1329,13 +1389,13 @@
             + '</div>';
         html += '<div id="pd-page-bg-grad-wrap"' + (mode === 'solid' ? ' style="display:none"' : '') + '>'
             + '<div class="pd-gradient-box">'
-            + field('Угол °', '<input class="text" type="range" id="pd-page-bg-angle" min="0" max="360" value="'
+            + field('Угол °', '<input class="pd-input" type="range" id="pd-page-bg-angle" min="0" max="360" value="'
                 + g.angle + '"/>')
             + colorField('Цвет 1', 'pd-page-bg-from', g.from, '#F3F7F8')
             + colorField('Цвет 2', 'pd-page-bg-to', g.to, '#E7EEF1')
             + '</div></div>';
         html += field('Дополнительный CSS фона',
-            '<textarea class="textarea" id="pd-page-bg" rows="2" placeholder="или вставьте свой CSS-фон">'
+            '<textarea class="pd-input pd-textarea" id="pd-page-bg" rows="2" placeholder="или вставьте свой CSS-фон">'
             + esc(branding.pageBackground || '') + '</textarea>');
         html += '</div>';
         return html;
@@ -1408,14 +1468,22 @@
     }
 
     function renderInspector() {
-        var host = document.getElementById('pd-inspector');
+        renderPageInspector();
+        renderObjectInspector();
+    }
+
+    function renderPageInspector() {
+        var host = document.getElementById('pd-inspector-page');
+        if (!host) {
+            return;
+        }
         var html = '';
-        html += '<div class="pd-panel-title">Бренд (для всех страниц)</div>';
-        html += '<p class="pd-status">После «Сохранить» обновите портал (F5) — настройки подтянутся с сервера.</p>';
+        html += sectionTitle('Бренд');
+        html += hint('После «Сохранить» обновите портал (F5).');
         html += brandPreviewHtml();
-        html += field('Название', '<input class="text" type="text" id="pd-brand" value="'
+        html += field('Название', '<input class="pd-input" type="text" id="pd-brand" value="'
             + esc(branding.brandName || '') + '" placeholder="Niout Help"/>');
-        html += field('Подзаголовок', '<input class="text" type="text" id="pd-tagline" value="' + esc(branding.tagline || '') + '"/>');
+        html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-tagline" value="' + esc(branding.tagline || '') + '"/>');
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-show-brand-name"'
             + (branding.showBrandName === false ? '' : ' checked') + '/> Показывать название рядом с логотипом</label></div>';
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-brand-compact"'
@@ -1426,36 +1494,25 @@
             + colorField('Акцент', 'pd-accent', branding.accentColor || '', '#0052CC')
             + colorField('Текст', 'pd-ink', branding.inkColor || '', '#172B4D')
             + '</div>';
-        html += field('Логотип URL', '<input class="text" type="text" id="pd-logo" value="' + esc(branding.logoUrl || '') + '"/>');
+        html += field('Логотип URL', '<input class="pd-input" type="text" id="pd-logo" value="' + esc(branding.logoUrl || '') + '"/>');
         html += '<div class="pd-file-row">'
             + '<label>Загрузить логотип</label>'
             + '<input type="file" id="pd-logo-file" accept="image/*"/>'
             + '</div>';
         html += pageBackgroundEditorHtml();
-        html += '<div class="pd-panel-title" style="margin-top:0.75rem">Шапка (для всех страниц)</div>';
+        html += sectionTitle('Шапка');
         html += colorField('Фон шапки', 'pd-header-bg', branding.headerBackground || 'rgba(255,255,255,0.92)', '#FFFFFF');
         html += colorField('Текст шапки', 'pd-header-color', branding.headerColor || '#172B4D', '#172B4D');
-        html += field('Рамка шапки', '<input class="text" type="text" id="pd-header-border" value="'
+        html += field('Рамка шапки', '<input class="pd-input" type="text" id="pd-header-border" value="'
             + esc(branding.headerBorder || '1px solid rgba(16,42,51,0.08)') + '"/>');
-        html += field('Скругление шапки',
-            '<div class="pd-range-row">'
-            + '<input type="range" id="pd-header-radius-range" min="0" max="64" step="1" value="'
-            + (branding.headerBorderRadius != null ? branding.headerBorderRadius : 16) + '"/>'
-            + '<input class="text" type="number" id="pd-header-radius" min="0" max="999" value="'
-            + (branding.headerBorderRadius != null ? branding.headerBorderRadius : 16) + '"/>'
-            + '</div>');
+        html += rangeField('Скругление шапки', 'pd-header-radius-range', 'pd-header-radius',
+            branding.headerBorderRadius != null ? branding.headerBorderRadius : 16, 0, 64);
         html += colorField('Фон кнопки', 'pd-site-btn-bg', branding.buttonBackground || branding.accentColor || '#0052CC', '#0052CC');
         html += colorField('Текст кнопки', 'pd-site-btn-color', branding.buttonColor || '#FFFFFF', '#FFFFFF');
-        html += field('Скругление кнопок (одинаково для всех)',
-            '<div class="pd-range-row">'
-            + '<input type="range" id="pd-site-btn-radius-range" min="0" max="999" step="1" value="'
-            + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
-            + '<input class="text" type="number" id="pd-site-btn-radius" min="0" max="999" value="'
-            + (branding.buttonRadius != null ? branding.buttonRadius : 999) + '"/>'
-            + '</div>');
-        html += '<div class="pd-panel-title" style="margin-top:0.75rem">Тема интерфейса</div>';
-        html += '<p class="pd-status">Шрифты, панели, плотность — на весь портал (не только hero). '
-            + 'Быстрые пресеты ниже меняют сразу несколько полей.</p>';
+        html += rangeField('Скругление кнопок', 'pd-site-btn-radius-range', 'pd-site-btn-radius',
+            branding.buttonRadius != null ? branding.buttonRadius : 999, 0, 999);
+        html += sectionTitle('Тема интерфейса');
+        html += hint('Шрифты, панели и плотность — на весь портал.');
         html += '<div class="pd-actions-inline" style="margin:0 0 8px;flex-wrap:wrap;gap:6px">'
             + '<button type="button" class="aui-button" data-theme-preset="niout">Niout</button>'
             + '<button type="button" class="aui-button" data-theme-preset="minimal">Минимализм</button>'
@@ -1463,7 +1520,7 @@
             + '<button type="button" class="aui-button" data-theme-preset="tech">Техно</button>'
             + '</div>';
         html += field('Шрифт текста',
-            '<select class="select" id="pd-font-body">'
+            '<select class="pd-input" id="pd-font-body">'
             + themeFontOption('manrope', 'Manrope', branding.fontBody)
             + themeFontOption('dm-sans', 'DM Sans', branding.fontBody)
             + themeFontOption('ibm-plex', 'IBM Plex Sans', branding.fontBody)
@@ -1471,7 +1528,7 @@
             + themeFontOption('system', 'Системный', branding.fontBody)
             + '</select>');
         html += field('Шрифт заголовков',
-            '<select class="select" id="pd-font-display">'
+            '<select class="pd-input" id="pd-font-display">'
             + themeFontOption('fraunces', 'Fraunces', branding.fontDisplay)
             + themeFontOption('source-serif', 'Source Serif 4', branding.fontDisplay)
             + themeFontOption('literata', 'Literata', branding.fontDisplay)
@@ -1479,55 +1536,57 @@
             + themeFontOption('georgia', 'Georgia', branding.fontDisplay)
             + '</select>');
         html += colorField('Фон панелей', 'pd-surface', branding.surfaceColor || 'rgba(255,255,255,0.92)', '#FFFFFF');
-        html += field('Рамка панелей', '<input class="text" type="text" id="pd-surface-border" value="'
+        html += field('Рамка панелей', '<input class="pd-input" type="text" id="pd-surface-border" value="'
             + esc(branding.surfaceBorder || '1px solid rgba(16,42,51,0.08)') + '"/>');
-        html += field('Скругление панелей',
-            '<div class="pd-range-row">'
-            + '<input type="range" id="pd-surface-radius-range" min="0" max="48" step="1" value="'
-            + (branding.surfaceRadius != null ? branding.surfaceRadius : 22) + '"/>'
-            + '<input class="text" type="number" id="pd-surface-radius" min="0" max="999" value="'
-            + (branding.surfaceRadius != null ? branding.surfaceRadius : 22) + '"/>'
-            + '</div>');
+        html += rangeField('Скругление панелей', 'pd-surface-radius-range', 'pd-surface-radius',
+            branding.surfaceRadius != null ? branding.surfaceRadius : 22, 0, 48);
         html += colorField('Приглушённый текст', 'pd-muted', branding.mutedColor || '#5B6B73', '#5B6B73');
         html += field('Плотность',
-            '<select class="select" id="pd-density">'
+            '<select class="pd-input" id="pd-density">'
             + themeFontOption('comfortable', 'Обычная', branding.density || 'comfortable')
             + themeFontOption('compact', 'Компактная', branding.density)
             + '</select>');
         html += navOrderEditorHtml();
-        html += field('Свой CSS', '<textarea class="textarea" id="pd-css" rows="6">' + esc(branding.customCss || '') + '</textarea>');
-        html += '<p class="pd-status">Свой CSS перекрывает тему. Классы: <code>.cp-panel</code>, <code>.cp-section</code>, '
-            + '<code>.cp-btn</code>, <code>.cp-tile</code>, переменные <code>--cp-*</code>.</p>';
+        html += field('Свой CSS', '<textarea class="pd-input pd-textarea" id="pd-css" rows="6">' + esc(branding.customCss || '') + '</textarea>');
+        html += hint('Свой CSS перекрывает тему (<code>.cp-panel</code>, <code>--cp-*</code>).');
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-redirect"'
             + (branding.redirectStockPortal ? ' checked' : '') + '/> '
             + 'Редирект /servicedesk/customer → кастомный портал</label></div>';
         html += '<div class="pd-row">'
-            + field('Ширина артборда', '<input class="text" type="number" id="pd-aw" value="' + (doc.artboardWidth || 1200) + '"/>')
-            + field('Высота артборда', '<input class="text" type="number" id="pd-ah" value="' + (doc.artboardHeight || 900) + '"/>')
+            + field('Ширина артборда', '<input class="pd-input" type="number" id="pd-aw" value="' + (doc.artboardWidth || 1200) + '"/>')
+            + field('Высота артборда', '<input class="pd-input" type="number" id="pd-ah" value="' + (doc.artboardHeight || 900) + '"/>')
             + '</div>';
         html += slaEditorHtml();
+        host.innerHTML = html;
+        wireSiteFields();
+        wireSlaFields();
+    }
 
+    function renderObjectInspector() {
+        var host = document.getElementById('pd-inspector-object');
+        if (!host) {
+            return;
+        }
         var el = selectedId ? find(selectedId) : null;
         if (!el) {
-            html += '<p class="pd-status" style="margin-top:1rem">Выберите объект на холсте.</p>';
-            host.innerHTML = html;
-            wireSiteFields();
-            wireSlaFields();
+            host.innerHTML = hint('Выберите объект на холсте. Двойной клик открывает эту вкладку.')
+                + hint('Перемещение: один клик и тяните — свойства сами не откроются.');
             return;
         }
         var p = propsOf(el);
-        html += '<div class="pd-panel-title" style="margin-top:1rem">Объект · ' + esc(TYPE_LABELS[el.type] || el.type) + '</div>';
-        html += field('Имя слоя', '<input class="text" type="text" id="pd-name" value="' + esc(el.name || '') + '"/>');
+        var html = '';
+        html += sectionTitle('Объект · ' + (TYPE_LABELS[el.type] || el.type));
+        html += field('Имя слоя', '<input class="pd-input" type="text" id="pd-name" value="' + esc(el.name || '') + '"/>');
         html += '<div class="pd-row">'
-            + field('X', '<input class="text" type="number" id="pd-x" value="' + (el.x || 0) + '"/>')
-            + field('Y', '<input class="text" type="number" id="pd-y" value="' + (el.y || 0) + '"/>')
+            + field('X', '<input class="pd-input" type="number" id="pd-x" value="' + (el.x || 0) + '"/>')
+            + field('Y', '<input class="pd-input" type="number" id="pd-y" value="' + (el.y || 0) + '"/>')
             + '</div><div class="pd-row">'
-            + field('W', '<input class="text" type="number" id="pd-w" value="' + (el.w || 0) + '"/>')
-            + field('H', '<input class="text" type="number" id="pd-h" value="' + (el.h || 0) + '"/>')
+            + field('W', '<input class="pd-input" type="number" id="pd-w" value="' + (el.w || 0) + '"/>')
+            + field('H', '<input class="pd-input" type="number" id="pd-h" value="' + (el.h || 0) + '"/>')
             + '</div>';
-        html += field('Z-index', '<input class="text" type="number" id="pd-z" value="' + (el.z || 1) + '"/>');
+        html += field('Z-index', '<input class="pd-input" type="number" id="pd-z" value="' + (el.z || 1) + '"/>');
         if (el.type === 'text' || el.type === 'button') {
-            html += field('Текст', '<textarea class="textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
+            html += field('Текст', '<textarea class="pd-input pd-textarea" id="pd-text">' + esc(p.text || '') + '</textarea>');
         }
         if (el.type === 'nav') {
             html += '<p class="pd-status">Стили шапки задаются в блоке «Бренд» выше и применяются ко всем страницам. Имя пользователя открывает страницу «Профиль».</p>';
@@ -1535,28 +1594,28 @@
         if (el.type === 'hero') {
             html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-use-brand"'
                 + (p.useBrand !== false ? ' checked' : '') + '/> Брать название/слоган из бренда</label></div>';
-            html += field('Заголовок', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
-            html += field('Подзаголовок', '<input class="text" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
+            html += field('Заголовок', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+            html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
         }
         if (el.type === 'requestDetail' || el.type === 'requestList' || el.type === 'createForm'
                 || el.type === 'profileCard') {
-            html += field('Заголовок', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+            html += field('Заголовок', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
         }
         if (el.type === 'profileCard') {
-            html += field('Подзаголовок', '<input class="text" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
+            html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
         }
         if (el.type === 'image') {
-            html += field('URL картинки', '<input class="text" type="text" id="pd-src" value="' + esc(p.src || '') + '"/>');
+            html += field('URL картинки', '<input class="pd-input" type="text" id="pd-src" value="' + esc(p.src || '') + '"/>');
             html += '<div class="pd-file-row">'
                 + '<label>Загрузить картинку</label>'
                 + '<input type="file" id="pd-image-file" accept="image/*"/>'
                 + '</div>';
         }
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
-            html += field('Заголовок секции', '<input class="text" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
-            html += field('Описание', '<input class="text" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
+            html += field('Заголовок секции', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+            html += field('Описание', '<input class="pd-input" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
             html += field('Вариант отображения',
-                '<select class="select" id="pd-display-mode">'
+                '<select class="pd-input" id="pd-display-mode">'
                 + '<option value="cards"' + (p.displayMode === 'cards' || !p.displayMode ? ' selected' : '') + '>Карточки</option>'
                 + '<option value="list"' + (p.displayMode === 'list' ? ' selected' : '') + '>Список</option>'
                 + '<option value="compact"' + (p.displayMode === 'compact' ? ' selected' : '') + '>Компактные плитки</option>'
@@ -1569,15 +1628,15 @@
             html += colorField('Фон плитки', 'pd-tile-bg', p.tileBackground || '#FFFFFF', '#FFFFFF');
             html += colorField('Цвет текста', 'pd-tile-color', p.tileColor || '#172B4D', '#172B4D');
             html += colorField('Цвет заголовка', 'pd-tile-title', p.tileTitleColor || '#172B4D', '#172B4D');
-            html += field('Рамка', '<input class="text" type="text" id="pd-tile-border" value="' + esc(p.tileBorder || '1px solid #DFE1E6') + '"/>');
-            html += field('Тень', '<input class="text" type="text" id="pd-tile-shadow" value="' + esc(p.tileShadow || '') + '"/>');
-            html += field('Отступ плитки', '<input class="text" type="number" id="pd-tile-padding" value="'
+            html += field('Рамка', '<input class="pd-input" type="text" id="pd-tile-border" value="' + esc(p.tileBorder || '1px solid #DFE1E6') + '"/>');
+            html += field('Тень', '<input class="pd-input" type="text" id="pd-tile-shadow" value="' + esc(p.tileShadow || '') + '"/>');
+            html += field('Отступ плитки', '<input class="pd-input" type="number" id="pd-tile-padding" value="'
                 + (p.tilePadding != null ? p.tilePadding : 16) + '"/>');
             html += field('Скругление плитки',
                 '<div class="pd-range-row">'
                 + '<input type="range" id="pd-tile-radius-range" min="0" max="48" step="1" value="'
                 + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
-                + '<input class="text" type="number" id="pd-tile-radius" min="0" max="999" value="'
+                + '<input class="pd-input" type="number" id="pd-tile-radius" min="0" max="999" value="'
                 + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
                 + '</div>');
             html += '<div class="pd-panel-title" style="margin-top:0.85rem">Иконки</div>';
@@ -1592,7 +1651,7 @@
             html += '<div class="pd-gradient-box">'
                 + '<div class="pd-gradient-swatch" id="pd-grad-swatch" style="background:'
                 + esc(buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo)) + '"></div>'
-                + field('Угол °', '<input class="text" type="range" id="pd-grad-angle" min="0" max="360" value="'
+                + field('Угол °', '<input class="pd-input" type="range" id="pd-grad-angle" min="0" max="360" value="'
                     + (p.gradientAngle != null ? p.gradientAngle : 135) + '"/>')
                 + colorField('Цвет 1', 'pd-grad-from', p.gradientFrom || '#0052CC', '#0052CC')
                 + colorField('Цвет 2', 'pd-grad-to', p.gradientTo || '#0747A6', '#0747A6')
@@ -1605,14 +1664,14 @@
             html += '<input type="hidden" id="pd-bg" value="' + esc(p.background || '') + '"/>';
         }
         html += '<div class="pd-row">'
-            + field('Шрифт px', '<input class="text" type="number" id="pd-fs" value="' + (p.fontSize || 16) + '"/>')
+            + field('Шрифт px', '<input class="pd-input" type="number" id="pd-fs" value="' + (p.fontSize || 16) + '"/>')
             + '</div>';
         html += radiusField(p.borderRadius != null ? p.borderRadius : (el.type === 'button' ? 3 : 3));
         html += field('Прозрачность',
             '<div class="pd-range-row">'
             + '<input type="range" id="pd-opacity-range" min="0" max="1" step="0.05" value="'
             + (p.opacity == null ? 1 : p.opacity) + '"/>'
-            + '<input class="text" type="number" id="pd-opacity" min="0" max="1" step="0.05" value="'
+            + '<input class="pd-input" type="number" id="pd-opacity" min="0" max="1" step="0.05" value="'
             + (p.opacity == null ? 1 : p.opacity) + '"/>'
             + '</div>');
         html += '<div class="pd-actions-inline">'
@@ -1621,8 +1680,6 @@
             + '<button type="button" class="aui-button" id="pd-delete">Удалить</button>'
             + '</div>';
         host.innerHTML = html;
-        wireSiteFields();
-        wireSlaFields();
         wireObjectFields(el);
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             wireIconMap(el);
@@ -2763,7 +2820,6 @@
             elements().push(created);
             selectedId = created.id;
             tool = 'select';
-            setPropsOpen(true);
             renderAll();
             return;
         }
@@ -2787,7 +2843,6 @@
         if (node) {
             var id = node.getAttribute('data-id');
             selectedId = id;
-            setPropsOpen(true);
             var selected = find(id);
             renderAll();
             if (!selected || selected.locked) {
@@ -2937,20 +2992,36 @@
             }
             if (row) {
                 selectedId = row.getAttribute('data-id');
-                setPropsOpen(true);
                 renderAll();
             }
         });
         document.getElementById('pd-props-toggle').addEventListener('click', function () {
+            if (!propsOpen && selectedId) {
+                setPropsTab('object');
+            }
             setPropsOpen(!propsOpen);
         });
         document.getElementById('pd-drawer-close').addEventListener('click', function () {
             setPropsOpen(false);
         });
-        document.getElementById('pd-drawer-backdrop').addEventListener('click', function () {
-            setPropsOpen(false);
+        document.getElementById('pd-drawer-tabs').addEventListener('click', function (evt) {
+            var tab = evt.target.closest ? evt.target.closest('[data-props-tab]') : null;
+            if (!tab) {
+                return;
+            }
+            setPropsTab(tab.getAttribute('data-props-tab'));
         });
         document.getElementById('pd-artboard').addEventListener('mousedown', onBoardMouseDown);
+        document.getElementById('pd-artboard').addEventListener('dblclick', function (evt) {
+            var node = evt.target.closest ? evt.target.closest('.pd-el') : null;
+            if (!node) {
+                return;
+            }
+            selectedId = node.getAttribute('data-id');
+            setPropsTab('object');
+            setPropsOpen(true);
+            renderAll();
+        });
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         document.getElementById('pd-save').addEventListener('click', saveAll);
