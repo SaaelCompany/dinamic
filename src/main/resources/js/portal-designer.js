@@ -34,7 +34,7 @@
 
     var TYPE_LABELS = {
         nav: 'Навигация',
-        hero: 'Hero',
+        hero: 'Баннер',
         text: 'Текст',
         image: 'Изображение',
         rect: 'Прямоугольник',
@@ -46,6 +46,74 @@
         requestDetail: 'Карточка заявки',
         profileCard: 'Карточка профиля'
     };
+
+    /** Same stacks as custom-portal.js — preview must match the live portal. */
+    var FONT_STACKS = {
+        manrope: { css: '"Manrope", "Segoe UI", sans-serif', google: 'Manrope:wght@400;500;600;700' },
+        'dm-sans': { css: '"DM Sans", "Segoe UI", sans-serif', google: 'DM+Sans:wght@400;500;600;700' },
+        'ibm-plex': { css: '"IBM Plex Sans", "Segoe UI", sans-serif', google: 'IBM+Plex+Sans:wght@400;500;600;700' },
+        'source-sans': { css: '"Source Sans 3", "Segoe UI", sans-serif', google: 'Source+Sans+3:wght@400;500;600;700' },
+        system: { css: 'system-ui, -apple-system, "Segoe UI", sans-serif', google: null },
+        fraunces: { css: '"Fraunces", Georgia, serif', google: 'Fraunces:opsz,wght@9..144,500;9..144,700' },
+        'source-serif': { css: '"Source Serif 4", Georgia, serif', google: 'Source+Serif+4:opsz,wght@8..60,500;8..60,700' },
+        literata: { css: '"Literata", Georgia, serif', google: 'Literata:opsz,wght@7..72,500;7..72,700' },
+        georgia: { css: 'Georgia, "Times New Roman", serif', google: null }
+    };
+
+    function ensureDesignerFonts(bodyKey, displayKey) {
+        var body = FONT_STACKS[bodyKey] || FONT_STACKS.manrope;
+        var display = FONT_STACKS[displayKey] || FONT_STACKS.fraunces;
+        var families = [];
+        if (body.google) {
+            families.push(body.google);
+        }
+        if (display.google && display.google !== body.google) {
+            families.push(display.google);
+        }
+        var old = document.getElementById('pd-theme-fonts');
+        if (old && old.parentNode) {
+            old.parentNode.removeChild(old);
+        }
+        if (!families.length) {
+            return;
+        }
+        var link = document.createElement('link');
+        link.id = 'pd-theme-fonts';
+        link.rel = 'stylesheet';
+        link.href = 'https://fonts.googleapis.com/css2?family='
+            + families.join('&family=')
+            + '&display=swap';
+        document.head.appendChild(link);
+    }
+
+    function applyArtboardThemeFonts() {
+        var board = document.getElementById('pd-artboard');
+        if (!board) {
+            return;
+        }
+        var bodyKey = branding.fontBody || 'manrope';
+        var displayKey = branding.fontDisplay || 'fraunces';
+        var bodyFont = FONT_STACKS[bodyKey] || FONT_STACKS.manrope;
+        var displayFont = FONT_STACKS[displayKey] || FONT_STACKS.fraunces;
+        ensureDesignerFonts(bodyKey, displayKey);
+        board.style.fontFamily = bodyFont.css;
+        board.style.setProperty('--pd-font-body', bodyFont.css);
+        board.style.setProperty('--pd-font-display', displayFont.css);
+    }
+
+    function layerDisplayName(el) {
+        if (!el) {
+            return '';
+        }
+        var typed = TYPE_LABELS[el.type] || el.type;
+        var name = el.name || '';
+        // Migrate leftover English tool names from older templates.
+        if (!name || name === el.type || name === 'Hero' || name === 'Rect'
+                || name === 'Image' || name === 'Nav' || name === 'Text') {
+            return typed;
+        }
+        return name;
+    }
 
     function safeParse(text, fallback) {
         try {
@@ -348,11 +416,11 @@
         var tools = [
             ['select', 'Выбор'],
             ['text', 'Текст'],
-            ['hero', 'Hero'],
-            ['rect', 'Rect'],
-            ['image', 'Image'],
+            ['hero', 'Баннер'],
+            ['rect', 'Прямоуг.'],
+            ['image', 'Картинка'],
             ['button', 'Кнопка'],
-            ['nav', 'Nav'],
+            ['nav', 'Навигация'],
             ['portalGrid', 'Порталы'],
             ['requestTypeGrid', 'Типы'],
             ['createForm', 'Форма'],
@@ -617,7 +685,7 @@
         }
         if (el.type === 'hero') {
             ensureGradientProps(p);
-            var title = p.useBrand !== false ? (branding.brandName || 'Niout Help') : (p.title || 'Hero');
+            var title = p.useBrand !== false ? (branding.brandName || 'Niout Help') : (p.title || 'Баннер');
             var sub = p.useBrand !== false ? (branding.tagline || '') : (p.subtitle || '');
             var bg = p.useGradient ? buildGradient(p.gradientAngle, p.gradientFrom, p.gradientTo) : (p.background || branding.accentColor || '#0052CC');
             if (p.useGradient) {
@@ -784,6 +852,7 @@
         board.style.transformOrigin = 'top left';
         board.style.background = branding.pageBackground
             || 'linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%)';
+        applyArtboardThemeFonts();
         // Size stage to scaled artboard so the wrap does not force scrollbars for overflow from transform.
         stage.style.width = Math.ceil(aw * zoom) + 'px';
         stage.style.height = Math.ceil(ah * zoom) + 'px';
@@ -808,7 +877,7 @@
                 + (el.hidden ? '○' : '●') + '</button>'
                 + '<button type="button" class="pd-layer-lock" data-lock="' + el.id + '" title="Замок">'
                 + (el.locked ? '🔒' : '🔓') + '</button>'
-                + '<span>' + esc(el.name || TYPE_LABELS[el.type] || el.type) + '</span>'
+                + '<span>' + esc(layerDisplayName(el)) + '</span>'
                 + '</div>';
         }
         host.innerHTML = html || '<div class="pd-status">Нет слоёв. Добавьте объект с панели инструментов.</div>';
@@ -1221,8 +1290,8 @@
             + colorField('Цвет 1', 'pd-page-bg-from', g.from, '#F3F7F8')
             + colorField('Цвет 2', 'pd-page-bg-to', g.to, '#E7EEF1')
             + '</div></div>';
-        html += field('CSS background (дополнительно)',
-            '<textarea class="textarea" id="pd-page-bg" rows="2" placeholder="или вставьте свой CSS background">'
+        html += field('Дополнительный CSS фона',
+            '<textarea class="textarea" id="pd-page-bg" rows="2" placeholder="или вставьте свой CSS-фон">'
             + esc(branding.pageBackground || '') + '</textarea>');
         html += '</div>';
         return html;
@@ -1355,7 +1424,7 @@
             + themeFontOption('dm-sans', 'DM Sans', branding.fontBody)
             + themeFontOption('ibm-plex', 'IBM Plex Sans', branding.fontBody)
             + themeFontOption('source-sans', 'Source Sans 3', branding.fontBody)
-            + themeFontOption('system', 'System UI', branding.fontBody)
+            + themeFontOption('system', 'Системный', branding.fontBody)
             + '</select>');
         html += field('Шрифт заголовков',
             '<select class="select" id="pd-font-display">'

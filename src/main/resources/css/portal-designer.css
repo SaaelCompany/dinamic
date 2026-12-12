@@ -166,6 +166,7 @@
     position: relative;
     background: #FFFFFF;
     color: #172B4D;
+    font-family: var(--pd-font-body, "Manrope", "Segoe UI", sans-serif);
     box-shadow: 0 1px 1px rgba(9, 30, 66, 0.25), 0 0 1px 1px rgba(9, 30, 66, 0.13);
     overflow: hidden;
     transform-origin: top left;
@@ -403,6 +404,12 @@
     font-size: 28px;
     line-height: 1.15;
     font-weight: 600;
+    font-family: var(--pd-font-display, "Fraunces", Georgia, serif);
+}
+
+.pd-el-nav .pd-nav-brand,
+.pd-el-widget h3 {
+    font-family: var(--pd-font-display, "Fraunces", Georgia, serif);
 }
 
 .pd-el-hero p {
