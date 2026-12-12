@@ -116,7 +116,7 @@ public final class LayoutSanitizer {
         block.timeMode = enumValue(raw.timeMode, TIME_MODES, "remaining", "bad-time-mode:" + index, errors);
         block.timeStyle = enumValue(raw.timeStyle, TIME_STYLES, "largest", "bad-time-style:" + index, errors);
         block.textSource = enumValue(raw.textSource, TEXT_SOURCES, "portal", "bad-text-source:" + index, errors);
-        block.metricMode = enumValue(raw.metricMode, METRIC_MODES, "customer-visible", "bad-metric-mode:" + index, errors);
+        block.metricMode = enumValue(raw.metricMode, METRIC_MODES, "all", "bad-metric-mode:" + index, errors);
         block.theme = enumValue(raw.theme, THEMES, "brand", "bad-theme:" + index, errors);
         block.metricIds = cleanMetricIds(raw.metricIds, index, errors);
         block.riskPercent = Integer.valueOf(clampInt(raw.riskPercent, 20, 1, 90));

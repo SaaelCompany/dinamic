@@ -1062,7 +1062,7 @@
                 timeMode: 'remaining',
                 timeStyle: 'precise',
                 textSource: 'portal',
-                metricMode: 'customer-visible',
+                metricMode: 'all',
                 metricIds: [],
                 riskPercent: 20,
                 refreshSeconds: 60,
@@ -1131,9 +1131,11 @@
             + '</select>');
         html += field('Какие SLA',
             '<select class="pd-input" id="pd-sla-metric-mode">'
-            + slaOption('customer-visible', 'Только отмеченные на портале', block.metricMode)
-            + slaOption('all', 'Все SLA проекта', block.metricMode)
+            + slaOption('all', 'Все SLA как у агента', block.metricMode || 'all')
+            + slaOption('customer-visible', 'Только с галкой Display on customer portal', block.metricMode)
             + '</select>');
+        html += '<p class="pd-status">Агенский вид Jira всегда показывает SLA. Режим «Display on customer portal» '
+            + 'нужен только если хотите повторить штатный customer portal. Для кастомного портала обычно — «Все SLA».</p>';
         html += field('Какое время',
             '<select class="pd-input" id="pd-sla-time-mode">'
             + slaOption('remaining', 'Осталось', block.timeMode)

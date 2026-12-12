@@ -429,9 +429,12 @@ public class PortalSlaService {
                 wantsVisible = true;
             }
         }
-        boolean privileged = wantsAll || !selected.isEmpty();
+        // Prefer privileged reads when we need "all"/selected, or when previewing
+        // customer-visible flags (catalogue is often readable only with broader access).
+        boolean privileged = wantsAll || wantsVisible || !selected.isEmpty();
         List<SlaInformation> secure = querySla(user, issue.getId(), false);
-        List<SlaInformation> source = privileged ? querySla(user, issue.getId(), true) : secure;
+        List<SlaInformation> elevated = privileged ? querySla(user, issue.getId(), true) : secure;
+        List<SlaInformation> source = elevated.isEmpty() ? secure : elevated;
         if (source.isEmpty()) {
             source = secure;
         }
@@ -446,6 +449,15 @@ public class PortalSlaService {
         boolean visibilityKnown = visibility != null;
         if (!visibilityKnown) {
             visibility = Collections.emptyMap();
+        }
+        boolean anyCustomerVisible = false;
+        if (visibilityKnown) {
+            for (Boolean flag : visibility.values()) {
+                if (Boolean.TRUE.equals(flag)) {
+                    anyCustomerVisible = true;
+                    break;
+                }
+            }
         }
 
         List<MetricView> metrics = new ArrayList<MetricView>();
@@ -465,7 +477,8 @@ public class PortalSlaService {
             if (info.getId() == null || !emitted.add(info.getId())) {
                 continue;
             }
-            if (!include(info.getId(), wantsAll, wantsVisible, selected, visibilityKnown, visibility, secureIds)) {
+            if (!include(info.getId(), wantsAll, wantsVisible, selected, visibilityKnown, visibility,
+                    secureIds, anyCustomerVisible)) {
                 continue;
             }
             boolean force = selected.contains(info.getId());
@@ -474,21 +487,42 @@ public class PortalSlaService {
                 metrics.add(view);
             }
         }
+        // Custom portal SLA is explicitly enabled. Agent UI shows SLAs even when
+        // JSM "Display on customer portal" is off — do not leave the block empty then.
+        if (metrics.isEmpty() && wantsVisible && !wantsAll && selected.isEmpty()) {
+            List<SlaInformation> fallback = !secure.isEmpty() ? secure : source;
+            emitted.clear();
+            for (int i = 0; i < fallback.size(); i++) {
+                SlaInformation info = fallback.get(i);
+                if (info == null || info.getId() == null || !emitted.add(info.getId())) {
+                    continue;
+                }
+                MetricView view = toView(user, info, false, Collections.<Integer, Boolean>emptyMap(),
+                        secureIds, false);
+                if (view != null) {
+                    view.customerVisible = true;
+                    metrics.add(view);
+                }
+            }
+        }
         return metrics;
     }
 
     private boolean include(Integer id, boolean wantsAll, boolean wantsVisible, Set<Integer> selected,
-                            boolean visibilityKnown, Map<Integer, Boolean> visibility, Set<Integer> secureIds) {
+                            boolean visibilityKnown, Map<Integer, Boolean> visibility, Set<Integer> secureIds,
+                            boolean anyCustomerVisible) {
         if (wantsAll || selected.contains(id)) {
             return true;
         }
         if (!wantsVisible) {
             return false;
         }
-        if (visibilityKnown) {
+        if (visibilityKnown && anyCustomerVisible) {
             return Boolean.TRUE.equals(visibility.get(id));
         }
-        return secureIds.contains(id);
+        // No metric marked customer-visible in JSM — treat readable SLAs as visible
+        // for the custom portal (same data the agent sidebar shows to this user).
+        return secureIds.contains(id) || !visibilityKnown;
     }
 
     private MetricView toView(ApplicationUser user, SlaInformation info, boolean visibilityKnown,

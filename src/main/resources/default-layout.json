@@ -17,7 +17,7 @@
       "timeMode": "remaining",
       "timeStyle": "precise",
       "textSource": "portal",
-      "metricMode": "customer-visible",
+      "metricMode": "all",
       "metricIds": [],
       "riskPercent": 20,
       "refreshSeconds": 60,

@@ -857,19 +857,7 @@
                 }
             }
         }
-        if (!host.firstChild) {
-            host.style.display = 'none';
-            return;
-        }
-        // Clarify empty SLA: block is on, but JSM has no customer-visible metric/cycle yet.
-        if (!dense && model.metrics && !model.metrics.length) {
-            var emptyHint = host.querySelector('.psla-empty');
-            if (emptyHint) {
-                emptyHint.textContent = 'Нет активного SLA для этой заявки. '
-                    + 'Проверьте цели в JSM и галку «Display on customer portal».';
-            }
-        }
-        host.style.display = '';
+        host.style.display = host.firstChild ? '' : 'none';
     }
 
     function slaSlot(zone) {

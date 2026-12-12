@@ -397,12 +397,16 @@
             }
             return chosen;
         }
+        if (block.metricMode === "all") {
+            return source.slice();
+        }
         for (i = 0; i < source.length; i++) {
-            if (block.metricMode === "all" || source[i].customerVisible) {
+            if (source[i].customerVisible) {
                 chosen.push(source[i]);
             }
         }
-        return chosen;
+        // Backend may already have fallen back; if flags are all false, still show data.
+        return chosen.length ? chosen : source.slice();
     }
 
     function primaryMs(metric, mode) {
