@@ -693,6 +693,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-field label,
+.cp-field .cp-field-label,
 .cp-dyn-field > label {
     display: block;
     font-weight: 600;
@@ -725,6 +726,34 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     font: inherit;
     background: #fff;
     color: inherit;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cp-field select,
+.cp-dyn-field select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, rgba(16, 42, 51, 0.55) 50%),
+        linear-gradient(135deg, rgba(16, 42, 51, 0.55) 50%, transparent 50%);
+    background-position:
+        calc(100% - 1.15rem) calc(50% - 0.12rem),
+        calc(100% - 0.85rem) calc(50% - 0.12rem);
+    background-size: 0.35rem 0.35rem, 0.35rem 0.35rem;
+    background-repeat: no-repeat;
+    padding-right: 2.2rem;
+    cursor: pointer;
+}
+
+.cp-field input:focus,
+.cp-field select:focus,
+.cp-field textarea:focus,
+.cp-dyn-field input:focus,
+.cp-dyn-field select:focus,
+.cp-dyn-field textarea:focus {
+    border-color: rgba(31, 167, 160, 0.55);
+    box-shadow: 0 0 0 3px rgba(31, 167, 160, 0.16);
 }
 
 .cp-field textarea,
@@ -742,15 +771,54 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-choices {
     display: grid;
     gap: 0.45rem;
+    max-height: 14rem;
+    overflow: auto;
+    padding: 0.15rem;
+    margin: -0.15rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(16, 42, 51, 0.28) transparent;
+}
+
+.cp-choices::-webkit-scrollbar {
+    width: 8px;
+}
+
+.cp-choices::-webkit-scrollbar-thumb {
+    background: rgba(16, 42, 51, 0.22);
+    border-radius: 999px;
 }
 
 .cp-choice {
     display: flex;
     align-items: flex-start;
-    gap: 0.55rem;
-    padding: 0.45rem 0.55rem;
-    border-radius: 10px;
-    background: rgba(243, 247, 248, 0.9);
+    gap: 0.6rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: rgba(243, 247, 248, 0.95);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cp-choice:hover {
+    background: rgba(31, 167, 160, 0.08);
+    border-color: rgba(31, 167, 160, 0.22);
+}
+
+.cp-choice:has(input:checked) {
+    background: rgba(31, 167, 160, 0.12);
+    border-color: rgba(31, 167, 160, 0.38);
+    box-shadow: inset 0 0 0 1px rgba(31, 167, 160, 0.08);
+}
+
+.cp-choice input {
+    margin: 0.15rem 0 0;
+    accent-color: #1fa7a0;
+    flex: 0 0 auto;
+}
+
+.cp-choice span {
+    line-height: 1.35;
 }
 
 .cp-dyn-block {
@@ -1014,6 +1082,7 @@ body.cp-density-compact .cp-request-row {
     padding: 0.65rem 0.75rem;
 }
 body.cp-density-compact .cp-field label,
+body.cp-density-compact .cp-field .cp-field-label,
 body.cp-density-compact .cp-dyn-field > label {
     margin-bottom: 0.25rem;
 }

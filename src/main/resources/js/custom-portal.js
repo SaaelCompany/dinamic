@@ -1534,17 +1534,18 @@
         }
         var options = field.options || [];
         var i;
-        if (field.type === 'checkbox' || field.type === 'radio') {
+        if (field.type === 'checkbox' || field.type === 'radio' || field.type === 'multiselect') {
             var choices = document.createElement('div');
             choices.className = 'cp-choices';
+            var choiceType = field.type === 'radio' ? 'radio' : 'checkbox';
             for (i = 0; i < options.length; i++) {
                 var line = document.createElement('label');
                 line.className = 'cp-choice';
                 var input = document.createElement('input');
-                input.type = field.type;
+                input.type = choiceType;
                 input.value = options[i];
                 input.checked = listHas(field.defaults, options[i]);
-                if (field.type === 'radio') {
+                if (choiceType === 'radio') {
                     input.name = 'cp-dyn-' + blockId + '-' + field.id;
                 }
                 line.appendChild(input);
@@ -1552,12 +1553,9 @@
                 choices.appendChild(line);
             }
             wrap.appendChild(choices);
-        } else if (field.type === 'select' || field.type === 'multiselect') {
+        } else if (field.type === 'select') {
             var select = document.createElement('select');
-            if (field.type === 'multiselect') {
-                select.multiple = true;
-                select.size = Math.min(Math.max(options.length, 2), 6);
-            } else if (!(field.hideBlank && listHas(field.defaults, field.defaults && field.defaults[0]))) {
+            if (!(field.hideBlank && listHas(field.defaults, field.defaults && field.defaults[0]))) {
                 var empty = document.createElement('option');
                 empty.value = '';
                 empty.appendChild(document.createTextNode(blankCaption(field)));
@@ -1612,22 +1610,16 @@
         var type = node.getAttribute('data-sdf-type');
         var values = [];
         var i;
-        if (type === 'checkbox' || type === 'radio') {
+        if (type === 'checkbox' || type === 'radio' || type === 'multiselect') {
             var inputs = node.getElementsByTagName('input');
             for (i = 0; i < inputs.length; i++) {
                 if (inputs[i].checked) {
                     values.push(inputs[i].value);
                 }
             }
-        } else if (type === 'select' || type === 'multiselect') {
+        } else if (type === 'select') {
             var select = node.getElementsByTagName('select')[0];
-            if (select && select.multiple) {
-                for (i = 0; i < select.options.length; i++) {
-                    if (select.options[i].selected && select.options[i].value) {
-                        values.push(select.options[i].value);
-                    }
-                }
-            } else if (select && select.value) {
+            if (select && select.value) {
                 values.push(select.value);
             }
         } else if (type === 'textarea') {
@@ -1767,20 +1759,36 @@
         var type = schemaType(field);
         var items = schemaItems(field);
         var valid = field.validValues || [];
+        var multi = type === 'array' && (items === 'option' || valid.length);
         var html = '<div class="cp-field" data-field-id="' + escapeHtml(id) + '">';
-        html += '<label for="cp-f-' + escapeHtml(id) + '">' + escapeHtml(name) + required + '</label>';
+        if (multi) {
+            html += '<div class="cp-field-label">' + escapeHtml(name) + required + '</div>';
+        } else {
+            html += '<label for="cp-f-' + escapeHtml(id) + '">' + escapeHtml(name) + required + '</label>';
+        }
 
         if (type === 'option' || (type === 'array' && items === 'option') || valid.length) {
-            var multi = type === 'array';
-            html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '"' + (multi ? ' multiple' : '') + '>';
-            if (!multi && !field.required) {
-                html += '<option value="">Не выбрано</option>';
-            }
             var i;
-            for (i = 0; i < valid.length; i++) {
-                html += '<option value="' + escapeHtml(optionValue(valid[i])) + '">' + escapeHtml(optionLabel(valid[i])) + '</option>';
+            if (multi) {
+                html += '<div class="cp-choices" role="group" aria-label="' + escapeHtml(name) + '">';
+                for (i = 0; i < valid.length; i++) {
+                    var ov = optionValue(valid[i]);
+                    var ol = optionLabel(valid[i]);
+                    html += '<label class="cp-choice">';
+                    html += '<input type="checkbox" name="' + escapeHtml(id) + '" value="' + escapeHtml(ov) + '" data-label="' + escapeHtml(ol) + '"/>';
+                    html += '<span>' + escapeHtml(ol) + '</span></label>';
+                }
+                html += '</div>';
+            } else {
+                html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '">';
+                if (!field.required) {
+                    html += '<option value="">Не выбрано</option>';
+                }
+                for (i = 0; i < valid.length; i++) {
+                    html += '<option value="' + escapeHtml(optionValue(valid[i])) + '">' + escapeHtml(optionLabel(valid[i])) + '</option>';
+                }
+                html += '</select>';
             }
-            html += '</select>';
         } else if (type === 'string' && field.jiraSchema && field.jiraSchema.system === 'description') {
             html += '<textarea id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" rows="5"></textarea>';
         } else if (type === 'string' || type === 'number' || type === 'date' || type === 'datetime') {
@@ -1806,21 +1814,25 @@
         for (i = 0; i < fields.length; i++) {
             var id = fields[i].getAttribute('data-field-id');
             var select = fields[i].querySelector('select');
+            var checks = fields[i].querySelectorAll('.cp-choices input[type="checkbox"]');
             var area = fields[i].querySelector('textarea');
-            var input = fields[i].querySelector('input');
-            if (select) {
-                if (select.multiple) {
-                    var list = [];
-                    var o;
-                    for (o = 0; o < select.options.length; o++) {
-                        if (select.options[o].selected && select.options[o].value) {
-                            list.push({ id: select.options[o].value, value: select.options[o].text });
-                        }
+            var input = fields[i].querySelector('input:not([type="checkbox"]):not([type="radio"])');
+            if (checks && checks.length) {
+                var list = [];
+                var c;
+                for (c = 0; c < checks.length; c++) {
+                    if (checks[c].checked && checks[c].value) {
+                        list.push({
+                            id: checks[c].value,
+                            value: checks[c].getAttribute('data-label') || checks[c].value
+                        });
                     }
-                    if (list.length) {
-                        values[id] = list;
-                    }
-                } else if (select.value) {
+                }
+                if (list.length) {
+                    values[id] = list;
+                }
+            } else if (select) {
+                if (select.value) {
                     values[id] = { id: select.value };
                 }
             } else if (area && trim(area.value)) {
