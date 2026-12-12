@@ -1394,14 +1394,16 @@
         var layout = widgetHtml ? renderLayoutShell(pageName, widgetHtml) : renderLayoutShell(pageName, {});
         // If the page designs a nav layer, that is the header (Figma contract). Else sticky branding chrome.
         var header = pageHasArtboardNav(pageName) ? '' : appHeader(opts);
+        var boardW = (layoutDoc && layoutDoc.artboardWidth) || 1200;
+        var shellStyle = header ? '' : (' style="--cp-artboard-width:' + boardW + 'px"');
         if (layout && widgetHtml) {
-            render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '">'
-                + header + layout + '</div>');
+            render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '"'
+                + shellStyle + '>' + header + layout + '</div>');
             return true;
         }
         if (layout && bodyHtml) {
-            render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '">'
-                + header + layout + '</div>');
+            render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '"'
+                + shellStyle + '>' + header + layout + '</div>');
             return true;
         }
         return false;

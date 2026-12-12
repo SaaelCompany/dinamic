@@ -164,14 +164,22 @@
             return opts.formHtml;
         }
         var accent = (opts && opts.accent) || '#0052CC';
+        var preview = !!(opts && opts.preview);
         return ''
             + '<form class="cp-form" style="margin-top:1rem"'
-            +   (opts && opts.preview ? ' onsubmit="return false;"' : '') + '>'
+            +   (preview ? ' onsubmit="return false;"' : '') + '>'
             +   '<div class="cp-field"><label>Новый комментарий</label>'
-            +   '<textarea rows="3"' + (opts && opts.preview ? ' disabled placeholder="Новый комментарий…"' : '')
+            +   '<textarea rows="3"' + (preview ? ' disabled placeholder="Новый комментарий…"' : '')
             +   '></textarea></div>'
+            +   '<div class="cp-field"><label>Вложения</label>'
+            +     '<div class="cp-dropzone' + (preview ? ' cp-dropzone-preview' : '') + '">'
+            +       '<div class="cp-dropzone-body">'
+            +         '<div class="cp-dropzone-icon" aria-hidden="true">⇪</div>'
+            +         '<div class="cp-dropzone-title">Перетащите файлы сюда или нажмите, чтобы выбрать</div>'
+            +         '<div class="cp-dropzone-names">Файл не выбран</div>'
+            +       '</div></div></div>'
             +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary"'
-            +     (opts && opts.preview ? ' disabled' : '')
+            +     (preview ? ' disabled' : '')
             +     ' style="background:' + esc(accent) + '">Отправить</button></div>'
             + '</form>';
     }

@@ -521,7 +521,8 @@
 
 .pd-artboard {
     position: relative;
-    background: #FFFFFF;
+    /* Background set from branding.pageBackground in JS — same as live portal body. */
+    background: linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%);
     color: #172B4D;
     font-family: var(--pd-font-body, "Manrope", "Segoe UI", sans-serif);
     box-shadow: 0 1px 1px rgba(9, 30, 66, 0.25), 0 0 1px 1px rgba(9, 30, 66, 0.13);
@@ -565,14 +566,12 @@
 .pd-handle.se { bottom: -4px; right: -4px; cursor: nwse-resize; }
 .pd-handle.sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
 
+/* Wrapper only — chrome lives inside PortalWidgets.renderNav (same as live portal). */
 .pd-el-nav {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 14px;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgba(16, 42, 51, 0.08);
-    gap: 8px;
+    display: block;
+    padding: 0;
+    background: transparent;
+    border: none;
     box-sizing: border-box;
     overflow: hidden;
 }
@@ -799,6 +798,15 @@
     padding: 12px;
     box-sizing: border-box;
     overflow: hidden;
+}
+
+/* Shared PortalWidgets layers: outer box = layer props only (matches .cp-layout-el). */
+.pd-el-widget.pd-el-shared {
+    border: none;
+    padding: 0;
+    background: transparent;
+    overflow: auto;
+    scrollbar-width: thin;
 }
 
 .pd-el-widget h3 {

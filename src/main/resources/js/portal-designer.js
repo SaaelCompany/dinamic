@@ -327,8 +327,11 @@
         if (pageHasRequestRegions(page)) {
             if (detail) {
                 page.elements = next;
+                dirty = true;
             }
-            repairRequestRegionStack(page);
+            if (repairRequestRegionStack(page)) {
+                dirty = true;
+            }
             return layout;
         }
         var x = detail ? (detail.x || 40) : 40;
@@ -364,7 +367,7 @@
      */
     function repairRequestRegionStack(page) {
         if (!page || !page.elements) {
-            return;
+            return false;
         }
         var header = null;
         var fields = null;
@@ -384,10 +387,10 @@
             }
         }
         if (!header || !fields) {
-            return;
+            return false;
         }
         if ((header.y || 0) <= (fields.y || 0)) {
-            return;
+            return false;
         }
         var x = Math.min(header.x || 40, fields.x || 40);
         var w = Math.max(header.w || 760, fields.w || 760);
@@ -411,6 +414,7 @@
             comments.w = w;
             comments.h = commentsH;
         }
+        return true;
     }
 
     function isBlank(layout) {

@@ -332,6 +332,13 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     flex: 1;
 }
 
+/* WYSIWYG: artboard page uses designer width, no extra top inset. */
+.cp-shell.cp-shell-artboard-nav {
+    width: min(var(--cp-artboard-width, 1200px), calc(100% - 2rem));
+    max-width: none;
+    padding: 0 0 2.5rem;
+}
+
 .cp-top {
     display: flex;
     align-items: center;
@@ -1211,6 +1218,11 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     .cp-shell {
         width: calc(100% - 1rem);
         padding-top: 0.75rem;
+    }
+
+    .cp-shell.cp-shell-artboard-nav {
+        width: calc(100% - 1rem);
+        padding: 0.5rem 0 2rem;
     }
 
     .cp-top,
