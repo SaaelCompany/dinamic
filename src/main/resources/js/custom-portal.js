@@ -781,9 +781,14 @@
     }
 
     function isFlowWidget(type) {
+        // Kept for callers; runtime placement is artboard-absolute (Figma contract).
         return type === 'requestDetail' || type === 'requestList' || type === 'createForm'
             || type === 'portalGrid' || type === 'requestTypeGrid' || type === 'hero'
             || type === 'profileCard';
+    }
+
+    function isArtboardWidget(type) {
+        return isFlowWidget(type);
     }
 
     function navKeyForRoute(name) {
@@ -1076,52 +1081,36 @@
         return false;
     }
 
-    function skipAbsoluteAtRuntime(el, hasDataGrid) {
-        if (!el || el.hidden || el.type === 'nav') {
-            return true;
-        }
-        // Designer title layers duplicate the grid's own H2 and cause overlaps.
-        if (hasDataGrid && el.type === 'text') {
-            return true;
-        }
-        return false;
+    function skipAbsoluteAtRuntime(el) {
+        // Sticky app chrome is rebuilt from branding — artboard "nav" is a design guide only.
+        return !el || el.hidden || el.type === 'nav';
     }
 
+    /**
+     * Artboard → portal contract: every visible layer keeps designer x/y/w/h/z.
+     * No more "flow stack" that ignored free placement (that made the portal feel bolted-on).
+     */
     function renderLayoutShell(pageName, widgetHtml) {
         var els = pageElements(pageName);
         if (!els.length) {
             return null;
         }
-        var hasDataGrid = pageHasDataGrid(els);
         var i;
         var minY = null;
-        var flowHtml = '';
         var absoluteHtml = '';
         var absBottom = 0;
         var absoluteCount = 0;
-        var flowCount = 0;
 
         for (i = 0; i < els.length; i++) {
-            var elItem = els[i];
-            if (elItem.hidden || elItem.type === 'nav') {
-                continue;
-            }
-            if (isFlowWidget(elItem.type)) {
-                flowCount += 1;
-                if (minY == null || (elItem.y || 0) < minY) {
-                    minY = elItem.y || 0;
-                }
-                continue;
-            }
-            if (skipAbsoluteAtRuntime(elItem, hasDataGrid)) {
+            if (skipAbsoluteAtRuntime(els[i])) {
                 continue;
             }
             absoluteCount += 1;
-            if (minY == null || (elItem.y || 0) < minY) {
-                minY = elItem.y || 0;
+            if (minY == null || (els[i].y || 0) < minY) {
+                minY = els[i].y || 0;
             }
         }
-        if (!flowCount && !absoluteCount) {
+        if (!absoluteCount) {
             return null;
         }
         if (minY == null) {
@@ -1131,58 +1120,46 @@
         var shift = Math.max(0, minY - 24);
 
         for (i = 0; i < els.length; i++) {
-            elItem = els[i];
-            if (elItem.hidden || elItem.type === 'nav') {
+            var elItem = els[i];
+            if (skipAbsoluteAtRuntime(elItem)) {
                 continue;
             }
             var p = elItem.props || {};
-            if (isFlowWidget(elItem.type)) {
-                var innerFlow = layoutElementHtml(elItem, widgetHtml);
-                var flowStyle = 'opacity:' + (p.opacity != null ? p.opacity : 1);
-                if (p.borderRadius != null && elItem.type === 'hero') {
-                    flowStyle += ';border-radius:' + p.borderRadius + 'px';
-                }
-                // Data widgets keep their own chrome — avoid a second empty white slab.
-                if (elItem.type === 'hero') {
-                    // hero paints its own background inside the section
-                } else if (p.background && elItem.type !== 'createForm' && elItem.type !== 'requestDetail'
-                        && elItem.type !== 'requestList' && elItem.type !== 'portalGrid'
-                        && elItem.type !== 'requestTypeGrid' && elItem.type !== 'profileCard') {
-                    flowStyle += ';background:' + safeCss(p.background);
-                }
-                flowHtml += '<div class="cp-flow-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
-                    + escapeHtml(elItem.type) + '" style="' + escapeHtml(flowStyle) + '">' + innerFlow + '</div>';
-                continue;
-            }
-            if (skipAbsoluteAtRuntime(elItem, hasDataGrid)) {
-                continue;
-            }
             var top = Math.max(0, (elItem.y || 0) - shift);
             var height = elItem.h || 40;
+            var width = elItem.w || 100;
             absBottom = Math.max(absBottom, top + height);
+            var style = 'left:' + (elItem.x || 0) + 'px;top:' + top + 'px;width:' + width
+                + 'px;height:' + height + 'px;z-index:' + (elItem.z || 1)
+                + ';opacity:' + (p.opacity != null ? p.opacity : 1);
+            if (p.borderRadius != null) {
+                style += ';border-radius:' + p.borderRadius + 'px';
+            }
+            if (p.background && !isArtboardWidget(elItem.type) && elItem.type !== 'hero'
+                    && elItem.type !== 'image' && elItem.type !== 'rect' && elItem.type !== 'button'
+                    && elItem.type !== 'text') {
+                style += ';background:' + safeCss(p.background);
+            }
+            if (isArtboardWidget(elItem.type) && elItem.type !== 'hero') {
+                style += ';overflow:auto';
+                if (p.background) {
+                    style += ';background:' + safeCss(p.background);
+                }
+            }
             var innerAbs = layoutElementHtml(elItem, widgetHtml);
-            absoluteHtml += '<div class="cp-layout-el cp-layout-' + escapeHtml(elItem.type) + '" data-type="'
-                + escapeHtml(elItem.type) + '"'
-                + ' style="left:' + (elItem.x || 0) + 'px;top:' + top + 'px;width:'
-                + (elItem.w || 100) + 'px;height:' + height + 'px;z-index:' + (elItem.z || 1)
-                + ';opacity:' + (p.opacity != null ? p.opacity : 1) + '">'
+            absoluteHtml += '<div class="cp-layout-el cp-layout-' + escapeHtml(elItem.type)
+                + (isArtboardWidget(elItem.type) ? ' cp-layout-widget' : '')
+                + '" data-type="' + escapeHtml(elItem.type) + '"'
+                + ' style="' + escapeHtml(style) + '">'
                 + innerAbs
                 + '</div>';
         }
 
-        var html = '';
-        if (absoluteHtml) {
-            var width = layoutDoc.artboardWidth || 1200;
-            var minHeight = flowCount > 0
-                ? Math.max(absBottom + 16, 0)
-                : Math.max(240, (layoutDoc.artboardHeight || 900) - 80);
-            html += '<div class="cp-layout" style="width:min(100%, ' + width + 'px);min-height:'
-                + minHeight + 'px">' + absoluteHtml + '</div>';
-        }
-        if (flowHtml) {
-            html += '<div class="cp-flow">' + flowHtml + '</div>';
-        }
-        return html || null;
+        var boardW = layoutDoc.artboardWidth || 1200;
+        var boardH = Math.max(absBottom + 24, layoutDoc.artboardHeight || 900);
+        return '<div class="cp-layout cp-layout-artboard" data-page="' + escapeHtml(pageName)
+            + '" style="width:min(100%, ' + boardW + 'px);min-height:' + boardH + 'px">'
+            + absoluteHtml + '</div>';
     }
 
     function present(pageName, bodyOrWidgets, opts) {
@@ -2568,16 +2545,18 @@
             if (!rows) {
                 rows = '<p class="cp-empty">Заявок пока нет.</p>';
             }
-            var html = ''
-                + '<section class="cp-section" style="margin:0">'
-                +   '<h2>Мои заявки</h2>'
-                +   '<p class="cp-lead">Заявки, созданные через JSM — в том числе с этого портала.</p>'
-                +   '<div class="cp-list">' + rows + '</div>'
-                + '</section>';
             loadLayout(function () {
                 if (!isCurrentRoute(seq, 'requests')) {
                     return;
                 }
+                var listProps = findElementProps('requests', 'requestList') || {};
+                var html = ''
+                    + '<section class="cp-section cp-widget-body" style="margin:0">'
+                    +   '<h2>' + escapeHtml(listProps.title || 'Мои заявки') + '</h2>'
+                    +   '<p class="cp-lead">' + escapeHtml(listProps.lead
+                        || 'Заявки, созданные через JSM — в том числе с этого портала.') + '</p>'
+                    +   '<div class="cp-list">' + rows + '</div>'
+                    + '</section>';
                 if (!present('requests', { requestList: html }, { nav: 'requests' })) {
                     render(shell(html, { nav: 'requests' }));
                 }
@@ -2691,9 +2670,9 @@
                             commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
                         }
                         var html = ''
-                            + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>'
-                            +   escapeHtml(item.issueKey || issueKey) + '</span></div>'
-                            + '<section class="cp-section" style="margin:0">'
+                            + '<div class="cp-widget-body cp-request-widget">'
+                            +   '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>'
+                            +     escapeHtml(item.issueKey || issueKey) + '</span></div>'
                             +   '<h2>' + escapeHtml(title) + '</h2>'
                             +   '<p class="cp-request-key">' + escapeHtml(item.issueKey || issueKey) + '</p>'
                             +   slaSlot('after-title')
@@ -2704,7 +2683,7 @@
                             +   '</div>'
                             +   slaSlot('after-details')
                             +   slaSlot('before-comments')
-                            +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'
+                            +   '<h2 class="cp-subhead">Комментарии</h2>'
                             +   '<div class="cp-comments">' + commentsHtml + '</div>'
                             +   slaSlot('after-comments')
                             +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
@@ -2719,7 +2698,7 @@
                             +     '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
                             +     '<div id="cp-comment-status"></div>'
                             +   '</form>'
-                            + '</section>';
+                            + '</div>';
                         loadLayout(function () {
                             if (!isCurrentRoute(seq, 'request')) {
                                 return;

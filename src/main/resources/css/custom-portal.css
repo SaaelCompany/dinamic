@@ -1038,10 +1038,18 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     max-width: 100%;
 }
 
+.cp-layout-artboard {
+    /* Same coordinate space as the designer artboard. */
+}
+
 .cp-layout-el {
     position: absolute;
     box-sizing: border-box;
     overflow: visible;
+}
+
+.cp-layout-el.cp-layout-widget {
+    overflow: auto;
 }
 
 .cp-layout-el.cp-layout-hero,
@@ -1053,7 +1061,8 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-layout-el .cp-top,
 .cp-layout-el .cp-section,
 .cp-layout-el .cp-panel,
-.cp-layout-el .cp-form {
+.cp-layout-el .cp-form,
+.cp-layout-el .cp-widget-body {
     height: 100%;
     margin: 0;
     box-sizing: border-box;
@@ -1061,6 +1070,18 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-layout-el .cp-hero {
     min-height: 100%;
+}
+
+.cp-layout-el .cp-create-section,
+.cp-layout-el .cp-request-widget,
+.cp-layout-el .cp-widget-body {
+    min-height: 100%;
+    box-sizing: border-box;
+}
+
+.cp-subhead {
+    margin: 1.35rem 0 0.65rem;
+    font-size: 1.15rem;
 }
 
 @media (max-width: 900px) {
