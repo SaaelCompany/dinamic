@@ -22,6 +22,22 @@
     pointer-events: none;
 }
 
+/* Same box clipping as live portal artboard widgets. */
+.pd-artboard .pd-el-widget.pd-el-shared,
+.pd-artboard .pd-el-request-detail,
+.pd-artboard .pd-el-sla {
+    overflow: auto;
+    scrollbar-width: thin;
+}
+
+.pd-artboard .cp-widget-body {
+    height: 100%;
+    padding: 1.15rem 1.25rem;
+    overflow: auto;
+    scrollbar-width: thin;
+    box-sizing: border-box;
+}
+
 .pd-artboard h2,
 .cp-widget-body > h2 {
     margin: 0 0 0.35rem;

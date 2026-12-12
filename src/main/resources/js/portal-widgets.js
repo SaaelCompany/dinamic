@@ -199,7 +199,6 @@
             ? '<div class="cp-request-body">' + multilines(data.description) + '</div>'
             : '';
         var heading = opts.title ? '<h2 class="cp-subhead" style="margin-top:0">' + esc(opts.title) + '</h2>' : '';
-        // Flat surface — no card-in-card when the region already has chrome.
         return ''
             + '<div class="cp-request-region cp-request-fields">'
             +   heading

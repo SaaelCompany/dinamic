@@ -220,6 +220,55 @@
         return doc;
     }
 
+    function repairRequestRegionStack(page) {
+        if (!page || !page.elements) {
+            return;
+        }
+        var header = null;
+        var fields = null;
+        var comments = null;
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            var el = page.elements[i];
+            if (!el || el.hidden) {
+                continue;
+            }
+            if (el.type === 'requestHeader') {
+                header = el;
+            } else if (el.type === 'requestFields') {
+                fields = el;
+            } else if (el.type === 'requestComments') {
+                comments = el;
+            }
+        }
+        if (!header || !fields) {
+            return;
+        }
+        if ((header.y || 0) <= (fields.y || 0)) {
+            return;
+        }
+        var x = Math.min(header.x || 40, fields.x || 40);
+        var w = Math.max(header.w || 760, fields.w || 760);
+        var top = Math.min(header.y || 108, fields.y || 108);
+        if (comments) {
+            top = Math.min(top, comments.y || top);
+        }
+        var gap = 16;
+        var headerH = header.h || 110;
+        var fieldsH = fields.h || 280;
+        header.x = x;
+        header.y = top;
+        header.w = w;
+        fields.x = x;
+        fields.y = top + headerH + gap;
+        fields.w = w;
+        if (comments) {
+            comments.x = x;
+            comments.y = fields.y + fieldsH + gap;
+            comments.w = w;
+        }
+    }
+
     function ensureRequestRegionsLayout(doc) {
         if (!doc || !doc.pages || !doc.pages.request) {
             return doc;
@@ -251,6 +300,7 @@
             if (detail) {
                 page.elements = next;
             }
+            repairRequestRegionStack(page);
             return doc;
         }
         var x = detail ? (detail.x || 40) : 40;
@@ -1296,21 +1346,26 @@
             var height = elItem.h || 40;
             var width = elItem.w || 100;
             absBottom = Math.max(absBottom, top + height);
-            // Content widgets grow with data — fixed height + overflow:auto caused nested scrollbars.
-            var grow = isArtboardWidget(elItem.type) && elItem.type !== 'hero' && elItem.type !== 'nav';
+            // WYSIWYG: exact designer box. Growing with min-height made regions overlap on the portal.
             var style = 'left:' + (elItem.x || 0) + 'px;top:' + top + 'px;width:' + width
-                + 'px;' + (grow ? 'min-height:' : 'height:') + height + 'px;z-index:' + (elItem.z || 1)
+                + 'px;height:' + height + 'px;z-index:' + (elItem.z || 1)
                 + ';opacity:' + (p.opacity != null ? p.opacity : 1);
             if (p.borderRadius != null) {
                 style += ';border-radius:' + p.borderRadius + 'px';
             }
             if (p.background && !isArtboardWidget(elItem.type) && elItem.type !== 'hero'
                     && elItem.type !== 'image' && elItem.type !== 'rect' && elItem.type !== 'button'
-                    && elItem.type !== 'text') {
+                    && elItem.type !== 'text' && elItem.type !== 'nav') {
                 style += ';background:' + safeCss(p.background);
             }
             if (isArtboardWidget(elItem.type) && elItem.type !== 'hero') {
-                style += ';overflow:visible';
+                style += ';overflow:auto';
+                if (p.background) {
+                    style += ';background:' + safeCss(p.background);
+                }
+            }
+            if (elItem.type === 'nav') {
+                style += ';overflow:hidden';
                 if (p.background) {
                     style += ';background:' + safeCss(p.background);
                 }
@@ -2945,14 +3000,15 @@
                             var fallbackHtml = '';
                             if (useRegions && window.PortalWidgets) {
                                 var commentsProps = findElementProps('request', 'requestComments');
-                                // Live issue title always wins — layout props.title is designer fixture only.
+                                var fieldsProps = findElementProps('request', 'requestFields');
+                                // Same region chrome as designer; only the issue title is live data.
                                 widgets.requestHeader = window.PortalWidgets.renderRequestHeader({
                                     title: title,
                                     data: reqData,
                                     afterTitleHtml: slotOpts.afterTitleHtml
                                 });
                                 widgets.requestFields = window.PortalWidgets.renderRequestFields({
-                                    title: '',
+                                    title: fieldsProps.title || 'Детали',
                                     data: reqData,
                                     detailsHtml: details,
                                     inDetailsHtml: slotOpts.inDetailsHtml,

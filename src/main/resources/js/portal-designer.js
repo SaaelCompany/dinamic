@@ -328,6 +328,7 @@
             if (detail) {
                 page.elements = next;
             }
+            repairRequestRegionStack(page);
             return layout;
         }
         var x = detail ? (detail.x || 40) : 40;
@@ -355,6 +356,61 @@
         }));
         page.elements = next;
         return layout;
+    }
+
+    /**
+     * Reading order on the request page: header → fields → comments (top to bottom).
+     * If the user/migration left the title under «Детали», restack without changing x/w.
+     */
+    function repairRequestRegionStack(page) {
+        if (!page || !page.elements) {
+            return;
+        }
+        var header = null;
+        var fields = null;
+        var comments = null;
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            var el = page.elements[i];
+            if (!el || el.hidden) {
+                continue;
+            }
+            if (el.type === 'requestHeader') {
+                header = el;
+            } else if (el.type === 'requestFields') {
+                fields = el;
+            } else if (el.type === 'requestComments') {
+                comments = el;
+            }
+        }
+        if (!header || !fields) {
+            return;
+        }
+        if ((header.y || 0) <= (fields.y || 0)) {
+            return;
+        }
+        var x = Math.min(header.x || 40, fields.x || 40);
+        var w = Math.max(header.w || 760, fields.w || 760);
+        var top = Math.min(header.y || 108, fields.y || 108);
+        if (comments) {
+            top = Math.min(top, comments.y || top);
+        }
+        var gap = 16;
+        var headerH = header.h || 110;
+        var fieldsH = fields.h || 280;
+        var commentsH = comments ? (comments.h || 340) : 0;
+        header.x = x;
+        header.y = top;
+        header.w = w;
+        fields.x = x;
+        fields.y = top + headerH + gap;
+        fields.w = w;
+        if (comments) {
+            comments.x = x;
+            comments.y = fields.y + fieldsH + gap;
+            comments.w = w;
+            comments.h = commentsH;
+        }
     }
 
     function isBlank(layout) {
