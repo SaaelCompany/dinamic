@@ -824,6 +824,24 @@
         return (block && block.theme === 'jira') ? 'jira' : 'brand';
     }
 
+    function cloneSlaBlock(block, overrides) {
+        var copy = {};
+        var key;
+        for (key in block) {
+            if (block.hasOwnProperty(key)) {
+                copy[key] = block[key];
+            }
+        }
+        if (overrides) {
+            for (key in overrides) {
+                if (overrides.hasOwnProperty(key)) {
+                    copy[key] = overrides[key];
+                }
+            }
+        }
+        return copy;
+    }
+
     function paintSlaHost(host, model, dense) {
         if (!host) {
             return;
@@ -845,13 +863,30 @@
             if (dense && block.showInList === false && block.zone !== 'my-requests') {
                 continue;
             }
+            var renderBlock = block;
+            if (dense) {
+                // List: compact chips, no collapsible chrome.
+                renderBlock = cloneSlaBlock(block, {
+                    variant: 'badges',
+                    showName: true,
+                    collapsed: false,
+                    hideWhenEmpty: true
+                });
+            } else if (block.zone === 'in-details') {
+                renderBlock = cloneSlaBlock(block, { collapsed: false });
+            }
             var mount = document.createElement('div');
-            if (window.PortalSlaRender.render(mount, block, model, { editor: false, dense: !!dense })) {
+            if (window.PortalSlaRender.render(mount, renderBlock, model, {
+                editor: false,
+                dense: !!dense,
+                embed: !dense && block.zone === 'in-details'
+            })) {
                 while (mount.firstChild) {
                     var node = mount.firstChild;
                     if (node.nodeType === 1) {
                         node.className = (node.className || '')
-                            + ' psla-theme-' + slaBlockTheme(block);
+                            + ' psla-theme-' + slaBlockTheme(block)
+                            + (block.zone === 'in-details' && !dense ? ' psla-embed' : '');
                     }
                     host.appendChild(node);
                 }
@@ -866,7 +901,7 @@
     }
 
     function resolveRequestSlaHost(model) {
-        var zone = 'after-details';
+        var zone = 'in-details';
         if (model && model.blocks && model.blocks[0] && model.blocks[0].zone
                 && model.blocks[0].zone !== 'my-requests') {
             zone = model.blocks[0].zone;
@@ -883,7 +918,8 @@
             }
         }
         if (!chosen) {
-            chosen = document.querySelector('.cp-sla-host[data-cp-sla-slot="after-details"]')
+            chosen = document.querySelector('.cp-sla-host[data-cp-sla-slot="in-details"]')
+                || document.querySelector('.cp-sla-host[data-cp-sla-slot="after-details"]')
                 || document.getElementById('cp-sla-host');
         }
         return chosen;

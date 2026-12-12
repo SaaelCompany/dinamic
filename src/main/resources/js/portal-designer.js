@@ -10,6 +10,8 @@
     var portalPath = '';
     var branding = {};
     var slaLayout = null;
+    var slaProjects = [];
+    var slaProjectKey = '';
     var slaDirty = false;
     var doc = null;
     var pageId = 'home';
@@ -1052,7 +1054,7 @@
             blocks: [{
                 id: 'sla-main',
                 variant: 'portal',
-                zone: 'after-details',
+                zone: 'in-details',
                 title: 'SLA',
                 collapsed: false,
                 showName: true,
@@ -1066,8 +1068,8 @@
                 metricIds: [],
                 riskPercent: 20,
                 refreshSeconds: 60,
-                hideWhenEmpty: false,
-                showInList: true,
+                hideWhenEmpty: true,
+                showInList: false,
                 theme: 'brand',
                 customSelector: '',
                 customPosition: 'after'
@@ -1086,29 +1088,46 @@
         return slaLayout.blocks[0];
     }
 
+    function slaProjectOptionsHtml() {
+        var html = '';
+        var i;
+        if (!slaProjects.length) {
+            html += '<option value="">Нет доступных service desk</option>';
+            return html;
+        }
+        for (i = 0; i < slaProjects.length; i++) {
+            var p = slaProjects[i];
+            html += '<option value="' + esc(p.key) + '"'
+                + (String(p.key) === String(slaProjectKey) ? ' selected' : '') + '>'
+                + esc((p.name || p.key) + ' (' + p.key + ')') + '</option>';
+        }
+        return html;
+    }
+
     function slaEditorHtml() {
         var block = ensureSlaLayout();
         var html = '<div class="pd-panel-title" style="margin-top:0.85rem">SLA на портале</div>';
-        html += '<p class="pd-status">Общие настройки для всех проектов. Позицию и вид задаёте здесь; '
-            + 'цвета темы «Бренд портала» берутся из блока «Бренд». Режим «Только отмеченные на портале» — '
-            + 'метрики JSM с галкой Display on customer portal.</p>';
+        html += '<p class="pd-status">Настройки <strong>по проекту</strong>: у STP можно выключить список «Мои заявки», '
+            + 'у другого проекта — оставить. Сохраняются отдельно для каждого service desk.</p>';
+        html += field('Проект',
+            '<select class="pd-input" id="pd-sla-project">' + slaProjectOptionsHtml() + '</select>');
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-enabled"'
             + (slaLayout.enabled ? ' checked' : '') + '/> Показывать SLA клиентам</label></div>';
         html += field('Заголовок', '<input class="pd-input" type="text" id="pd-sla-title" value="'
             + esc(block.title || 'SLA') + '"/>');
         html += field('Где на карточке заявки',
             '<select class="pd-input" id="pd-sla-zone">'
+            + slaOption('in-details', 'В блоке деталей (рекомендуется)', block.zone || 'in-details')
             + slaOption('after-title', 'Под заголовком', block.zone)
-            + slaOption('in-details', 'В блоке деталей', block.zone)
-            + slaOption('after-details', 'Под деталями', block.zone)
+            + slaOption('after-details', 'Под деталями (отдельный блок)', block.zone)
             + slaOption('before-comments', 'Перед комментариями', block.zone)
             + slaOption('after-comments', 'После комментариев', block.zone)
             + slaOption('my-requests', 'Только в «Мои заявки»', block.zone)
             + '</select>');
         html += '<div class="checkbox"><label><input type="checkbox" class="checkbox" id="pd-sla-in-list"'
-            + (block.showInList !== false ? ' checked' : '')
+            + (block.showInList ? ' checked' : '')
             + (block.zone === 'my-requests' ? ' disabled' : '')
-            + '/> Также в списке «Мои заявки»</label></div>';
+            + '/> Также компактно в списке «Мои заявки»</label></div>';
         html += field('Тема оформления',
             '<select class="pd-input" id="pd-sla-theme">'
             + slaOption('brand', 'Бренд портала (accent / ink)', block.theme || 'brand')
@@ -1279,7 +1298,7 @@
         block.showBreachTime = !!document.getElementById('pd-sla-breach').checked;
         block.collapsed = !!document.getElementById('pd-sla-collapsed').checked;
         block.hideWhenEmpty = !!document.getElementById('pd-sla-hide-empty').checked;
-        block.zone = val('pd-sla-zone') || 'after-details';
+        block.zone = val('pd-sla-zone') || 'in-details';
         block.theme = val('pd-sla-theme') || 'brand';
         block.showInList = block.zone === 'my-requests'
             ? true
@@ -1316,10 +1335,27 @@
                     node.addEventListener('input', onSla);
                 }
             });
+        var projectSelect = document.getElementById('pd-sla-project');
+        if (projectSelect) {
+            projectSelect.addEventListener('change', function () {
+                var next = val('pd-sla-project');
+                if (!next || next === slaProjectKey) {
+                    return;
+                }
+                if (slaDirty && !window.confirm('Есть несохранённые настройки SLA. Переключить проект без сохранения?')) {
+                    projectSelect.value = slaProjectKey;
+                    return;
+                }
+                loadSlaConfigForProject(next, function () {
+                    renderInspector();
+                    setStatus('SLA проекта ' + next);
+                });
+            });
+        }
         var reset = document.getElementById('pd-sla-reset');
         if (reset) {
             reset.onclick = function () {
-                if (!window.confirm('Вернуть настройки SLA по умолчанию?')) {
+                if (!window.confirm('Вернуть настройки SLA этого проекта по умолчанию?')) {
                     return;
                 }
                 slaLayout = defaultSlaLayout();
@@ -1331,35 +1367,78 @@
         }
     }
 
-    function loadSlaConfig(done) {
-        getJson(api('/rest/dynamic-fields/1.0/portal-sla/config'), function (text) {
-            var body = safeParse(text, null) || {};
-            slaLayout = body.layout || defaultSlaLayout();
-            ensureSlaLayout();
-            slaDirty = false;
+    function loadSlaProjects(done) {
+        getJson(api('/rest/dynamic-fields/1.0/portal-sla/projects'), function (text) {
+            var body = safeParse(text, []);
+            slaProjects = Object.prototype.toString.call(body) === '[object Array]' ? body : (body.items || []);
+            if (!slaProjectKey && slaProjects.length) {
+                slaProjectKey = slaProjects[0].key;
+            }
             if (done) {
                 done();
             }
         }, function () {
-            slaLayout = defaultSlaLayout();
+            slaProjects = [];
             if (done) {
                 done();
             }
         });
     }
 
-    function saveSlaConfig(done, fail) {
-        readSlaFromForm();
-        putJson(api('/rest/dynamic-fields/1.0/portal-sla/config'), slaLayout, function (text) {
-            var body = safeParse(text, null) || {};
-            if (body.layout) {
-                slaLayout = body.layout;
-            }
-            slaDirty = false;
+    function loadSlaConfigForProject(projectKey, done) {
+        if (!projectKey) {
+            slaLayout = defaultSlaLayout();
             if (done) {
                 done();
             }
-        }, fail);
+            return;
+        }
+        getJson(api('/rest/dynamic-fields/1.0/portal-sla/config?projectKey=' + encodeURIComponent(projectKey)),
+            function (text) {
+                var body = safeParse(text, null) || {};
+                slaProjectKey = body.projectKey || projectKey;
+                slaLayout = body.layout || defaultSlaLayout();
+                ensureSlaLayout();
+                slaDirty = false;
+                if (done) {
+                    done();
+                }
+            }, function () {
+                slaProjectKey = projectKey;
+                slaLayout = defaultSlaLayout();
+                if (done) {
+                    done();
+                }
+            });
+    }
+
+    function loadSlaConfig(done) {
+        loadSlaProjects(function () {
+            loadSlaConfigForProject(slaProjectKey || (slaProjects[0] && slaProjects[0].key) || '', done);
+        });
+    }
+
+    function saveSlaConfig(done, fail) {
+        readSlaFromForm();
+        var key = val('pd-sla-project') || slaProjectKey;
+        if (!key) {
+            if (fail) {
+                fail('Выберите проект для SLA');
+            }
+            return;
+        }
+        slaProjectKey = key;
+        putJson(api('/rest/dynamic-fields/1.0/portal-sla/config?projectKey=' + encodeURIComponent(key)),
+            slaLayout, function (text) {
+                var body = safeParse(text, null) || {};
+                if (body.layout) {
+                    slaLayout = body.layout;
+                }
+                slaDirty = false;
+                if (done) {
+                    done();
+                }
+            }, fail);
     }
 
     function defaultPageBackground() {

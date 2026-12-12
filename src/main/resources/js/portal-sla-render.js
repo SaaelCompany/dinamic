@@ -823,29 +823,35 @@
     }
 
     function renderPortal(body, block, model, metrics) {
+        var list = el("div", "psla-portal-list");
         var i;
         for (i = 0; i < metrics.length; i++) {
             var metric = metrics[i];
             var described = describe(metric, block.riskPercent);
             var item = el("div", "psla-portal-item psla-state-" + described.state);
+            var top = el("div", "psla-portal-top");
             if (block.showName) {
-                item.appendChild(el("div", "psla-portal-name", metric.name));
+                top.appendChild(el("div", "psla-portal-name", metric.name));
             }
-            var line = el("div", "psla-portal-line");
+            var timeWrap = el("div", "psla-portal-timewrap");
             var mark = marker(block, described);
             if (mark) {
-                line.appendChild(mark);
-            } else {
-                line.appendChild(dot(described.state));
+                timeWrap.appendChild(mark);
             }
-            line.appendChild(el("span", "psla-portal-state", t(model.locale, described.state)));
-            item.appendChild(line);
-            var meta = portalMeta(metric, asRemaining(block), model, described);
-            if (meta) {
-                item.appendChild(meta);
+            timeWrap.appendChild(timeNode(metric, asRemaining(block), model, described));
+            top.appendChild(timeWrap);
+            item.appendChild(top);
+            var foot = el("div", "psla-portal-foot");
+            foot.appendChild(el("span", "psla-lozenge psla-badge psla-state-" + described.state,
+                t(model.locale, described.state)));
+            var due = dueText(asRemaining(block), metric, model);
+            if (due && described.state !== "met" && described.state !== "inactive") {
+                foot.appendChild(el("span", "psla-portal-due", due));
             }
-            body.appendChild(item);
+            item.appendChild(foot);
+            list.appendChild(item);
         }
+        body.appendChild(list);
     }
 
     function portalMeta(metric, block, model, described) {
@@ -1174,25 +1180,37 @@
         if (!metrics.length && block.hideWhenEmpty && !opts.editor) {
             return false;
         }
-        var root = el("section", "psla-block psla-variant-" + (block.variant || "compact") + " psla-zone-" + (block.zone || "sidebar-top"));
+        var variant = block.variant || "compact";
+        if (opts.dense && variant === "portal") {
+            variant = "badges";
+        }
+        var root = el("section", "psla-block psla-variant-" + variant + " psla-zone-" + (block.zone || "in-details"));
         root.setAttribute("data-block-id", block.id || "");
         if (opts.dense) {
             root.className += " psla-dense";
+        }
+        if (opts.embed || block.zone === "in-details") {
+            root.className += " psla-embed";
         }
         var open = initiallyOpen(block);
         if (!open) {
             root.className += " is-collapsed";
         }
-        if (block.variant !== "status-strip") {
+        var hideHead = opts.dense || opts.embed || variant === "status-strip" || variant === "badges"
+            || block.zone === "in-details";
+        if (!hideHead) {
             var head = header(block, open);
             root.appendChild(head);
             wireCollapse(root, head, block);
+        } else if (opts.embed || block.zone === "in-details") {
+            var label = el("div", "psla-embed-label", block.title || "SLA");
+            root.appendChild(label);
         }
         var body = el("div", "psla-body");
         if (!metrics.length) {
             body.appendChild(el("p", "psla-empty", t(safeModel.locale, "empty")));
         } else {
-            var painter = RENDERERS[block.variant] || renderCompact;
+            var painter = RENDERERS[variant] || renderCompact;
             painter(body, block, safeModel, metrics);
         }
         root.appendChild(body);

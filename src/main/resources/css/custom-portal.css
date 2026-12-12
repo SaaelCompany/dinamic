@@ -393,8 +393,13 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-request-row {
     display: flex !important;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.85rem;
+}
+
+.cp-request-row > .cp-avatar,
+.cp-request-row > .cp-avatar-fallback {
+    margin-top: 0.15rem;
 }
 
 .cp-request-row-body {
@@ -434,9 +439,17 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     margin-top: 1.1rem;
 }
 
+.cp-detail .cp-sla-host {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(16, 42, 51, 0.08);
+}
+
 .cp-sla-host:empty,
 .cp-sla-host[style*="display: none"] {
     margin: 0;
+    padding: 0;
+    border: 0;
 }
 
 .cp-sla-host .psla-block {
@@ -444,7 +457,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-sla-inline {
-    margin-top: 0.45rem;
+    margin-top: 0.55rem;
 }
 
 .cp-sla-inline:empty {
@@ -454,6 +467,12 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-sla-inline .psla-block {
     margin: 0;
     box-shadow: none;
+    max-width: none;
+}
+
+.cp-sla-inline .psla-head,
+.cp-sla-inline .psla-embed-label {
+    display: none;
 }
 
 /* SLA theme: brand — follow portal accent/ink from :root / branding */

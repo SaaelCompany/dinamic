@@ -7,7 +7,7 @@
     {
       "id": "sla-main",
       "variant": "portal",
-      "zone": "after-details",
+      "zone": "in-details",
       "title": "SLA",
       "collapsed": false,
       "showName": true,
@@ -21,8 +21,8 @@
       "metricIds": [],
       "riskPercent": 20,
       "refreshSeconds": 60,
-      "hideWhenEmpty": false,
-      "showInList": true,
+      "hideWhenEmpty": true,
+      "showInList": false,
       "theme": "brand",
       "customSelector": "",
       "customPosition": "after"

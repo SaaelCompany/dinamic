@@ -178,40 +178,63 @@ public class PortalSlaService {
     }
 
     /**
-     * Site-wide SLA layout for the portal designer. Optional {@code projectKey} fills the metric catalog.
+     * Per-project SLA layout for the portal designer. Falls back to global template, then defaults.
      */
     public String configJson(ApplicationUser user, String projectKey) {
         requireLoggedIn(user);
-        LayoutStore.Stored stored = layoutStore.loadGlobal();
+        if (projectKey == null || projectKey.trim().length() == 0) {
+            throw new PortalSlaException(400, "project-required");
+        }
+        Project project = requireServiceProjectAdmin(user, projectKey);
         ConfigView view = new ConfigView();
         view.jiraHoursPerDay = trackingHours();
         view.jiraDaysPerWeek = trackingDays();
-        if (stored.corrupt || stored.layout == null) {
+        view.projectKey = project.getKey();
+        view.projectName = project.getName();
+        LayoutStore.Stored stored = layoutStore.loadProject(project.getId().longValue());
+        if (stored.corrupt) {
             view.layout = layoutStore.defaults();
-            if (stored.corrupt) {
-                view.warning = "corrupt";
-            }
-        } else {
+            view.warning = "corrupt";
+        } else if (stored.layout != null) {
             view.layout = stored.layout;
+        } else {
+            LayoutStore.Stored global = layoutStore.loadGlobal();
+            view.layout = global.layout != null ? global.layout : layoutStore.defaults();
+            if (view.warning == null && global.layout != null) {
+                view.warning = "using-global-fallback";
+            }
         }
         lockPlacement(view.layout);
         view.catalog = new ArrayList<CatalogMetric>();
-        if (projectKey != null && projectKey.trim().length() > 0) {
-            Project project = requireReadableServiceProject(user, projectKey);
-            view.projectKey = project.getKey();
-            view.projectName = project.getName();
-            List<CatalogMetric> metrics = catalog(user, project);
-            if (metrics == null) {
-                if (view.warning == null) {
-                    view.warning = "metrics-unavailable";
-                }
-            } else {
-                view.catalog = metrics;
+        List<CatalogMetric> metrics = catalog(user, project);
+        if (metrics == null) {
+            if (view.warning == null) {
+                view.warning = "metrics-unavailable";
             }
+        } else {
+            view.catalog = metrics;
         }
         return LayoutCodec.write(view);
     }
 
+    public void saveProject(ApplicationUser user, String projectKey, String json) {
+        Project project = requireServiceProjectAdmin(user, projectKey);
+        PortalSlaLayout parsed;
+        try {
+            parsed = LayoutCodec.parse(json);
+        } catch (RuntimeException ex) {
+            throw new PortalSlaException(400, "invalid-json");
+        }
+        lockPlacement(parsed);
+        LayoutSanitizer.Result result = LayoutSanitizer.sanitize(parsed);
+        if (!result.ok()) {
+            throw new PortalSlaException(400, "invalid-layout", result.errors);
+        }
+        lockPlacement(result.layout);
+        layoutStore.saveProject(project.getId().longValue(), result.layout);
+    }
+
+    /** @deprecated Prefer {@link #saveProject}; kept for older designer clients without projectKey. */
     public void saveGlobal(ApplicationUser user, String json) {
         requireLoggedIn(user);
         PortalSlaLayout parsed;
@@ -309,18 +332,18 @@ public class PortalSlaService {
     }
 
     private PortalSlaLayout layoutFor(Project project) {
+        // Per-project first (incl. legacy portal-sla keys), then site-wide template, then defaults.
+        if (project != null && project.getId() != null) {
+            LayoutStore.Stored projectLayout = layoutStore.loadProject(project.getId().longValue());
+            if (projectLayout.layout != null) {
+                lockPlacement(projectLayout.layout);
+                return projectLayout.layout;
+            }
+        }
         LayoutStore.Stored global = layoutStore.loadGlobal();
         if (global.layout != null) {
             lockPlacement(global.layout);
             return global.layout;
-        }
-        // Fallback: legacy per-project layout from the standalone portal-sla plugin.
-        if (project != null && project.getId() != null) {
-            LayoutStore.Stored legacy = layoutStore.loadLegacyProject(project.getId().longValue());
-            if (legacy.layout != null) {
-                lockPlacement(legacy.layout);
-                return legacy.layout;
-            }
         }
         PortalSlaLayout layout = layoutStore.defaults();
         lockPlacement(layout);

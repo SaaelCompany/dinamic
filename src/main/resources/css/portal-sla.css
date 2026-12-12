@@ -21,12 +21,16 @@
 }
 
 .psla-variant-plain,
-.psla-variant-portal,
 .psla-variant-when,
 .psla-variant-facts,
 .psla-variant-clock,
 .psla-variant-traffic {
     max-width: 280px;
+}
+
+.psla-variant-portal,
+.psla-embed {
+    max-width: none;
 }
 
 .psla-variant-compact {
@@ -444,13 +448,95 @@
     background: #6B778C;
 }
 
-.psla-portal-item,
+.psla-embed-label {
+    margin: 0 0 0.55rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.55;
+}
+
+.psla-portal-list {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.psla-portal-item {
+    padding: 0.7rem 0.85rem;
+    border: 1px solid #DFE1E6;
+    border-radius: 10px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 0 rgba(9, 30, 66, 0.04);
+}
+
+.psla-portal-item.psla-state-running {
+    border-color: rgba(54, 179, 126, 0.45);
+    background: linear-gradient(180deg, #F4FFF9 0%, #FFFFFF 70%);
+}
+
+.psla-portal-item.psla-state-at_risk {
+    border-color: rgba(255, 171, 0, 0.55);
+    background: linear-gradient(180deg, #FFFAE6 0%, #FFFFFF 70%);
+}
+
+.psla-portal-item.psla-state-breached,
+.psla-portal-item.psla-state-missed {
+    border-color: rgba(255, 86, 48, 0.45);
+    background: linear-gradient(180deg, #FFF8F7 0%, #FFFFFF 70%);
+}
+
+.psla-portal-item.psla-state-paused {
+    border-color: #DFE1E6;
+    background: #F7F8FA;
+}
+
+.psla-portal-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.psla-portal-name {
+    margin: 0;
+    color: #172B4D;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.psla-portal-timewrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: 0 0 auto;
+}
+
+.psla-portal-timewrap .psla-time {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.psla-portal-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.65rem;
+    margin-top: 0.45rem;
+}
+
+.psla-portal-due {
+    color: #6B778C;
+    font-size: 12px;
+}
+
 .psla-plain,
 .psla-when {
     padding: 1px 0 6px;
 }
 
-.psla-portal-name,
 .psla-plain .psla-name,
 .psla-when .psla-name,
 .psla-facts .psla-name {
@@ -483,6 +569,19 @@
 .psla-portal-meta .psla-time {
     color: inherit;
     font-size: inherit;
+}
+
+.psla-dense .psla-badges,
+.psla-dense .psla-strip {
+    gap: 0.4rem;
+}
+
+.psla-dense .psla-badge {
+    max-width: 100%;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
 }
 
 .psla-sentence {

@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.saael.dynamicfields.service.AdminAccess;
 import ru.saael.dynamicfields.sla.PortalSlaException;
+import ru.saael.dynamicfields.sla.layout.LayoutCodec;
 import ru.saael.dynamicfields.sla.service.PortalSlaService;
 
 import javax.inject.Inject;
@@ -73,6 +74,19 @@ public class PortalSlaResource {
     }
 
     @GET
+    @Path("/projects")
+    public Response projects() {
+        if (!adminAccess.isAdmin()) {
+            return RestResponses.error(new PortalSlaException(403, "forbidden"));
+        }
+        try {
+            return RestResponses.json(LayoutCodec.write(service.listProjects(adminAccess.currentUser())));
+        } catch (RuntimeException ex) {
+            return RestResponses.failure(log, ex);
+        }
+    }
+
+    @GET
     @Path("/config")
     public Response getConfig(@QueryParam("projectKey") String projectKey) {
         if (!adminAccess.isAdmin()) {
@@ -89,13 +103,17 @@ public class PortalSlaResource {
 
     @PUT
     @Path("/config")
-    public Response putConfig(String body) {
+    public Response putConfig(@QueryParam("projectKey") String projectKey, String body) {
         if (!adminAccess.isAdmin()) {
             return RestResponses.error(new PortalSlaException(403, "forbidden"));
         }
         try {
+            if (projectKey != null && projectKey.trim().length() > 0) {
+                service.saveProject(adminAccess.currentUser(), projectKey, body);
+                return RestResponses.json(service.configJson(adminAccess.currentUser(), projectKey));
+            }
             service.saveGlobal(adminAccess.currentUser(), body);
-            return RestResponses.json(service.configJson(adminAccess.currentUser(), null));
+            return RestResponses.json("{\"ok\":true,\"scope\":\"global\"}");
         } catch (PortalSlaException ex) {
             return RestResponses.error(ex);
         } catch (RuntimeException ex) {

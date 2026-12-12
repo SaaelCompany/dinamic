@@ -18,14 +18,16 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Site-wide SLA layout for the parallel portal (edited in the portal designer).
- * Also reads legacy per-project keys from the standalone portal-sla plugin when present.
+ * SLA layout storage for the parallel portal.
+ * Prefers per-project settings (like the standalone portal-sla plugin);
+ * global settings are only a site-wide fallback / template.
  */
 @Named
 public class LayoutStore {
 
     private static final Logger log = LoggerFactory.getLogger(LayoutStore.class);
-    static final String SETTINGS_KEY = "portal-sla-layout";
+    static final String GLOBAL_KEY = "portal-sla-layout";
+    static final String PROJECT_KEY_PREFIX = "portal-sla-layout.project.";
     private static final String LEGACY_PREFIX = "com.portalsla.portal-sla.project.";
     private static final String LEGACY_ENTRY = "layout";
 
@@ -37,11 +39,19 @@ public class LayoutStore {
     }
 
     public Stored loadGlobal() {
-        Object raw = settings().get(SETTINGS_KEY);
+        Object raw = settings().get(GLOBAL_KEY);
         if (!(raw instanceof String) || ((String) raw).trim().length() == 0) {
             return Stored.missing();
         }
         return parseStored((String) raw, "global");
+    }
+
+    public Stored loadProject(long projectId) {
+        Object raw = settings().get(PROJECT_KEY_PREFIX + projectId);
+        if (raw instanceof String && ((String) raw).trim().length() > 0) {
+            return parseStored((String) raw, "project-" + projectId);
+        }
+        return loadLegacyProject(projectId);
     }
 
     public Stored loadLegacyProject(long projectId) {
@@ -49,11 +59,18 @@ public class LayoutStore {
         if (!(raw instanceof String) || ((String) raw).trim().length() == 0) {
             return Stored.missing();
         }
-        return parseStored((String) raw, "project-" + projectId);
+        return parseStored((String) raw, "legacy-project-" + projectId);
     }
 
     public void saveGlobal(PortalSlaLayout layout) {
-        settings().put(SETTINGS_KEY, LayoutCodec.write(layout));
+        settings().put(GLOBAL_KEY, LayoutCodec.write(layout));
+    }
+
+    public void saveProject(long projectId, PortalSlaLayout layout) {
+        String json = LayoutCodec.write(layout);
+        settings().put(PROJECT_KEY_PREFIX + projectId, json);
+        // Keep legacy key in sync so uninstalling/reinstalling standalone portal-sla still sees data.
+        settingsFactory.createSettingsForKey(LEGACY_PREFIX + projectId).put(LEGACY_ENTRY, json);
     }
 
     public String getJson() {

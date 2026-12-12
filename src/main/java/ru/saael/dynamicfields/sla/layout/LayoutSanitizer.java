@@ -20,7 +20,7 @@ public final class LayoutSanitizer {
 
     /** Placement on the custom portal (stock JSM zones are mapped in {@link #legacyZone}). */
     public static final List<String> ZONES = Collections.unmodifiableList(Arrays.asList(
-            "after-title", "after-details", "before-comments", "after-comments", "my-requests",
+            "after-title", "in-details", "after-details", "before-comments", "after-comments", "my-requests",
             // Legacy stock-portal zones — accepted then remapped.
             "header", "under-title", "beside-status", "above-description", "above-activity",
             "sidebar-top", "sidebar-bottom", "portal-panel", "request-footer", "custom"));
@@ -106,7 +106,7 @@ public final class LayoutSanitizer {
         PortalSlaLayout.Block block = new PortalSlaLayout.Block();
         block.id = cleanId(raw.id, usedIds);
         block.variant = enumValue(legacyVariant(raw.variant), VARIANTS, "compact", "bad-variant:" + index, errors);
-        block.zone = legacyZone(enumValue(raw.zone, ZONES, "after-details", "bad-zone:" + index, errors));
+        block.zone = legacyZone(enumValue(raw.zone, ZONES, "in-details", "bad-zone:" + index, errors));
         block.title = cleanTitle(raw.title);
         block.collapsed = Boolean.valueOf(Boolean.TRUE.equals(raw.collapsed));
         block.showName = Boolean.valueOf(raw.showName == null ? !"compact".equals(block.variant) && !"status-strip".equals(block.variant) : raw.showName.booleanValue());
@@ -122,7 +122,8 @@ public final class LayoutSanitizer {
         block.riskPercent = Integer.valueOf(clampInt(raw.riskPercent, 20, 1, 90));
         block.refreshSeconds = Integer.valueOf(clampInt(raw.refreshSeconds, 60, 15, 600));
         block.hideWhenEmpty = Boolean.valueOf(raw.hideWhenEmpty == null || raw.hideWhenEmpty.booleanValue());
-        block.showInList = Boolean.valueOf(raw.showInList == null || raw.showInList.booleanValue());
+        // Opt-in for list view: null/omitted means hidden in «Мои заявки».
+        block.showInList = Boolean.valueOf(Boolean.TRUE.equals(raw.showInList));
         if ("my-requests".equals(block.zone)) {
             block.showInList = Boolean.TRUE;
         }
@@ -141,9 +142,9 @@ public final class LayoutSanitizer {
 
     private static String legacyZone(String zone) {
         if (zone == null || zone.length() == 0) {
-            return "after-details";
+            return "in-details";
         }
-        if ("after-title".equals(zone) || "after-details".equals(zone)
+        if ("after-title".equals(zone) || "in-details".equals(zone) || "after-details".equals(zone)
                 || "before-comments".equals(zone) || "after-comments".equals(zone)
                 || "my-requests".equals(zone)) {
             return zone;
@@ -154,8 +155,12 @@ public final class LayoutSanitizer {
         if ("above-activity".equals(zone) || "request-footer".equals(zone)) {
             return "before-comments";
         }
-        // sidebar-*, portal-panel, above-description, custom, …
-        return "after-details";
+        if ("sidebar-top".equals(zone) || "sidebar-bottom".equals(zone)
+                || "portal-panel".equals(zone) || "details".equals(zone)) {
+            return "in-details";
+        }
+        // custom / above-description / …
+        return "in-details";
     }
 
     private static String enumValue(String value, List<String> allowed, String fallback, String code, List<String> errors) {
