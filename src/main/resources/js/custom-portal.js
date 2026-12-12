@@ -1031,7 +1031,9 @@
             if (window.PortalSlaRender.render(mount, renderBlock, model, {
                 editor: false,
                 dense: !!dense,
-                embed: !dense && (block.zone === 'in-details' || onCanvas)
+                embed: !dense && (block.zone === 'in-details' || onCanvas),
+                // Canvas layer already has chrome; metric cards don't need a second "SLA" title.
+                hideEmbedLabel: onCanvas
             })) {
                 while (mount.firstChild) {
                     var node = mount.firstChild;
@@ -1294,8 +1296,10 @@
             var height = elItem.h || 40;
             var width = elItem.w || 100;
             absBottom = Math.max(absBottom, top + height);
+            // Content widgets grow with data — fixed height + overflow:auto caused nested scrollbars.
+            var grow = isArtboardWidget(elItem.type) && elItem.type !== 'hero' && elItem.type !== 'nav';
             var style = 'left:' + (elItem.x || 0) + 'px;top:' + top + 'px;width:' + width
-                + 'px;height:' + height + 'px;z-index:' + (elItem.z || 1)
+                + 'px;' + (grow ? 'min-height:' : 'height:') + height + 'px;z-index:' + (elItem.z || 1)
                 + ';opacity:' + (p.opacity != null ? p.opacity : 1);
             if (p.borderRadius != null) {
                 style += ';border-radius:' + p.borderRadius + 'px';
@@ -1306,7 +1310,7 @@
                 style += ';background:' + safeCss(p.background);
             }
             if (isArtboardWidget(elItem.type) && elItem.type !== 'hero') {
-                style += ';overflow:auto';
+                style += ';overflow:visible';
                 if (p.background) {
                     style += ';background:' + safeCss(p.background);
                 }
@@ -1375,7 +1379,8 @@
             if (window.PortalWidgets && window.PortalWidgets.renderSlaBlock) {
                 return window.PortalWidgets.renderSlaBlock({
                     title: p.title || 'SLA',
-                    hostOnly: true
+                    hostOnly: true,
+                    hideLabel: true
                 });
             }
             return '<div class="cp-sla-canvas" data-cp-sla-slot="canvas" aria-live="polite"></div>';
@@ -2273,16 +2278,40 @@
                     if (!tiles) {
                         tiles = '<p class="cp-empty">Нет доступных типов запросов.</p>';
                     }
-                    var sectionTitle = tileProps.title || title;
-                    var sectionLead = tileProps.lead || 'Выберите тип запроса.';
-                    var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>' + escapeHtml(title) + '</span></div>'
-                        + '<section class="cp-section" style="margin:0"><h2>' + escapeHtml(sectionTitle) + '</h2>'
-                        + '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p><div class="'
-                        + gridClassFor(tileProps) + '">' + tiles + '</div></section>';
+                    // Heading lives on the artboard (text layer). Avoid title/lead twins inside the grid.
+                    var sectionTitle = trim(tileProps.title || '');
+                    var sectionLead = trim(tileProps.lead || '');
+                    if (sectionTitle && sectionLead
+                            && sectionTitle.toLowerCase() === sectionLead.toLowerCase()) {
+                        sectionLead = '';
+                    }
+                    var hasPageHeading = false;
+                    var deskEls = pageElements('desk');
+                    var di;
+                    for (di = 0; di < deskEls.length; di++) {
+                        if (deskEls[di] && !deskEls[di].hidden
+                                && (deskEls[di].type === 'text' || deskEls[di].type === 'hero')) {
+                            hasPageHeading = true;
+                            break;
+                        }
+                    }
+                    var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>'
+                        + escapeHtml(title) + '</span></div>';
+                    if (!hasPageHeading && sectionTitle) {
+                        grid += '<h2 class="cp-page-title">' + escapeHtml(sectionTitle) + '</h2>';
+                    }
+                    if (sectionLead) {
+                        grid += '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p>';
+                    }
+                    grid += '<div class="' + gridClassFor(tileProps) + '">' + tiles + '</div>';
                     if (present('desk', { requestTypeGrid: grid }, { nav: 'home' })) {
                         return;
                     }
-                    render(shell(grid, { nav: 'home' }));
+                    render(shell(
+                        (hasPageHeading ? '' : '<h2>' + escapeHtml(sectionTitle || title) + '</h2>')
+                            + grid,
+                        { nav: 'home' }
+                    ));
                 });
             });
         });
@@ -2915,16 +2944,15 @@
                             var widgets = {};
                             var fallbackHtml = '';
                             if (useRegions && window.PortalWidgets) {
-                                var headerProps = findElementProps('request', 'requestHeader');
-                                var fieldsProps = findElementProps('request', 'requestFields');
                                 var commentsProps = findElementProps('request', 'requestComments');
+                                // Live issue title always wins — layout props.title is designer fixture only.
                                 widgets.requestHeader = window.PortalWidgets.renderRequestHeader({
-                                    title: headerProps.title || title,
+                                    title: title,
                                     data: reqData,
                                     afterTitleHtml: slotOpts.afterTitleHtml
                                 });
                                 widgets.requestFields = window.PortalWidgets.renderRequestFields({
-                                    title: fieldsProps.title || '',
+                                    title: '',
                                     data: reqData,
                                     detailsHtml: details,
                                     inDetailsHtml: slotOpts.inDetailsHtml,

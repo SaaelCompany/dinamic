@@ -149,8 +149,8 @@ public class PortalLayoutService {
             ));
             pages.put("request", page(
                     el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("requestHeader", 40, 100, 760, 110, 20, propsTitle("Заявка", "")),
-                    el("requestFields", 40, 226, 760, 280, 21, propsTitle("Детали", "")),
+                    el("requestHeader", 40, 100, 760, 110, 20, propsTitle("", "")),
+                    el("requestFields", 40, 226, 760, 280, 21, propsTitle("", "")),
                     el("requestComments", 40, 522, 760, 340, 22, propsTitle("Комментарии", "")),
                     el("slaBlock", 820, 100, 340, 280, 25, propsTitle("SLA", ""))
             ));

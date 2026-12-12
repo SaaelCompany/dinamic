@@ -199,10 +199,11 @@
             ? '<div class="cp-request-body">' + multilines(data.description) + '</div>'
             : '';
         var heading = opts.title ? '<h2 class="cp-subhead" style="margin-top:0">' + esc(opts.title) + '</h2>' : '';
+        // Flat surface — no card-in-card when the region already has chrome.
         return ''
             + '<div class="cp-request-region cp-request-fields">'
             +   heading
-            +   '<div class="cp-panel cp-detail">'
+            +   '<div class="cp-detail cp-detail-flat">'
             +     description
             +     '<dl>' + details + '</dl>'
             +     (opts.inDetailsHtml || '')
@@ -424,9 +425,12 @@
             }
             body += '</div>';
         }
+        var label = (opts.hostOnly || opts.hideLabel)
+            ? ''
+            : '<div class="psla-embed-label">' + esc(title) + '</div>';
         return ''
             + '<div class="cp-widget-body cp-sla-widget">'
-            +   '<div class="psla-embed-label">' + esc(title) + '</div>'
+            +   label
             +   body
             + '</div>';
     }

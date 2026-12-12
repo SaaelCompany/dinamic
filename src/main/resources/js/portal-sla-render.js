@@ -1202,7 +1202,7 @@
             var head = header(block, open);
             root.appendChild(head);
             wireCollapse(root, head, block);
-        } else if (opts.embed || block.zone === "in-details") {
+        } else if ((opts.embed || block.zone === "in-details") && !opts.hideEmbedLabel) {
             var label = el("div", "psla-embed-label", block.title || "SLA");
             root.appendChild(label);
         }

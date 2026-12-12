@@ -189,16 +189,17 @@
                         borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
                         buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
                     }),
-                    block('text', 40, 108, 1120, 48, 20, { text: 'Типы запросов', fontSize: 24, fontWeight: 600, color: '#172B4D' }),
+                    block('text', 40, 108, 1120, 48, 20, { text: 'Типы запросов', fontSize: 28, fontWeight: 700, color: '#172B4D' }),
                     block('requestTypeGrid', 40, 172, 1120, 720, 30, {
-                        title: 'Выберите тип запроса',
+                        title: '',
+                        lead: '',
                         tileBackground: '#FFFFFF',
-                        tileColor: '#172B4D',
+                        tileColor: '#5E6C84',
                         tileTitleColor: '#172B4D',
                         tileBorder: '1px solid #DFE1E6',
-                        tileBorderRadius: 3,
-                        tilePadding: 16,
-                        tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
+                        tileBorderRadius: 8,
+                        tilePadding: 20,
+                        tileShadow: 'none'
                     })
                 ] },
                 create: { elements: [

@@ -96,17 +96,64 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-layout-el .cp-request-region {
-    height: 100%;
+    box-sizing: border-box;
+}
+
+.cp-layout-el .cp-widget-body {
+    height: auto;
+    min-height: 100%;
+    padding: 1.15rem 1.25rem;
     box-sizing: border-box;
 }
 
 .cp-layout-el .cp-request-header h2 {
-    margin: 0.35rem 0 0.15rem;
+    margin: 0.2rem 0 0.1rem;
+    font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+    line-height: 1.25;
 }
 
-.cp-layout-el .cp-request-fields .cp-panel,
+.cp-layout-el .cp-request-key {
+    margin: 0 0 0.25rem;
+}
+
+.cp-detail-flat {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+}
+
+.cp-detail-flat .cp-request-body {
+    margin: 0 0 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    background: rgba(16, 42, 51, 0.04);
+}
+
+.cp-layout-el .cp-request-fields .cp-detail,
 .cp-layout-el .cp-request-comments .cp-comments {
     margin: 0;
+}
+
+.cp-layout-el.cp-layout-requestTypeGrid .cp-crumb {
+    margin-bottom: 0.75rem;
+}
+
+.cp-page-title {
+    margin: 0 0 0.5rem;
+}
+
+.cp-layout-el .cp-sla-widget {
+    padding: 1rem 1.05rem;
+}
+
+.cp-sla-canvas .psla-embed-label {
+    display: none;
+}
+
+.cp-layout-el .cp-tile {
+    box-shadow: none;
 }
 
 .cp-sla-widget .psla-embed-label {
@@ -1107,7 +1154,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-layout-el.cp-layout-widget {
-    overflow: auto;
+    overflow: visible;
 }
 
 .cp-layout-el.cp-layout-hero,
@@ -1119,10 +1166,17 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-layout-el .cp-top,
 .cp-layout-el .cp-section,
 .cp-layout-el .cp-panel,
-.cp-layout-el .cp-form,
-.cp-layout-el .cp-widget-body {
+.cp-layout-el .cp-form {
     height: 100%;
     margin: 0;
+    box-sizing: border-box;
+}
+
+.cp-layout-el .cp-widget-body {
+    height: auto;
+    min-height: 100%;
+    margin: 0;
+    padding: 1.15rem 1.25rem;
     box-sizing: border-box;
 }
 
@@ -1131,8 +1185,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-layout-el .cp-create-section,
-.cp-layout-el .cp-request-widget,
-.cp-layout-el .cp-widget-body {
+.cp-layout-el .cp-request-widget {
     min-height: 100%;
     box-sizing: border-box;
 }
