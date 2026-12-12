@@ -899,8 +899,10 @@
             node.style.overflow = 'auto';
             node.innerHTML = ''
                 + '<div class="pd-crumb">Мои заявки / DEMO-123</div>'
-                + '<h3>' + esc(p.title || 'DEMO-123 Не печатает принтер') + '</h3>'
+                + '<h3>' + esc(p.title || 'Не печатает принтер') + '</h3>'
+                + '<div class="pd-meta" style="opacity:.55;margin:-0.2rem 0 0.7rem">DEMO-123</div>'
                 + '<div class="pd-detail-card">'
+                +   '<div class="pd-comment" style="margin:0 0 0.75rem"><span>Текст заявки: при печати появляется ошибка драйвера.</span></div>'
                 +   '<dl>'
                 +     '<dt>Ключ</dt><dd>DEMO-123</dd>'
                 +     '<dt>Статус</dt><dd>В работе</dd>'
