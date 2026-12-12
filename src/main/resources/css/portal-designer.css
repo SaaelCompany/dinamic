@@ -1,4 +1,4 @@
-/* Portal designer — AUI / Jira admin look */
+/* Portal designer — layout C: full canvas, bottom dock, slide-over properties */
 .pd-app {
     --pd-ink: #172B4D;
     --pd-muted: #6B778C;
@@ -7,16 +7,12 @@
     --pd-canvas: #EBECF0;
     --pd-accent: #0052CC;
     --pd-accent-soft: #DEEBFF;
+    --pd-dock-h: 58px;
     position: relative;
-    height: calc(100vh - 200px);
-    min-height: 560px;
-    display: grid;
-    grid-template-rows: auto auto 1fr;
-    grid-template-columns: 200px minmax(0, 1fr) 300px;
-    grid-template-areas:
-        "top top top"
-        "pages pages pages"
-        "layers canvas props";
+    height: calc(100vh - 150px);
+    min-height: 620px;
+    display: flex;
+    flex-direction: column;
     background: var(--pd-canvas);
     color: var(--pd-ink);
     border: 1px solid var(--pd-line);
@@ -28,86 +24,210 @@
 }
 
 .pd-top {
-    grid-area: top;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 8px 12px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--pd-line);
     background: #FAFBFC;
+    min-height: 44px;
+}
+
+.pd-top-left,
+.pd-top-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.pd-top-left {
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+
+.pd-top-right {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
 }
 
 .pd-brand {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--pd-ink);
     white-space: nowrap;
+    margin-right: 4px;
 }
 
-.pd-tools,
-.pd-actions {
+.pd-tools {
     display: flex;
     gap: 4px;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    padding: 2px;
 }
 
 .pd-tools .aui-button,
-.pd-actions .aui-button {
+.pd-top-right .aui-button,
+.pd-dock-actions .aui-button,
+.pd-pages .aui-button {
     margin: 0;
 }
 
 .pd-tools .aui-button.pd-active,
-.pd-pages .aui-button.pd-active {
+.pd-pages .aui-button.pd-active,
+#pd-props-toggle.pd-active {
     background: var(--pd-accent-soft);
     color: var(--pd-accent);
     border-color: #4C9AFF;
 }
 
 .pd-pages {
-    grid-area: pages;
     display: flex;
     gap: 2px;
-    align-items: stretch;
-    padding: 0 8px;
-    border-bottom: 1px solid var(--pd-line);
-    background: #FFFFFF;
+    align-items: center;
+    overflow-x: auto;
+    min-width: 0;
 }
 
 .pd-pages .aui-button {
     border: 0;
-    border-radius: 0;
+    border-radius: 3px;
     background: transparent;
     box-shadow: none;
     color: var(--pd-muted);
-    padding: 10px 14px;
+    padding: 6px 10px;
     height: auto;
     line-height: 1.2;
+    white-space: nowrap;
 }
 
 .pd-pages .aui-button.pd-active {
     color: var(--pd-accent);
-    background: transparent;
-    box-shadow: inset 0 -2px 0 var(--pd-accent);
+    background: var(--pd-accent-soft);
+    box-shadow: none;
     border-color: transparent;
+}
+
+.pd-workspace {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.pd-canvas-wrap {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    background:
+        linear-gradient(45deg, #E9EAEF 25%, transparent 25%) 0 0 / 16px 16px,
+        linear-gradient(-45deg, #E9EAEF 25%, transparent 25%) 0 0 / 16px 16px,
+        #EBECF0;
+    min-width: 0;
+}
+
+.pd-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 30, 66, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    z-index: 15;
+}
+
+.pd-app.pd-props-open .pd-drawer-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.pd-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(380px, 94vw);
+    background: var(--pd-panel);
+    border-left: 1px solid var(--pd-line);
+    box-shadow: -8px 0 24px rgba(9, 30, 66, 0.12);
+    transform: translateX(105%);
+    transition: transform 0.2s ease;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.pd-app.pd-props-open .pd-drawer {
+    transform: translateX(0);
+}
+
+.pd-drawer-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--pd-line);
+    background: #FAFBFC;
+}
+
+.pd-drawer-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
 }
 
 .pd-layers,
 .pd-props {
     background: var(--pd-panel);
-    overflow: auto;
     padding: 12px;
 }
 
 .pd-layers {
-    grid-area: layers;
-    border-right: 1px solid var(--pd-line);
+    border-bottom: 1px solid var(--pd-line);
+    max-height: 34%;
+    overflow: auto;
+    flex: 0 0 auto;
 }
 
 .pd-props {
-    grid-area: props;
-    border-left: 1px solid var(--pd-line);
+    flex: 1 1 auto;
+}
+
+.pd-dock {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: var(--pd-dock-h);
+    padding: 8px 12px;
+    border-top: 1px solid var(--pd-line);
+    background: #FFFFFF;
+    z-index: 5;
+}
+
+.pd-dock .pd-tools .aui-button {
+    border-radius: 999px;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.pd-dock-actions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex: 0 0 auto;
 }
 
 .pd-panel-title {
@@ -145,15 +265,29 @@
     width: 18px;
 }
 
-.pd-canvas-wrap {
-    grid-area: canvas;
-    position: relative;
-    overflow: auto;
-    background:
-        linear-gradient(45deg, #E9EAEF 25%, transparent 25%) 0 0 / 16px 16px,
-        linear-gradient(-45deg, #E9EAEF 25%, transparent 25%) 0 0 / 16px 16px,
-        #EBECF0;
-    min-width: 0;
+.pd-zoom-label {
+    min-width: 3.2em;
+    text-align: center;
+    font-size: 12px;
+    color: var(--pd-muted);
+}
+
+.pd-status {
+    font-size: 12px;
+    color: var(--pd-muted);
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+    .pd-brand {
+        display: none;
+    }
+    .pd-status {
+        display: none;
+    }
 }
 
 .pd-canvas-stage {
@@ -788,14 +922,17 @@
 }
 
 .pd-boot {
-    grid-column: 1 / -1;
     display: grid;
     place-items: center;
     color: var(--pd-muted);
+    min-height: 240px;
 }
 
-@media (max-width: 1100px) {
-    .pd-app {
-        grid-template-columns: 160px minmax(0, 1fr) 260px;
+@media (max-width: 900px) {
+    .pd-dock {
+        flex-wrap: wrap;
+    }
+    .pd-drawer {
+        width: min(100%, 100vw);
     }
 }

@@ -21,6 +21,7 @@
     var history = [];
     var historyIndex = -1;
     var dirty = false;
+    var propsOpen = false;
     var MAX_IMAGE_BYTES = 450000;
 
     var PAGE_LABELS = {
@@ -384,12 +385,39 @@
         updateZoomLabel();
     }
 
+    function setPropsOpen(open) {
+        propsOpen = !!open;
+        if (!root) {
+            return;
+        }
+        if (propsOpen) {
+            root.classList.add('pd-props-open');
+        } else {
+            root.classList.remove('pd-props-open');
+        }
+        var drawer = document.getElementById('pd-drawer');
+        if (drawer) {
+            drawer.setAttribute('aria-hidden', propsOpen ? 'false' : 'true');
+        }
+        var toggle = document.getElementById('pd-props-toggle');
+        if (toggle) {
+            if (propsOpen) {
+                toggle.classList.add('pd-active');
+            } else {
+                toggle.classList.remove('pd-active');
+            }
+        }
+    }
+
     function shell() {
+        // Layout C: full canvas, bottom tool dock, slide-over properties drawer.
         root.innerHTML = ''
             + '<div class="pd-top">'
-            +   '<div class="pd-brand">Конструктор портала</div>'
-            +   '<div class="pd-tools" id="pd-tools"></div>'
-            +   '<div class="pd-actions">'
+            +   '<div class="pd-top-left">'
+            +     '<div class="pd-brand">Конструктор портала</div>'
+            +     '<div class="pd-pages" id="pd-pages"></div>'
+            +   '</div>'
+            +   '<div class="pd-top-right">'
             +     '<span class="pd-status" id="pd-status"></span>'
             +     '<button type="button" class="aui-button" id="pd-undo" title="Отменить">↩</button>'
             +     '<button type="button" class="aui-button" id="pd-redo" title="Повторить">↪</button>'
@@ -397,18 +425,34 @@
             +     '<span class="pd-zoom-label" id="pd-zoom-label">100%</span>'
             +     '<button type="button" class="aui-button" id="pd-zoom-in" title="Увеличить">+</button>'
             +     '<button type="button" class="aui-button" id="pd-zoom-fit" title="Вписать по ширине">Вписать</button>'
-            +     '<button type="button" class="aui-button" id="pd-reset">Шаблон портала</button>'
-            +     '<button type="button" class="aui-button" id="pd-backup" title="Скачать branding+layout">Бэкап</button>'
-            +     '<a class="aui-button" href="' + portalPath + '" target="_blank" rel="noopener">Открыть портал</a>'
+            +     '<button type="button" class="aui-button" id="pd-props-toggle">Свойства</button>'
             +     '<button type="button" class="aui-button aui-button-primary" id="pd-save">Сохранить</button>'
             +   '</div>'
             + '</div>'
-            + '<div class="pd-pages" id="pd-pages"></div>'
-            + '<aside class="pd-layers"><div class="pd-panel-title">Слои</div><div id="pd-layer-list"></div></aside>'
-            + '<div class="pd-canvas-wrap"><div class="pd-canvas-stage" id="pd-stage">'
-            +   '<div class="pd-artboard" id="pd-artboard"></div>'
-            + '</div></div>'
-            + '<aside class="pd-props"><div class="pd-panel-title">Свойства</div><div id="pd-inspector"></div></aside>';
+            + '<div class="pd-workspace">'
+            +   '<div class="pd-canvas-wrap"><div class="pd-canvas-stage" id="pd-stage">'
+            +     '<div class="pd-artboard" id="pd-artboard"></div>'
+            +   '</div></div>'
+            +   '<div class="pd-drawer-backdrop" id="pd-drawer-backdrop" title="Закрыть свойства"></div>'
+            +   '<aside class="pd-drawer" id="pd-drawer" aria-hidden="true">'
+            +     '<div class="pd-drawer-head">'
+            +       '<div class="pd-panel-title" style="margin:0">Свойства</div>'
+            +       '<button type="button" class="aui-button" id="pd-drawer-close" title="Закрыть">✕</button>'
+            +     '</div>'
+            +     '<div class="pd-drawer-body">'
+            +       '<div class="pd-layers"><div class="pd-panel-title">Слои</div><div id="pd-layer-list"></div></div>'
+            +       '<div class="pd-props"><div class="pd-panel-title">Параметры</div><div id="pd-inspector"></div></div>'
+            +     '</div>'
+            +   '</aside>'
+            + '</div>'
+            + '<nav class="pd-dock" aria-label="Инструменты">'
+            +   '<div class="pd-tools" id="pd-tools"></div>'
+            +   '<div class="pd-dock-actions">'
+            +     '<button type="button" class="aui-button" id="pd-reset">Шаблон</button>'
+            +     '<button type="button" class="aui-button" id="pd-backup" title="Скачать branding+layout">Бэкап</button>'
+            +     '<a class="aui-button" href="' + portalPath + '" target="_blank" rel="noopener">Портал</a>'
+            +   '</div>'
+            + '</nav>';
     }
 
     function toolButtons() {
@@ -2719,6 +2763,7 @@
             elements().push(created);
             selectedId = created.id;
             tool = 'select';
+            setPropsOpen(true);
             renderAll();
             return;
         }
@@ -2742,6 +2787,7 @@
         if (node) {
             var id = node.getAttribute('data-id');
             selectedId = id;
+            setPropsOpen(true);
             var selected = find(id);
             renderAll();
             if (!selected || selected.locked) {
@@ -2891,8 +2937,18 @@
             }
             if (row) {
                 selectedId = row.getAttribute('data-id');
+                setPropsOpen(true);
                 renderAll();
             }
+        });
+        document.getElementById('pd-props-toggle').addEventListener('click', function () {
+            setPropsOpen(!propsOpen);
+        });
+        document.getElementById('pd-drawer-close').addEventListener('click', function () {
+            setPropsOpen(false);
+        });
+        document.getElementById('pd-drawer-backdrop').addEventListener('click', function () {
+            setPropsOpen(false);
         });
         document.getElementById('pd-artboard').addEventListener('mousedown', onBoardMouseDown);
         window.addEventListener('mousemove', onMouseMove);
@@ -2932,6 +2988,10 @@
             }
         });
         window.addEventListener('keydown', function (evt) {
+            if (evt.key === 'Escape' && propsOpen && !isTyping(evt.target)) {
+                setPropsOpen(false);
+                return;
+            }
             if ((evt.metaKey || evt.ctrlKey) && evt.key === 's') {
                 evt.preventDefault();
                 saveAll();
