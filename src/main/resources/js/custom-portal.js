@@ -857,7 +857,19 @@
                 }
             }
         }
-        host.style.display = host.firstChild ? '' : 'none';
+        if (!host.firstChild) {
+            host.style.display = 'none';
+            return;
+        }
+        // Clarify empty SLA: block is on, but JSM has no customer-visible metric/cycle yet.
+        if (!dense && model.metrics && !model.metrics.length) {
+            var emptyHint = host.querySelector('.psla-empty');
+            if (emptyHint) {
+                emptyHint.textContent = 'Нет активного SLA для этой заявки. '
+                    + 'Проверьте цели в JSM и галку «Display on customer portal».';
+            }
+        }
+        host.style.display = '';
     }
 
     function slaSlot(zone) {
@@ -2234,6 +2246,11 @@
         var values = readJiraValues(formEl);
         var files = collectAttachmentFiles(formEl);
         var dynBlocks = collectDynBlocks(formEl);
+        var typeTitle = '';
+        var typeHead = document.querySelector('.cp-create-head h2');
+        if (typeHead) {
+            typeTitle = trim(typeHead.textContent || '');
+        }
         // Dynamic custom fields: put a short summary so JSM accepts required portal fields
         var dynHosts = formEl.querySelectorAll('.cp-field[data-field-id]');
         var i;
@@ -2243,6 +2260,7 @@
                 values[fieldId] = summaryFromBlocks(dynBlocks);
             }
         }
+        ensureCreateSummary(values, typeTitle, dynBlocks);
         if (button) {
             button.disabled = true;
         }
@@ -2340,6 +2358,99 @@
         return lines.join('\n');
     }
 
+    function requestFieldEntries(item) {
+        return (item && item.requestFieldValues) || [];
+    }
+
+    function findRequestField(item, fieldId) {
+        var fields = requestFieldEntries(item);
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            if (fields[i] && String(fields[i].fieldId) === String(fieldId)) {
+                return fields[i];
+            }
+        }
+        return null;
+    }
+
+    function formatRequestFieldValue(value) {
+        if (value == null || value === '') {
+            return '';
+        }
+        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+            return String(value);
+        }
+        if (Object.prototype.toString.call(value) === '[object Array]') {
+            var parts = [];
+            var i;
+            for (i = 0; i < value.length; i++) {
+                var part = formatRequestFieldValue(value[i]);
+                if (part) {
+                    parts.push(part);
+                }
+            }
+            return parts.join(', ');
+        }
+        if (typeof value === 'object') {
+            return String(value.value || value.name || value.displayName || value.label
+                || value.key || value.emailAddress || '');
+        }
+        return String(value);
+    }
+
+    function requestSummaryText(item) {
+        if (item && item.summary) {
+            return trim(String(item.summary));
+        }
+        var field = findRequestField(item, 'summary');
+        return field ? trim(formatRequestFieldValue(field.value)) : '';
+    }
+
+    function requestDescriptionText(item) {
+        var field = findRequestField(item, 'description');
+        return field ? trim(formatRequestFieldValue(field.value)) : '';
+    }
+
+    function requestTitle(item, issueKey) {
+        return requestSummaryText(item)
+            || (item && item.requestType && item.requestType.name)
+            || (item && item.issueKey)
+            || issueKey
+            || 'Заявка';
+    }
+
+    function ensureCreateSummary(values, typeTitle, dynBlocks) {
+        var current = values && values.summary != null ? trim(String(values.summary)) : '';
+        if (current) {
+            return;
+        }
+        var fromDesc = '';
+        if (values && values.description != null) {
+            fromDesc = trim(formatRequestFieldValue(values.description)).split(/\r?\n/)[0] || '';
+        }
+        if (!fromDesc && dynBlocks) {
+            fromDesc = trim(summaryFromBlocks(dynBlocks)).split(/\r?\n/)[0] || '';
+        }
+        if (fromDesc.length > 120) {
+            fromDesc = fromDesc.substring(0, 117) + '…';
+        }
+        values.summary = fromDesc || typeTitle || 'Заявка';
+    }
+
+    function renderMultilineHtml(text) {
+        if (!text) {
+            return '';
+        }
+        return escapeHtml(text).replace(/\r?\n/g, '<br/>');
+    }
+
+    function renderDescriptionHtml(text) {
+        if (!text) {
+            return '';
+        }
+        return '<div class="cp-request-body">' + renderMultilineHtml(text) + '</div>';
+    }
+
     function saveAnswers(issueKey, blocks, done) {
         var empty = true;
         var id;
@@ -2420,7 +2531,7 @@
                     +   avatarHtml(reporterAvatar, reporterName, 'cp-avatar-request')
                     +   '<span class="cp-request-row-body">'
                     +     '<strong>' + escapeHtml(issueKey) + '</strong> — '
-                    +     escapeHtml(item.summary || (item.requestType && item.requestType.name) || 'Заявка')
+                    +     escapeHtml(requestTitle(item, issueKey))
                     +     '<div class="cp-meta">'
                     +       escapeHtml((item.currentStatus && item.currentStatus.status) || '')
                     +       (reporterName ? ' · ' + escapeHtml(reporterName) : '')
@@ -2480,9 +2591,15 @@
                         rows = [];
                     }
                 }
+                var title = requestTitle(item, issueKey);
+                var summaryText = requestSummaryText(item);
+                var descriptionText = requestDescriptionText(item);
                 var details = '';
                 details += '<dt>Ключ</dt><dd>' + escapeHtml(item.issueKey || issueKey) + '</dd>';
                 details += '<dt>Статус</dt><dd>' + escapeHtml((item.currentStatus && item.currentStatus.status) || '—') + '</dd>';
+                if (summaryText && summaryText !== title) {
+                    details += '<dt>Тема</dt><dd>' + escapeHtml(summaryText) + '</dd>';
+                }
                 if (item.requestType) {
                     details += '<dt>Тип</dt><dd>' + escapeHtml(item.requestType.name || '') + '</dd>';
                 }
@@ -2496,7 +2613,26 @@
                 if (item.createdDate && item.createdDate.friendly) {
                     details += '<dt>Создано</dt><dd>' + escapeHtml(item.createdDate.friendly) + '</dd>';
                 }
+                var shownFieldIds = {
+                    summary: true,
+                    description: true,
+                    attachment: true
+                };
+                var fieldEntries = requestFieldEntries(item);
                 var i;
+                for (i = 0; i < fieldEntries.length; i++) {
+                    var entry = fieldEntries[i];
+                    if (!entry || !entry.fieldId || shownFieldIds[entry.fieldId]) {
+                        continue;
+                    }
+                    var formatted = formatRequestFieldValue(entry.value);
+                    if (!formatted) {
+                        continue;
+                    }
+                    shownFieldIds[entry.fieldId] = true;
+                    details += '<dt>' + escapeHtml(entry.label || entry.fieldId) + '</dt>';
+                    details += '<dd>' + renderMultilineHtml(formatted) + '</dd>';
+                }
                 for (i = 0; i < rows.length; i++) {
                     details += '<dt>' + escapeHtml(rows[i].label || rows[i].fieldId || '') + '</dt>';
                     details += '<dd>' + escapeHtml(rows[i].value || '') + '</dd>';
@@ -2531,11 +2667,17 @@
                             commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
                         }
                         var html = ''
-                            + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>' + escapeHtml(item.issueKey || issueKey) + '</span></div>'
+                            + '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>'
+                            +   escapeHtml(item.issueKey || issueKey) + '</span></div>'
                             + '<section class="cp-section" style="margin:0">'
-                            +   '<h2>' + escapeHtml(item.summary || item.issueKey || issueKey) + '</h2>'
+                            +   '<h2>' + escapeHtml(title) + '</h2>'
+                            +   '<p class="cp-request-key">' + escapeHtml(item.issueKey || issueKey) + '</p>'
                             +   slaSlot('after-title')
-                            +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                            +   '<div class="cp-panel cp-detail">'
+                            +     (descriptionText ? renderDescriptionHtml(descriptionText) : '')
+                            +     '<dl>' + details + '</dl>'
+                            +     slaSlot('in-details')
+                            +   '</div>'
                             +   slaSlot('after-details')
                             +   slaSlot('before-comments')
                             +   '<h2 style="margin-top:1.5rem">Комментарии</h2>'

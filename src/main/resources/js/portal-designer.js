@@ -1097,6 +1097,7 @@
         html += field('Где на карточке заявки',
             '<select class="pd-input" id="pd-sla-zone">'
             + slaOption('after-title', 'Под заголовком', block.zone)
+            + slaOption('in-details', 'В блоке деталей', block.zone)
             + slaOption('after-details', 'Под деталями', block.zone)
             + slaOption('before-comments', 'Перед комментариями', block.zone)
             + slaOption('after-comments', 'После комментариев', block.zone)

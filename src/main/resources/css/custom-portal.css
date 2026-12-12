@@ -911,6 +911,23 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     color: inherit;
 }
 
+.cp-request-key {
+    margin: -0.35rem 0 1rem;
+    font-size: 0.95rem;
+    opacity: 0.55;
+    letter-spacing: 0.02em;
+}
+
+.cp-request-body {
+    margin: 0 0 1.1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 14px;
+    background: rgba(243, 247, 248, 0.95);
+    line-height: 1.5;
+    white-space: normal;
+    word-break: break-word;
+}
+
 .cp-detail dl {
     display: grid;
     grid-template-columns: minmax(120px, 180px) 1fr;
@@ -924,6 +941,14 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-detail dd {
+    margin: 0;
+}
+
+.cp-detail .cp-sla-host {
+    margin-top: 1rem;
+}
+
+.cp-detail .cp-sla-host .psla-block {
     margin: 0;
 }
 
