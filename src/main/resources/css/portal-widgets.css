@@ -392,6 +392,15 @@
     overflow: auto;
 }
 
+.pd-artboard .cp-request-region {
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.pd-artboard .cp-request-header h2 {
+    margin: 0.35rem 0 0.15rem;
+}
+
 .pd-artboard .cp-sla-widget .psla-embed-label {
     margin: 0 0 0.65rem;
     font-size: 0.78rem;

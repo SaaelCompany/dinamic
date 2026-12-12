@@ -95,6 +95,20 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     padding: 1rem 1.1rem;
 }
 
+.cp-layout-el .cp-request-region {
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.cp-layout-el .cp-request-header h2 {
+    margin: 0.35rem 0 0.15rem;
+}
+
+.cp-layout-el .cp-request-fields .cp-panel,
+.cp-layout-el .cp-request-comments .cp-comments {
+    margin: 0;
+}
+
 .cp-sla-widget .psla-embed-label {
     margin: 0 0 0.65rem;
     font-size: 0.78rem;

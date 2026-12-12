@@ -220,6 +220,79 @@
         return doc;
     }
 
+    function ensureRequestRegionsLayout(doc) {
+        if (!doc || !doc.pages || !doc.pages.request) {
+            return doc;
+        }
+        var page = doc.pages.request;
+        if (!page.elements) {
+            page.elements = [];
+        }
+        var i;
+        var hasRegion = false;
+        var detail = null;
+        var next = [];
+        for (i = 0; i < page.elements.length; i++) {
+            var el = page.elements[i];
+            if (!el) {
+                continue;
+            }
+            if (isRequestRegionType(el.type)) {
+                hasRegion = true;
+            }
+            if (el.type === 'requestDetail') {
+                detail = el;
+            } else {
+                next.push(el);
+            }
+        }
+        if (hasRegion) {
+            // Drop leftover monolithic card when regions already exist.
+            if (detail) {
+                page.elements = next;
+            }
+            return doc;
+        }
+        var x = detail ? (detail.x || 40) : 40;
+        var y = detail ? (detail.y || 108) : 108;
+        var w = detail ? (detail.w || 760) : 760;
+        var h = detail ? (detail.h || 760) : 760;
+        var z = detail ? (detail.z || 20) : 20;
+        var props = (detail && detail.props) || {};
+        var bg = props.background || 'rgba(255,255,255,0.92)';
+        var radius = props.borderRadius != null ? props.borderRadius : 16;
+        var title = props.title || 'Заявка';
+        var headerH = Math.max(96, Math.min(140, Math.round(h * 0.14)));
+        var fieldsH = Math.max(200, Math.min(320, Math.round(h * 0.34)));
+        var gap = 16;
+        var commentsY = y + headerH + gap + fieldsH + gap;
+        var commentsH = Math.max(220, h - headerH - fieldsH - gap * 2);
+        function region(type, rx, ry, rw, rh, rz, extra) {
+            return {
+                id: type + '-' + rz + '-' + rx,
+                type: type,
+                name: type,
+                x: rx,
+                y: ry,
+                w: rw,
+                h: rh,
+                z: rz,
+                locked: false,
+                hidden: false,
+                props: {
+                    title: extra.title,
+                    borderRadius: radius,
+                    background: bg
+                }
+            };
+        }
+        next.push(region('requestHeader', x, y, w, headerH, z, { title: title }));
+        next.push(region('requestFields', x, y + headerH + gap, w, fieldsH, z + 1, { title: 'Детали' }));
+        next.push(region('requestComments', x, commentsY, w, commentsH, z + 2, { title: 'Комментарии' }));
+        page.elements = next;
+        return doc;
+    }
+
     function loadLayout(cb) {
         if (layoutDoc) {
             cb(layoutDoc);
@@ -228,7 +301,8 @@
         getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
             if (status >= 200 && status < 300) {
                 try {
-                    layoutDoc = ensureRequestSlaLayout(ensureProfileLayout(JSON.parse(text)));
+                    layoutDoc = ensureRequestSlaLayout(
+                        ensureRequestRegionsLayout(ensureProfileLayout(JSON.parse(text))));
                 } catch (e) {
                     layoutDoc = null;
                 }
@@ -816,13 +890,29 @@
 
     function isFlowWidget(type) {
         // Kept for callers; runtime placement is artboard-absolute (Figma contract).
-        return type === 'requestDetail' || type === 'requestList' || type === 'createForm'
+        return type === 'requestDetail' || type === 'requestHeader' || type === 'requestFields'
+            || type === 'requestComments' || type === 'requestList' || type === 'createForm'
             || type === 'portalGrid' || type === 'requestTypeGrid' || type === 'hero'
             || type === 'profileCard';
     }
 
     function isArtboardWidget(type) {
         return isFlowWidget(type) || type === 'slaBlock';
+    }
+
+    function isRequestRegionType(type) {
+        return type === 'requestHeader' || type === 'requestFields' || type === 'requestComments';
+    }
+
+    function pageHasRequestRegions(pageName) {
+        var els = pageElements(pageName);
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && !els[i].hidden && isRequestRegionType(els[i].type)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function pageHasArtboardNav(pageName) {
@@ -1151,7 +1241,14 @@
     }
 
     function skipAbsoluteAtRuntime(el) {
-        return !el || el.hidden;
+        if (!el || el.hidden) {
+            return true;
+        }
+        // Regions replace the monolithic card.
+        if (el.type === 'requestDetail' && pageHasRequestRegions('request')) {
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -2802,31 +2899,70 @@
                                 return;
                             }
                             var useCanvasSla = pageHasSlaCanvas('request');
-                            var html = window.PortalWidgets
-                                ? window.PortalWidgets.renderRequestDetail({
-                                    title: title,
-                                    data: {
-                                        issueKey: item.issueKey || issueKey,
-                                        summary: title,
-                                        description: descriptionText || ''
-                                    },
+                            var useRegions = pageHasRequestRegions('request');
+                            var reqData = {
+                                issueKey: item.issueKey || issueKey,
+                                summary: title,
+                                description: descriptionText || ''
+                            };
+                            var slotOpts = {
+                                afterTitleHtml: useCanvasSla ? '' : slaSlot('after-title'),
+                                inDetailsHtml: useCanvasSla ? '' : slaSlot('in-details'),
+                                afterDetailsHtml: useCanvasSla ? '' : slaSlot('after-details'),
+                                beforeCommentsHtml: useCanvasSla ? '' : slaSlot('before-comments'),
+                                afterCommentsHtml: useCanvasSla ? '' : slaSlot('after-comments')
+                            };
+                            var widgets = {};
+                            var fallbackHtml = '';
+                            if (useRegions && window.PortalWidgets) {
+                                var headerProps = findElementProps('request', 'requestHeader');
+                                var fieldsProps = findElementProps('request', 'requestFields');
+                                var commentsProps = findElementProps('request', 'requestComments');
+                                widgets.requestHeader = window.PortalWidgets.renderRequestHeader({
+                                    title: headerProps.title || title,
+                                    data: reqData,
+                                    afterTitleHtml: slotOpts.afterTitleHtml
+                                });
+                                widgets.requestFields = window.PortalWidgets.renderRequestFields({
+                                    title: fieldsProps.title || '',
+                                    data: reqData,
                                     detailsHtml: details,
+                                    inDetailsHtml: slotOpts.inDetailsHtml,
+                                    afterDetailsHtml: slotOpts.afterDetailsHtml
+                                });
+                                widgets.requestComments = window.PortalWidgets.renderRequestComments({
+                                    title: commentsProps.title || 'Комментарии',
                                     commentsHtml: commentsHtml,
                                     formHtml: formHtml,
-                                    afterTitleHtml: useCanvasSla ? '' : slaSlot('after-title'),
-                                    inDetailsHtml: useCanvasSla ? '' : slaSlot('in-details'),
-                                    afterDetailsHtml: useCanvasSla ? '' : slaSlot('after-details'),
-                                    beforeCommentsHtml: useCanvasSla ? '' : slaSlot('before-comments'),
-                                    afterCommentsHtml: useCanvasSla ? '' : slaSlot('after-comments')
-                                })
-                                : (''
-                                    + '<div class="cp-widget-body cp-request-widget">'
-                                    +   '<h2>' + escapeHtml(title) + '</h2>'
-                                    +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
-                                    +   commentsHtml + formHtml
-                                    + '</div>');
-                            if (!present('request', { requestDetail: html }, { nav: 'requests' })) {
-                                render(shell(html, { nav: 'requests' }));
+                                    beforeCommentsHtml: slotOpts.beforeCommentsHtml,
+                                    afterCommentsHtml: slotOpts.afterCommentsHtml
+                                });
+                                fallbackHtml = widgets.requestHeader + widgets.requestFields
+                                    + widgets.requestComments;
+                            } else {
+                                fallbackHtml = window.PortalWidgets
+                                    ? window.PortalWidgets.renderRequestDetail({
+                                        title: title,
+                                        data: reqData,
+                                        detailsHtml: details,
+                                        commentsHtml: commentsHtml,
+                                        formHtml: formHtml,
+                                        afterTitleHtml: slotOpts.afterTitleHtml,
+                                        inDetailsHtml: slotOpts.inDetailsHtml,
+                                        afterDetailsHtml: slotOpts.afterDetailsHtml,
+                                        beforeCommentsHtml: slotOpts.beforeCommentsHtml,
+                                        afterCommentsHtml: slotOpts.afterCommentsHtml
+                                    })
+                                    : (''
+                                        + '<div class="cp-widget-body cp-request-widget">'
+                                        +   '<h2>' + escapeHtml(title) + '</h2>'
+                                        +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                                        +   commentsHtml + formHtml
+                                        + '</div>');
+                                widgets.requestDetail = fallbackHtml;
+                            }
+                            if (!present('request', widgets, { nav: 'requests' })) {
+                                render(shell(fallbackHtml, { nav: 'requests' }));
                             }
                             var form = document.getElementById('cp-comment-form');
                             if (form) {

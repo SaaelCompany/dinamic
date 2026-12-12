@@ -126,72 +126,129 @@
             + '</section>';
     }
 
-    function renderRequestDetail(opts) {
+    function requestFixtureData(opts) {
+        return (opts && opts.data) || (opts && opts.preview ? FIXTURES.request : {}) || {};
+    }
+
+    function defaultRequestDetails(data) {
+        var issueKey = data.issueKey || 'DEMO-123';
+        return ''
+            + '<dt>Ключ</dt><dd>' + esc(issueKey) + '</dd>'
+            + '<dt>Статус</dt><dd>' + esc(data.status || '—') + '</dd>'
+            + (data.typeName ? '<dt>Тип</dt><dd>' + esc(data.typeName) + '</dd>' : '')
+            + (data.reporter ? '<dt>Автор</dt><dd class="cp-person">'
+                + avatarFallback(data.reporter, 'cp-avatar-inline')
+                + '<span>' + esc(data.reporter) + '</span></dd>' : '')
+            + (data.created ? '<dt>Создано</dt><dd>' + esc(data.created) + '</dd>' : '');
+    }
+
+    function defaultRequestComments(opts) {
+        if (opts && opts.commentsHtml != null) {
+            return opts.commentsHtml;
+        }
+        if (opts && opts.preview) {
+            return ''
+                + '<div class="cp-comment">'
+                +   '<div class="cp-comment-head">'
+                +     avatarFallback('Агент', 'cp-avatar-comment')
+                +     '<div class="cp-comment-meta">Агент поддержки · только что</div>'
+                +   '</div>'
+                +   '<div class="cp-comment-body">Проверяем драйвер принтера.</div>'
+                + '</div>';
+        }
+        return '<p class="cp-empty">Комментариев пока нет.</p>';
+    }
+
+    function defaultRequestForm(opts) {
+        if (opts && opts.formHtml != null) {
+            return opts.formHtml;
+        }
+        var accent = (opts && opts.accent) || '#0052CC';
+        return ''
+            + '<form class="cp-form" style="margin-top:1rem"'
+            +   (opts && opts.preview ? ' onsubmit="return false;"' : '') + '>'
+            +   '<div class="cp-field"><label>Новый комментарий</label>'
+            +   '<textarea rows="3"' + (opts && opts.preview ? ' disabled placeholder="Новый комментарий…"' : '')
+            +   '></textarea></div>'
+            +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary"'
+            +     (opts && opts.preview ? ' disabled' : '')
+            +     ' style="background:' + esc(accent) + '">Отправить</button></div>'
+            + '</form>';
+    }
+
+    function requestHeaderInner(opts) {
         opts = opts || {};
-        var data = opts.data || (opts.preview ? FIXTURES.request : {});
+        var data = requestFixtureData(opts);
         var issueKey = data.issueKey || 'DEMO-123';
         var title = opts.title || data.summary || issueKey;
-        var accent = opts.accent || '#0052CC';
-        var details = opts.detailsHtml;
-        if (!details) {
-            details = ''
-                + '<dt>Ключ</dt><dd>' + esc(issueKey) + '</dd>'
-                + '<dt>Статус</dt><dd>' + esc(data.status || '—') + '</dd>'
-                + (data.typeName ? '<dt>Тип</dt><dd>' + esc(data.typeName) + '</dd>' : '')
-                + (data.reporter ? '<dt>Автор</dt><dd class="cp-person">'
-                    + avatarFallback(data.reporter, 'cp-avatar-inline')
-                    + '<span>' + esc(data.reporter) + '</span></dd>' : '')
-                + (data.created ? '<dt>Создано</dt><dd>' + esc(data.created) + '</dd>' : '');
-        }
-        var description = data.description
-            ? '<div class="cp-request-body">' + multilines(data.description) + '</div>'
-            : '';
-        var comments = opts.commentsHtml;
-        if (comments == null) {
-            if (opts.preview) {
-                comments = ''
-                    + '<div class="cp-comment">'
-                    +   '<div class="cp-comment-head">'
-                    +     avatarFallback('Агент', 'cp-avatar-comment')
-                    +     '<div class="cp-comment-meta">Агент поддержки · только что</div>'
-                    +   '</div>'
-                    +   '<div class="cp-comment-body">Проверяем драйвер принтера.</div>'
-                    + '</div>';
-            } else {
-                comments = '<p class="cp-empty">Комментариев пока нет.</p>';
-            }
-        }
-        var form = opts.formHtml;
-        if (form == null) {
-            form = ''
-                + '<form class="cp-form" style="margin-top:1rem"'
-                +   (opts.preview ? ' onsubmit="return false;"' : '') + '>'
-                +   '<div class="cp-field"><label>Новый комментарий</label>'
-                +   '<textarea rows="3"' + (opts.preview ? ' disabled placeholder="Новый комментарий…"' : '')
-                +   '></textarea></div>'
-                +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary"'
-                +     (opts.preview ? ' disabled' : '')
-                +     ' style="background:' + esc(accent) + '">Отправить</button></div>'
-                + '</form>';
-        }
         return ''
-            + '<div class="cp-widget-body cp-request-widget">'
-            +   '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>'
-            +     esc(issueKey) + '</span></div>'
+            + '<div class="cp-request-region cp-request-header">'
+            +   '<div class="cp-crumb"><a href="' + (opts.preview ? '#' : '#/requests') + '">Мои заявки</a>'
+            +     '<span>/</span><span>' + esc(issueKey) + '</span></div>'
             +   '<h2>' + esc(title) + '</h2>'
             +   '<p class="cp-request-key">' + esc(issueKey) + '</p>'
             +   (opts.afterTitleHtml || '')
+            + '</div>';
+    }
+
+    function requestFieldsInner(opts) {
+        opts = opts || {};
+        var data = requestFixtureData(opts);
+        var details = opts.detailsHtml || defaultRequestDetails(data);
+        var description = data.description
+            ? '<div class="cp-request-body">' + multilines(data.description) + '</div>'
+            : '';
+        var heading = opts.title ? '<h2 class="cp-subhead" style="margin-top:0">' + esc(opts.title) + '</h2>' : '';
+        return ''
+            + '<div class="cp-request-region cp-request-fields">'
+            +   heading
             +   '<div class="cp-panel cp-detail">'
             +     description
             +     '<dl>' + details + '</dl>'
             +     (opts.inDetailsHtml || '')
             +   '</div>'
             +   (opts.afterDetailsHtml || '')
+            + '</div>';
+    }
+
+    function requestCommentsInner(opts) {
+        opts = opts || {};
+        var comments = defaultRequestComments(opts);
+        var form = defaultRequestForm(opts);
+        var heading = opts.title || 'Комментарии';
+        return ''
+            + '<div class="cp-request-region cp-request-comments">'
             +   (opts.beforeCommentsHtml || '')
-            +   '<h2 class="cp-subhead">Комментарии</h2>'
+            +   '<h2 class="cp-subhead" style="margin-top:0">' + esc(heading) + '</h2>'
             +   '<div class="cp-comments">' + comments + '</div>'
             +   (opts.afterCommentsHtml || '')
             +   form
+            + '</div>';
+    }
+
+    /** Artboard region: crumb + title + key. */
+    function renderRequestHeader(opts) {
+        return '<div class="cp-widget-body">' + requestHeaderInner(opts) + '</div>';
+    }
+
+    /** Artboard region: description + field list. */
+    function renderRequestFields(opts) {
+        return '<div class="cp-widget-body">' + requestFieldsInner(opts) + '</div>';
+    }
+
+    /** Artboard region: comments thread + reply form. */
+    function renderRequestComments(opts) {
+        return '<div class="cp-widget-body">' + requestCommentsInner(opts) + '</div>';
+    }
+
+    function renderRequestDetail(opts) {
+        opts = opts || {};
+        // Monolithic card = three regions stacked (legacy layouts / full-card tool).
+        return ''
+            + '<div class="cp-widget-body cp-request-widget">'
+            +   requestHeaderInner(opts)
+            +   requestFieldsInner(opts)
+            +   requestCommentsInner(opts)
             + '</div>';
     }
 
@@ -380,6 +437,9 @@
         renderGrid: renderGrid,
         renderRequestList: renderRequestList,
         renderRequestDetail: renderRequestDetail,
+        renderRequestHeader: renderRequestHeader,
+        renderRequestFields: renderRequestFields,
+        renderRequestComments: renderRequestComments,
         renderCreateForm: renderCreateForm,
         renderProfileCard: renderProfileCard,
         renderHero: renderHero,

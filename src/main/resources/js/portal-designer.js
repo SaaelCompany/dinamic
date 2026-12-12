@@ -48,6 +48,9 @@
         createForm: 'Форма заявки',
         requestList: 'Список заявок',
         requestDetail: 'Карточка заявки',
+        requestHeader: 'Шапка заявки',
+        requestFields: 'Поля заявки',
+        requestComments: 'Комментарии',
         profileCard: 'Карточка профиля',
         slaBlock: 'SLA'
     };
@@ -221,9 +224,17 @@
                         borderRadius: 16, background: 'rgba(255,255,255,0.92)', color: '#172B4D',
                         buttonRadius: 999, buttonBackground: '#0052CC', buttonColor: '#FFFFFF'
                     }),
-                    block('requestDetail', 40, 108, 760, 760, 20, {
+                    block('requestHeader', 40, 108, 760, 110, 20, {
                         borderRadius: 16, background: 'rgba(255,255,255,0.92)',
                         title: 'DEMO-123 Не печатает принтер'
+                    }),
+                    block('requestFields', 40, 236, 760, 280, 21, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)',
+                        title: 'Детали'
+                    }),
+                    block('requestComments', 40, 532, 760, 340, 22, {
+                        borderRadius: 16, background: 'rgba(255,255,255,0.92)',
+                        title: 'Комментарии'
                     }),
                     block('slaBlock', 820, 108, 340, 280, 25, {
                         title: 'SLA',
@@ -276,6 +287,72 @@
             borderRadius: 16,
             background: 'rgba(255,255,255,0.92)'
         }));
+        return layout;
+    }
+
+    function pageHasRequestRegions(page) {
+        if (!page || !page.elements) {
+            return false;
+        }
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            var t = page.elements[i] && page.elements[i].type;
+            if (t === 'requestHeader' || t === 'requestFields' || t === 'requestComments') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Split legacy monolithic requestDetail into movable regions (Figma path). */
+    function ensureRequestRegions(layout) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        if (!page.elements) {
+            page.elements = [];
+        }
+        var detail = null;
+        var next = [];
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            if (page.elements[i] && page.elements[i].type === 'requestDetail') {
+                detail = page.elements[i];
+            } else {
+                next.push(page.elements[i]);
+            }
+        }
+        if (pageHasRequestRegions(page)) {
+            if (detail) {
+                page.elements = next;
+            }
+            return layout;
+        }
+        var x = detail ? (detail.x || 40) : 40;
+        var y = detail ? (detail.y || 108) : 108;
+        var w = detail ? (detail.w || 760) : 760;
+        var h = detail ? (detail.h || 760) : 760;
+        var z = detail ? (detail.z || 20) : 20;
+        var bg = (detail && detail.props && detail.props.background) || 'rgba(255,255,255,0.92)';
+        var radius = (detail && detail.props && detail.props.borderRadius != null)
+            ? detail.props.borderRadius : 16;
+        var title = (detail && detail.props && detail.props.title) || 'Заявка';
+        var headerH = Math.max(96, Math.min(140, Math.round(h * 0.14)));
+        var fieldsH = Math.max(200, Math.min(320, Math.round(h * 0.34)));
+        var gap = 16;
+        var commentsY = y + headerH + gap + fieldsH + gap;
+        var commentsH = Math.max(220, h - headerH - fieldsH - gap * 2);
+        next.push(block('requestHeader', x, y, w, headerH, z, {
+            title: title, borderRadius: radius, background: bg
+        }));
+        next.push(block('requestFields', x, y + headerH + gap, w, fieldsH, z + 1, {
+            title: 'Детали', borderRadius: radius, background: bg
+        }));
+        next.push(block('requestComments', x, commentsY, w, commentsH, z + 2, {
+            title: 'Комментарии', borderRadius: radius, background: bg
+        }));
+        page.elements = next;
         return layout;
     }
 
@@ -572,6 +649,9 @@
             ['createForm', 'Форма'],
             ['requestList', 'Заявки'],
             ['requestDetail', 'Карточка'],
+            ['requestHeader', 'Шапка заявки'],
+            ['requestFields', 'Поля'],
+            ['requestComments', 'Коммент.'],
             ['slaBlock', 'SLA'],
             ['profileCard', 'Профиль']
         ];
@@ -937,18 +1017,30 @@
                 : '<p>PortalWidgets не загружен</p>';
             return;
         }
-        if (el.type === 'requestDetail') {
+        if (el.type === 'requestDetail' || el.type === 'requestHeader'
+                || el.type === 'requestFields' || el.type === 'requestComments') {
             node.className += ' pd-el-widget pd-el-shared pd-el-request-detail';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
             node.style.overflow = 'auto';
-            node.innerHTML = window.PortalWidgets
-                ? window.PortalWidgets.renderRequestDetail({
-                    title: p.title,
-                    accent: branding.accentColor || '#0052CC',
-                    preview: true
-                })
-                : '<p>PortalWidgets не загружен</p>';
+            if (!window.PortalWidgets) {
+                node.innerHTML = '<p>PortalWidgets не загружен</p>';
+                return;
+            }
+            var reqOpts = {
+                title: p.title,
+                accent: branding.accentColor || '#0052CC',
+                preview: true
+            };
+            if (el.type === 'requestHeader') {
+                node.innerHTML = window.PortalWidgets.renderRequestHeader(reqOpts);
+            } else if (el.type === 'requestFields') {
+                node.innerHTML = window.PortalWidgets.renderRequestFields(reqOpts);
+            } else if (el.type === 'requestComments') {
+                node.innerHTML = window.PortalWidgets.renderRequestComments(reqOpts);
+            } else {
+                node.innerHTML = window.PortalWidgets.renderRequestDetail(reqOpts);
+            }
             return;
         }
         if (el.type === 'profileCard') {
@@ -1736,9 +1828,18 @@
             html += field('Заголовок', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
             html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-subtitle" value="' + esc(p.subtitle || '') + '"/>');
         }
-        if (el.type === 'requestDetail' || el.type === 'requestList' || el.type === 'createForm'
+        if (el.type === 'requestDetail' || el.type === 'requestHeader' || el.type === 'requestFields'
+                || el.type === 'requestComments' || el.type === 'requestList' || el.type === 'createForm'
                 || el.type === 'profileCard' || el.type === 'slaBlock') {
             html += field('Заголовок', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+        }
+        if (el.type === 'requestHeader' || el.type === 'requestFields' || el.type === 'requestComments') {
+            html += '<p class="pd-status">Регион карточки заявки: двигай и масштабируй отдельно. '
+                + 'На портале сюда попадут живые данные этой части заявки.</p>';
+        }
+        if (el.type === 'requestDetail') {
+            html += '<p class="pd-status">Целая карточка (legacy). Для свободной раскладки лучше слои '
+                + '«Шапка заявки», «Поля», «Комментарии».</p>';
         }
         if (el.type === 'slaBlock') {
             html += '<p class="pd-status">Блок SLA на холсте: живые метрики рисуются сюда. Зоны в панели SLA '
@@ -2908,8 +3009,26 @@
                 }
             },
             requestDetail: {
-                w: 1120, h: 640, props: {
+                w: 760, h: 640, props: {
                     title: 'DEMO-123 Не печатает принтер',
+                    borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
+            },
+            requestHeader: {
+                w: 760, h: 110, props: {
+                    title: 'DEMO-123 Не печатает принтер',
+                    borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
+            },
+            requestFields: {
+                w: 760, h: 280, props: {
+                    title: 'Детали',
+                    borderRadius: 16, background: 'rgba(255,255,255,0.92)'
+                }
+            },
+            requestComments: {
+                w: 760, h: 340, props: {
+                    title: 'Комментарии',
                     borderRadius: 16, background: 'rgba(255,255,255,0.92)'
                 }
             },
@@ -3075,7 +3194,8 @@
                 branding = savedBrand;
             }
             putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
-                doc = ensureRequestSlaBlock(ensureProfilePage(safeParse(text, doc) || doc));
+                doc = ensureRequestSlaBlock(ensureRequestRegions(
+                    ensureProfilePage(safeParse(text, doc) || doc)));
                 saveSlaConfig(function () {
                     dirty = false;
                     renderCanvas();
@@ -3268,7 +3388,7 @@
         if (!doc || !doc.pages || isBlank(doc)) {
             doc = starterTemplate();
         }
-        ensureRequestSlaBlock(ensureProfilePage(doc));
+        ensureRequestSlaBlock(ensureRequestRegions(ensureProfilePage(doc)));
         hydrateBrandingChromeFromNav();
         syncChromeToAllPages();
         shell();
