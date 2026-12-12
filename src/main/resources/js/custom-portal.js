@@ -2550,13 +2550,19 @@
                     return;
                 }
                 var listProps = findElementProps('requests', 'requestList') || {};
-                var html = ''
-                    + '<section class="cp-section cp-widget-body" style="margin:0">'
-                    +   '<h2>' + escapeHtml(listProps.title || 'Мои заявки') + '</h2>'
-                    +   '<p class="cp-lead">' + escapeHtml(listProps.lead
-                        || 'Заявки, созданные через JSM — в том числе с этого портала.') + '</p>'
-                    +   '<div class="cp-list">' + rows + '</div>'
-                    + '</section>';
+                var html = window.PortalWidgets
+                    ? window.PortalWidgets.renderRequestList({
+                        title: listProps.title || 'Мои заявки',
+                        lead: listProps.lead || 'Заявки, созданные через JSM — в том числе с этого портала.',
+                        rowsHtml: rows
+                    })
+                    : (''
+                        + '<section class="cp-section cp-widget-body" style="margin:0">'
+                        +   '<h2>' + escapeHtml(listProps.title || 'Мои заявки') + '</h2>'
+                        +   '<p class="cp-lead">' + escapeHtml(listProps.lead
+                            || 'Заявки, созданные через JSM — в том числе с этого портала.') + '</p>'
+                        +   '<div class="cp-list">' + rows + '</div>'
+                        + '</section>');
                 if (!present('requests', { requestList: html }, { nav: 'requests' })) {
                     render(shell(html, { nav: 'requests' }));
                 }
@@ -2669,36 +2675,42 @@
                         if (!commentsHtml) {
                             commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
                         }
-                        var html = ''
-                            + '<div class="cp-widget-body cp-request-widget">'
-                            +   '<div class="cp-crumb"><a href="#/requests">Мои заявки</a><span>/</span><span>'
-                            +     escapeHtml(item.issueKey || issueKey) + '</span></div>'
-                            +   '<h2>' + escapeHtml(title) + '</h2>'
-                            +   '<p class="cp-request-key">' + escapeHtml(item.issueKey || issueKey) + '</p>'
-                            +   slaSlot('after-title')
-                            +   '<div class="cp-panel cp-detail">'
-                            +     (descriptionText ? renderDescriptionHtml(descriptionText) : '')
-                            +     '<dl>' + details + '</dl>'
-                            +     slaSlot('in-details')
-                            +   '</div>'
-                            +   slaSlot('after-details')
-                            +   slaSlot('before-comments')
-                            +   '<h2 class="cp-subhead">Комментарии</h2>'
-                            +   '<div class="cp-comments">' + commentsHtml + '</div>'
-                            +   slaSlot('after-comments')
-                            +   '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
-                            +     escapeHtml(issueKey) + '" data-desk="'
-                            +     escapeHtml(String(item.serviceDeskId || '')) + '">'
-                            +     '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
-                            +     '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
-                            +     '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
-                            +       fileDropzoneHtml('cp-comment-files', 'attachment',
+                        var formHtml = ''
+                            + '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
+                            +   escapeHtml(issueKey) + '" data-desk="'
+                            +   escapeHtml(String(item.serviceDeskId || '')) + '">'
+                            +   '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
+                            +   '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                            +   '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
+                            +     fileDropzoneHtml('cp-comment-files', 'attachment',
                                 'Файлы прикрепятся к комментарию.')
-                            +     '</div>'
-                            +     '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
-                            +     '<div id="cp-comment-status"></div>'
-                            +   '</form>'
-                            + '</div>';
+                            +   '</div>'
+                            +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
+                            +   '<div id="cp-comment-status"></div>'
+                            + '</form>';
+                        var html = window.PortalWidgets
+                            ? window.PortalWidgets.renderRequestDetail({
+                                title: title,
+                                data: {
+                                    issueKey: item.issueKey || issueKey,
+                                    summary: title,
+                                    description: descriptionText || ''
+                                },
+                                detailsHtml: details,
+                                commentsHtml: commentsHtml,
+                                formHtml: formHtml,
+                                afterTitleHtml: slaSlot('after-title'),
+                                inDetailsHtml: slaSlot('in-details'),
+                                afterDetailsHtml: slaSlot('after-details'),
+                                beforeCommentsHtml: slaSlot('before-comments'),
+                                afterCommentsHtml: slaSlot('after-comments')
+                            })
+                            : (''
+                                + '<div class="cp-widget-body cp-request-widget">'
+                                +   '<h2>' + escapeHtml(title) + '</h2>'
+                                +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                                +   commentsHtml + formHtml
+                                + '</div>');
                         loadLayout(function () {
                             if (!isCurrentRoute(seq, 'request')) {
                                 return;

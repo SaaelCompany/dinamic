@@ -52,6 +52,9 @@
         <transformation extension="js">
             <transformer key="jsI18n"/>
         </transformation>
+        <!-- Shared widget markup (designer + live portal) -->
+        <resource type="download" name="portal-widgets.css" location="/css/portal-widgets.css"/>
+        <resource type="download" name="portal-widgets.js" location="/js/portal-widgets.js"/>
         <!-- Built-in SLA render; data via /rest/dynamic-fields/1.0/portal-sla (settings in portal designer) -->
         <resource type="download" name="portal-sla.css" location="/css/portal-sla.css"/>
         <resource type="download" name="portal-sla-render.js" location="/js/portal-sla-render.js"/>
@@ -154,6 +157,9 @@
 
     <web-resource key="portal-designer-resources" name="Custom portal WYSIWYG designer resources">
         <dependency>com.atlassian.auiplugin:ajs</dependency>
+        <!-- Same widget HTML/CSS as the live portal — artboard preview is not a fake pd-* skin -->
+        <resource type="download" name="portal-widgets.css" location="/css/portal-widgets.css"/>
+        <resource type="download" name="portal-widgets.js" location="/js/portal-widgets.js"/>
         <resource type="download" name="portal-designer.js" location="/js/portal-designer.js"/>
         <resource type="download" name="portal-designer.css" location="/css/portal-designer.css"/>
     </web-resource>

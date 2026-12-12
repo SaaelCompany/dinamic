@@ -445,9 +445,9 @@
             +   '</div>'
             + '</div>'
             + '<div class="pd-contract" role="note">'
-            +   '<strong>Контракт артборда:</strong> позиция и размер каждого слоя (x/y/w/h) уходят на портал как есть. '
-            +   'Шапка «nav» на холсте — ориентир; живая шапка собирается из блока «Бренд». '
-            +   'Виджеты (форма, список, заявка) — живые данные внутри вашей рамки, не отдельный «прибитый» layout.'
+            +   '<strong>Контракт артборда:</strong> x/y/w/h слоёв = портал. '
+            +   'Виджеты рисуются тем же <code>cp-*</code> markup, что и вживую (общий PortalWidgets). '
+            +   'Шапка «nav» на холсте — ориентир; живая шапка — из «Бренд».'
             + '</div>'
             + '<div class="pd-workspace">'
             +   '<div class="pd-canvas-wrap">'
@@ -809,11 +809,26 @@
             if (p.useGradient) {
                 p.background = bg;
             }
-            node.style.background = bg;
-            node.style.color = p.color || '#FFFFFF';
+            node.style.background = 'transparent';
+            node.style.color = 'inherit';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 3) + 'px';
-            node.style.padding = (p.padding || 24) + 'px';
-            node.innerHTML = '<h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p>';
+            node.style.padding = '0';
+            node.style.overflow = 'hidden';
+            if (window.PortalWidgets) {
+                node.innerHTML = window.PortalWidgets.renderHero({
+                    title: title,
+                    subtitle: sub,
+                    background: bg,
+                    color: p.color || '#FFFFFF',
+                    borderRadius: p.borderRadius != null ? p.borderRadius : 3,
+                    padding: p.padding || 24
+                });
+            } else {
+                node.style.background = bg;
+                node.style.color = p.color || '#FFFFFF';
+                node.style.padding = (p.padding || 24) + 'px';
+                node.innerHTML = '<h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p>';
+            }
             return;
         }
         if (el.type === 'text') {
@@ -858,82 +873,79 @@
             return;
         }
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
-            node.className += ' pd-el-widget';
+            node.className += ' pd-el-widget pd-el-shared';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 12) + 'px';
             node.style.background = p.background || '#FFFFFF';
-            node.innerHTML = '<h3>' + esc(p.title || TYPE_LABELS[el.type]) + '</h3>'
-                + '<p>' + esc(p.lead || 'Превью плиток проектов') + '</p>'
-                + tilePreviewHtml(p);
+            node.style.overflow = 'auto';
+            if (window.PortalWidgets) {
+                node.innerHTML = window.PortalWidgets.renderGrid({
+                    title: p.title || TYPE_LABELS[el.type],
+                    lead: p.lead || 'Превью плиток',
+                    fixtures: el.type === 'portalGrid'
+                        ? window.PortalWidgets.fixtures.portals
+                        : window.PortalWidgets.fixtures.types,
+                    preview: true
+                });
+            } else {
+                node.innerHTML = '<h3>' + esc(p.title || TYPE_LABELS[el.type]) + '</h3>'
+                    + '<p>' + esc(p.lead || 'Превью плиток') + '</p>' + tilePreviewHtml(p);
+            }
             return;
         }
         if (el.type === 'requestList') {
-            node.className += ' pd-el-widget pd-el-request-list';
-            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.innerHTML = ''
-                + '<h3>' + esc(p.title || 'Мои заявки') + '</h3>'
-                + '<p>Как список выглядит на портале</p>'
-                + '<div class="pd-request-rows">'
-                +   '<div class="pd-request-row"><strong>DEMO-101</strong><span>Не печатает принтер</span><em>В работе</em></div>'
-                +   '<div class="pd-request-row"><strong>DEMO-98</strong><span>Доступ к VPN</span><em>Ожидает</em></div>'
-                +   '<div class="pd-request-row"><strong>DEMO-77</strong><span>Новый ноутбук</span><em>Решено</em></div>'
-                + '</div>';
-            return;
-        }
-        if (el.type === 'createForm') {
-            node.className += ' pd-el-widget pd-el-create-form';
-            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.innerHTML = ''
-                + '<div class="pd-create-head">'
-                +   '<span class="pd-tile-icon pd-tile-icon-fallback">?</span>'
-                +   '<div><h3>' + esc(p.title || 'Get IT help') + '</h3>'
-                +   '<p>Превью формы создания с иконкой типа и вложениями</p></div>'
-                + '</div>'
-                + '<div class="pd-form-preview">'
-                +   '<label>Краткое описание</label><div class="pd-fake-input">Не работает принтер на 3 этаже</div>'
-                +   '<label>Описание</label><div class="pd-fake-input pd-fake-area">Подробности заявки…</div>'
-                +   '<label>Вложение</label>'
-                +   '<div class="pd-fake-dropzone">Перетащите файлы сюда или нажмите, чтобы выбрать</div>'
-                +   '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>'
-                + '</div>';
-            return;
-        }
-        if (el.type === 'requestDetail') {
-            node.className += ' pd-el-widget pd-el-request-detail';
+            node.className += ' pd-el-widget pd-el-shared pd-el-request-list';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
             node.style.overflow = 'auto';
-            node.innerHTML = ''
-                + '<div class="pd-crumb">Мои заявки / DEMO-123</div>'
-                + '<h3>' + esc(p.title || 'Не печатает принтер') + '</h3>'
-                + '<div class="pd-meta" style="opacity:.55;margin:-0.2rem 0 0.7rem">DEMO-123</div>'
-                + '<div class="pd-detail-card">'
-                +   '<div class="pd-comment" style="margin:0 0 0.75rem"><span>Текст заявки: при печати появляется ошибка драйвера.</span></div>'
-                +   '<dl>'
-                +     '<dt>Ключ</dt><dd>DEMO-123</dd>'
-                +     '<dt>Статус</dt><dd>В работе</dd>'
-                +     '<dt>Тип</dt><dd>Инцидент</dd>'
-                +     '<dt>Создано</dt><dd>сегодня</dd>'
-                +   '</dl>'
-                + '</div>'
-                + '<h4>Комментарии</h4>'
-                + '<div class="pd-comment"><strong>Агент поддержки</strong><span>Проверяем драйвер принтера.</span></div>'
-                + '<div class="pd-fake-input pd-fake-area">Новый комментарий…</div>'
-                + '<div class="pd-fake-btn" style="background:' + esc(branding.accentColor || '#0052CC') + '">Отправить</div>';
+            node.innerHTML = window.PortalWidgets
+                ? window.PortalWidgets.renderRequestList({
+                    title: p.title || 'Мои заявки',
+                    lead: p.lead || 'Как список выглядит на портале',
+                    preview: true
+                })
+                : '<p>PortalWidgets не загружен</p>';
+            return;
+        }
+        if (el.type === 'createForm') {
+            node.className += ' pd-el-widget pd-el-shared pd-el-create-form';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.style.overflow = 'auto';
+            node.innerHTML = window.PortalWidgets
+                ? window.PortalWidgets.renderCreateForm({
+                    title: p.title,
+                    accent: branding.accentColor || '#0052CC',
+                    preview: true
+                })
+                : '<p>PortalWidgets не загружен</p>';
+            return;
+        }
+        if (el.type === 'requestDetail') {
+            node.className += ' pd-el-widget pd-el-shared pd-el-request-detail';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
+            node.style.background = p.background || 'rgba(255,255,255,0.92)';
+            node.style.overflow = 'auto';
+            node.innerHTML = window.PortalWidgets
+                ? window.PortalWidgets.renderRequestDetail({
+                    title: p.title,
+                    accent: branding.accentColor || '#0052CC',
+                    preview: true
+                })
+                : '<p>PortalWidgets не загружен</p>';
             return;
         }
         if (el.type === 'profileCard') {
-            node.className += ' pd-el-widget pd-el-profile-card';
+            node.className += ' pd-el-widget pd-el-shared pd-el-profile-card';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.innerHTML = ''
-                + '<h3>' + esc(p.title || 'Профиль') + '</h3>'
-                + '<p>' + esc(p.lead || 'Данные вашей учётной записи в Jira.') + '</p>'
-                + '<div class="pd-profile-preview">'
-                +   '<span class="pd-tile-icon pd-tile-icon-fallback" style="width:56px;height:56px;border-radius:50%">A</span>'
-                +   '<div><strong>Иван Петров</strong><span>user@example.com</span><span>ivan.petrov</span></div>'
-                + '</div>';
+            node.style.overflow = 'auto';
+            node.innerHTML = window.PortalWidgets
+                ? window.PortalWidgets.renderProfileCard({
+                    title: p.title || 'Профиль',
+                    lead: p.lead || 'Данные вашей учётной записи в Jira.',
+                    preview: true
+                })
+                : '<p>PortalWidgets не загружен</p>';
             return;
         }
         node.className += ' pd-el-widget';
