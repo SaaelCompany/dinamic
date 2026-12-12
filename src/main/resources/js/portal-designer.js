@@ -1533,11 +1533,11 @@
             branding.buttonRadius != null ? branding.buttonRadius : 999, 0, 999);
         html += sectionTitle('Тема интерфейса');
         html += hint('Шрифты, панели и плотность — на весь портал.');
-        html += '<div class="pd-actions-inline" style="margin:0 0 8px;flex-wrap:wrap;gap:6px">'
-            + '<button type="button" class="aui-button" data-theme-preset="niout">Niout</button>'
-            + '<button type="button" class="aui-button" data-theme-preset="minimal">Минимализм</button>'
-            + '<button type="button" class="aui-button" data-theme-preset="editorial">Редакционный</button>'
-            + '<button type="button" class="aui-button" data-theme-preset="tech">Техно</button>'
+        html += '<div class="pd-seg" role="group" aria-label="Пресеты темы">'
+            + '<button type="button" class="pd-seg-btn" data-theme-preset="niout">Niout</button>'
+            + '<button type="button" class="pd-seg-btn" data-theme-preset="minimal">Минимализм</button>'
+            + '<button type="button" class="pd-seg-btn" data-theme-preset="editorial">Редакционный</button>'
+            + '<button type="button" class="pd-seg-btn" data-theme-preset="tech">Техно</button>'
             + '</div>';
         html += field('Шрифт текста',
             '<select class="pd-input" id="pd-font-body">'
