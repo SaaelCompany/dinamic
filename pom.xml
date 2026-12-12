@@ -6,7 +6,7 @@
 
     <groupId>ru.saael.jira</groupId>
     <artifactId>portal-dynamic-fields</artifactId>
-    <version>2.53.0</version>
+    <version>2.53.1</version>
     <packaging>atlassian-plugin</packaging>
 
     <name>Niout Portal Dynamic fields for JSM</name>
@@ -186,9 +186,11 @@
                         <Atlassian-Plugin-Key>${atlassian.plugin.key}</Atlassian-Plugin-Key>
                         <Export-Package/>
                         <!--
-                            Do NOT mark com.atlassian.servicedesk.api.* as optional: that duplicated
-                            util.paging in the OSGi manifest (install failed on 2.51.0) and made SLA
-                            ComponentImports unreliable. Organization stays optional for reflection.
+                            Do NOT use com.atlassian.servicedesk.api.* as optional: that duplicated
+                            util.paging in the OSGi manifest (install failed on 2.51.0).
+                            Organization stays optional for reflection. SLA host services are resolved
+                            via ComponentAccessor (not @ComponentImport) so a missing JSM service
+                            cannot block plugin enablement.
                         -->
                         <Import-Package>
                             !com.google.gson*,

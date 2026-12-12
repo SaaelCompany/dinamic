@@ -1,5 +1,6 @@
 package ru.saael.dynamicfields.sla.service;
 
+import com.atlassian.jira.component.ComponentAccessor;
 import com.atlassian.jira.config.properties.APKeys;
 import com.atlassian.jira.config.properties.ApplicationProperties;
 import com.atlassian.jira.issue.Issue;
@@ -87,11 +88,7 @@ public class PortalSlaService {
                             @ComponentImport IssueManager issueManager,
                             @ComponentImport ProjectManager projectManager,
                             @ComponentImport PermissionManager permissionManager,
-                            @ComponentImport GlobalPermissionManager globalPermissionManager,
-                            @ComponentImport ServiceDeskService serviceDeskService,
-                            @ComponentImport ServiceDeskCustomerRequestService customerRequestService,
-                            @ComponentImport SlaInformationService slaInformationService,
-                            @ComponentImport TimeMetricService timeMetricService) {
+                            @ComponentImport GlobalPermissionManager globalPermissionManager) {
         this.layoutStore = layoutStore;
         this.authenticationContext = authenticationContext;
         this.applicationProperties = applicationProperties;
@@ -99,10 +96,43 @@ public class PortalSlaService {
         this.projectManager = projectManager;
         this.permissionManager = permissionManager;
         this.globalPermissionManager = globalPermissionManager;
-        this.serviceDeskService = serviceDeskService;
-        this.customerRequestService = customerRequestService;
-        this.slaInformationService = slaInformationService;
-        this.timeMetricService = timeMetricService;
+        // Resolve JSM SLA APIs via ComponentAccessor — not @ComponentImport.
+        // Hard Spring imports prevent the whole plugin from enabling when a host
+        // service is missing, delayed, or registered under a different contract.
+        this.serviceDeskService = osgi(ServiceDeskService.class);
+        this.customerRequestService = osgi(ServiceDeskCustomerRequestService.class);
+        this.slaInformationService = osgi(SlaInformationService.class);
+        this.timeMetricService = osgi(TimeMetricService.class);
+        if (!slaApisAvailable()) {
+            log.warn("JSM SLA APIs are unavailable; portal core will enable, SLA REST returns 503");
+        }
+    }
+
+    private static <T> T osgi(Class<T> type) {
+        try {
+            T instance = ComponentAccessor.getOSGiComponentInstanceOfType(type);
+            if (instance == null) {
+                instance = ComponentAccessor.getComponentOfType(type);
+            }
+            return instance;
+        } catch (RuntimeException ex) {
+            log.warn("Cannot resolve JSM service {}", type.getName());
+            log.debug("JSM service lookup failed", ex);
+            return null;
+        }
+    }
+
+    private boolean slaApisAvailable() {
+        return serviceDeskService != null
+                && customerRequestService != null
+                && slaInformationService != null
+                && timeMetricService != null;
+    }
+
+    private void requireSlaApis() {
+        if (!slaApisAvailable()) {
+            throw new PortalSlaException(503, "sla-unavailable");
+        }
     }
 
     public String portalJson(ApplicationUser user, String issueKey) {
@@ -207,7 +237,7 @@ public class PortalSlaService {
 
     public List<ProjectItem> listProjects(ApplicationUser user) {
         List<ProjectItem> items = new ArrayList<ProjectItem>();
-        if (user == null) {
+        if (user == null || serviceDeskService == null) {
             return items;
         }
         int start = 0;
@@ -544,11 +574,13 @@ public class PortalSlaService {
     }
 
     private JiraTexts jiraTexts(ApplicationUser user, long remaining, long elapsed, long goal) {
-        SlaInformationService.DurationFormatter formatter;
-        try {
-            formatter = slaInformationService.getDurationFormatter();
-        } catch (RuntimeException ex) {
-            formatter = null;
+        SlaInformationService.DurationFormatter formatter = null;
+        if (slaInformationService != null) {
+            try {
+                formatter = slaInformationService.getDurationFormatter();
+            } catch (RuntimeException ex) {
+                formatter = null;
+            }
         }
         JiraTexts texts = new JiraTexts();
         texts.remainingShort = jira(formatter, user, remaining, true);
@@ -582,6 +614,9 @@ public class PortalSlaService {
 
     private List<SlaInformation> querySla(ApplicationUser user, Long issueId, boolean override) {
         List<SlaInformation> all = new ArrayList<SlaInformation>();
+        if (slaInformationService == null) {
+            return all;
+        }
         int start = 0;
         try {
             while (start < 100) {
@@ -612,6 +647,9 @@ public class PortalSlaService {
     }
 
     private Map<Integer, Boolean> visibilityMap(ApplicationUser user, Project project) {
+        if (serviceDeskService == null || timeMetricService == null) {
+            return null;
+        }
         try {
             ServiceDesk desk = serviceDeskService.getServiceDeskForProject(user, project);
             Collection<TimeMetric> metrics = timeMetricService.getTimeMetrics(user, desk);
@@ -631,6 +669,9 @@ public class PortalSlaService {
     }
 
     private List<CatalogMetric> catalog(ApplicationUser user, Project project) {
+        if (serviceDeskService == null || timeMetricService == null) {
+            return null;
+        }
         try {
             ServiceDesk desk = serviceDeskService.getServiceDeskForProject(user, project);
             Collection<TimeMetric> metrics = timeMetricService.getTimeMetrics(user, desk);
@@ -682,6 +723,7 @@ public class PortalSlaService {
         if (!isProjectAdmin(user, project)) {
             throw new PortalSlaException(403, "forbidden");
         }
+        requireSlaApis();
         try {
             serviceDeskService.getServiceDeskForProject(user, project);
         } catch (ServiceDeskServiceException ex) {
@@ -710,7 +752,7 @@ public class PortalSlaService {
             }
         }
         CustomerRequest resolved = request;
-        if (resolved == null) {
+        if (resolved == null && customerRequestService != null) {
             try {
                 resolved = customerRequestService.getCustomerRequest(user,
                         customerRequestService.newIssueQueryBuilder().issue(issue.getId().longValue()).build());
@@ -735,6 +777,7 @@ public class PortalSlaService {
         if (issue == null || issue.getId() == null) {
             throw new PortalSlaException(404, "not-found");
         }
+        requireSlaApis();
         try {
             CustomerRequest request = customerRequestService.getCustomerRequest(user,
                     customerRequestService.newIssueQueryBuilder().issue(issue.getId().longValue()).build());
