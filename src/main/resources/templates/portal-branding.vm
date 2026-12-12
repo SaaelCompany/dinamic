@@ -1,0 +1,34 @@
+<html>
+<head>
+    <title>$i18n.getText("ru.saael.dynamicfields.portal.branding.title")</title>
+    <meta name="decorator" content="atl.admin">
+    <meta name="admin.active.section" content="admin_plugins_menu/dynamic-fields-section">
+    <meta name="admin.active.tab" content="portal-branding-admin-link">
+</head>
+<body>
+<header class="aui-page-header">
+    <div class="aui-page-header-inner">
+        <div class="aui-page-header-main">
+            <h1>$i18n.getText("ru.saael.dynamicfields.portal.branding.title")</h1>
+        </div>
+    </div>
+</header>
+
+<div class="aui-page-panel">
+    <div class="aui-page-panel-inner">
+        <section class="aui-page-panel-content">
+            <p class="sdf-intro">$i18n.getText("ru.saael.dynamicfields.portal.branding.intro")</p>
+            <p>
+                <a id="cp-open-portal" href="$portalPath" target="_blank" rel="noopener">$i18n.getText("ru.saael.dynamicfields.portal.branding.open")</a>
+            </p>
+            <div id="cp-branding-messages"></div>
+            <div id="cp-branding-app"
+                 class="cp-branding-app"
+                 data-context-path="$contextPath"
+                 data-branding="$brandingJson">
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

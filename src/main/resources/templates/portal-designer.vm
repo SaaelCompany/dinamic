@@ -1,0 +1,53 @@
+<html>
+<head>
+    <title>$i18n.getText("ru.saael.dynamicfields.portal.designer.title")</title>
+    <meta name="decorator" content="atl.admin">
+    <meta name="admin.active.section" content="admin_plugins_menu/dynamic-fields-section">
+    <meta name="admin.active.tab" content="portal-designer-admin-link">
+    <style type="text/css">
+        /* Compact atl.admin chrome so the designer fits one viewport */
+        #content > .aui-page-panel { margin-top: 0; }
+        .pd-designer-page .aui-page-header {
+            margin: 0 0 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+        }
+        .pd-designer-page .aui-page-header h1 {
+            font-size: 16px;
+            margin: 0;
+        }
+        .pd-designer-page .aui-page-panel-content {
+            padding-top: 4px;
+            padding-bottom: 4px;
+        }
+    </style>
+</head>
+<body class="pd-designer-page">
+<header class="aui-page-header">
+    <div class="aui-page-header-inner">
+        <div class="aui-page-header-main">
+            <h1>$i18n.getText("ru.saael.dynamicfields.portal.designer.title")</h1>
+        </div>
+        <div class="aui-page-header-actions">
+            <div class="aui-buttons">
+                <a class="aui-button" href="$portalPath" target="_blank" rel="noopener">$i18n.getText("ru.saael.dynamicfields.portal.branding.open")</a>
+            </div>
+        </div>
+    </div>
+</header>
+<div class="aui-page-panel">
+    <div class="aui-page-panel-inner">
+        <section class="aui-page-panel-content">
+            <div id="pd-app"
+                 class="pd-app"
+                 data-context-path="$contextPath"
+                 data-portal-path="$portalPath">
+                <div class="pd-boot">$i18n.getText("ru.saael.dynamicfields.portal.designer.boot")</div>
+            </div>
+            <script type="application/json" id="pd-branding-json">$brandingJson</script>
+            <script type="application/json" id="pd-layout-json">$layoutJson</script>
+        </section>
+    </div>
+</div>
+</body>
+</html>
