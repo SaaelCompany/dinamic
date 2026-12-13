@@ -86,11 +86,12 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 
 .cp-layout-el.cp-layout-slaBlock,
 .cp-layout-el .cp-sla-widget {
-    overflow: auto;
+    overflow: visible;
 }
 
 .cp-sla-widget {
-    height: 100%;
+    height: auto;
+    min-height: 100%;
     box-sizing: border-box;
     padding: 1rem 1.1rem;
 }
@@ -1161,18 +1162,7 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 }
 
 .cp-layout-el.cp-layout-widget {
-    overflow: auto;
-    scrollbar-width: thin;
-}
-
-.cp-layout-el.cp-layout-widget::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-
-.cp-layout-el.cp-layout-widget::-webkit-scrollbar-thumb {
-    background: rgba(16, 42, 51, 0.22);
-    border-radius: 8px;
+    overflow: visible;
 }
 
 .cp-layout-el.cp-layout-hero,
@@ -1185,18 +1175,19 @@ body.cp-body header[data-test-id="customer-portal-header"] {
 .cp-layout-el .cp-section,
 .cp-layout-el .cp-panel,
 .cp-layout-el .cp-form {
-    height: 100%;
+    height: auto;
+    min-height: 100%;
     margin: 0;
     box-sizing: border-box;
 }
 
 .cp-layout-el .cp-widget-body {
-    height: 100%;
+    height: auto;
+    min-height: 100%;
     margin: 0;
     padding: 1.15rem 1.25rem;
     box-sizing: border-box;
-    overflow: auto;
-    scrollbar-width: thin;
+    overflow: visible;
 }
 
 .cp-layout-el .cp-hero {

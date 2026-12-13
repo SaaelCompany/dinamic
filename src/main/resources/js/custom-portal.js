@@ -1244,6 +1244,7 @@
             slaState.issueKey = issueKey;
             var host = resolveRequestSlaHost(model);
             paintSlaHost(host, model, false);
+            reflowArtboardOverlaps();
             armSlaTimers(issueKey, model);
         });
     }
@@ -1346,9 +1347,11 @@
             var height = elItem.h || 40;
             var width = elItem.w || 100;
             absBottom = Math.max(absBottom, top + height);
-            // WYSIWYG: exact designer box. Growing with min-height made regions overlap on the portal.
+            // Content layers: min-height from designer, grow with content, never scroll inside.
+            // Fixed layers (nav/hero/image/rect): exact height.
+            var grow = isArtboardWidget(elItem.type) && elItem.type !== 'hero';
             var style = 'left:' + (elItem.x || 0) + 'px;top:' + top + 'px;width:' + width
-                + 'px;height:' + height + 'px;z-index:' + (elItem.z || 1)
+                + 'px;' + (grow ? 'min-height:' : 'height:') + height + 'px;z-index:' + (elItem.z || 1)
                 + ';opacity:' + (p.opacity != null ? p.opacity : 1);
             if (p.borderRadius != null) {
                 style += ';border-radius:' + p.borderRadius + 'px';
@@ -1358,8 +1361,8 @@
                     && elItem.type !== 'text' && elItem.type !== 'nav') {
                 style += ';background:' + safeCss(p.background);
             }
-            if (isArtboardWidget(elItem.type) && elItem.type !== 'hero') {
-                style += ';overflow:auto';
+            if (grow) {
+                style += ';overflow:visible;height:auto';
                 if (p.background) {
                     style += ';background:' + safeCss(p.background);
                 }
@@ -1386,6 +1389,76 @@
             + absoluteHtml + '</div>';
     }
 
+    /**
+     * After content paints, push overlapping artboard layers down so we never need inner scrollbars.
+     * Keeps designer x/width; only adjusts top when boxes collide.
+     */
+    function reflowArtboardOverlaps() {
+        var board = document.querySelector('.cp-layout-artboard');
+        if (!board) {
+            return;
+        }
+        var nodes = [];
+        var child = board.firstChild;
+        while (child) {
+            if (child.nodeType === 1 && child.className
+                    && String(child.className).indexOf('cp-layout-el') !== -1) {
+                nodes.push(child);
+            }
+            child = child.nextSibling;
+        }
+        nodes.sort(function (a, b) {
+            return (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0);
+        });
+        var placed = [];
+        var gap = 16;
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            var top = parseFloat(node.style.top) || 0;
+            var left = parseFloat(node.style.left) || 0;
+            var width = node.offsetWidth || (parseFloat(node.style.width) || 0);
+            var height = node.offsetHeight || 0;
+            var moved = true;
+            var guard = 0;
+            while (moved && guard < 40) {
+                moved = false;
+                guard += 1;
+                var p;
+                for (p = 0; p < placed.length; p++) {
+                    var prev = placed[p];
+                    var overlapX = left < prev.left + prev.width && left + width > prev.left;
+                    if (!overlapX) {
+                        continue;
+                    }
+                    if (top < prev.top + prev.height + gap && top + height > prev.top) {
+                        var nextTop = prev.top + prev.height + gap;
+                        if (nextTop > top) {
+                            top = nextTop;
+                            node.style.top = top + 'px';
+                            height = node.offsetHeight || height;
+                            moved = true;
+                        }
+                    }
+                }
+            }
+            placed.push({
+                top: top,
+                left: left,
+                width: width,
+                height: node.offsetHeight || height
+            });
+        }
+        var maxBottom = 0;
+        for (i = 0; i < placed.length; i++) {
+            maxBottom = Math.max(maxBottom, placed[i].top + placed[i].height);
+        }
+        if (maxBottom > 0) {
+            board.style.minHeight = Math.max(maxBottom + 24, layoutDoc && layoutDoc.artboardHeight
+                ? layoutDoc.artboardHeight : 0) + 'px';
+        }
+    }
+
     function present(pageName, bodyOrWidgets, opts) {
         opts = opts || {};
         opts.page = pageName;
@@ -1399,11 +1472,13 @@
         if (layout && widgetHtml) {
             render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '"'
                 + shellStyle + '>' + header + layout + '</div>');
+            reflowArtboardOverlaps();
             return true;
         }
         if (layout && bodyHtml) {
             render('<div class="cp-shell cp-shell-single' + (header ? '' : ' cp-shell-artboard-nav') + '"'
                 + shellStyle + '>' + header + layout + '</div>');
+            reflowArtboardOverlaps();
             return true;
         }
         return false;
