@@ -61,6 +61,32 @@
             + esc(letter) + '</span>';
     }
 
+    function renderPortalTile(opts) {
+        opts = opts || {};
+        var title = opts.title || 'Портал';
+        var lead = opts.lead || '';
+        var href = opts.href || '#';
+        var iconUrl = opts.iconUrl || '';
+        var compact = !!opts.compact;
+        var list = !!opts.list;
+        var icon = iconUrl
+            ? '<img class="cp-tile-icon" src="' + esc(iconUrl) + '" alt=""/>'
+            : '<div class="cp-tile-icon cp-tile-icon-fallback" aria-hidden="true">'
+                + esc(String(title || '?').charAt(0)) + '</div>';
+        var cls = 'cp-tile'
+            + (list ? ' cp-tile-list' : '')
+            + (compact ? ' cp-tile-compact' : '');
+        var styleAttr = opts.styleAttr || '';
+        var titleStyle = opts.titleColor ? ' style="color:' + esc(opts.titleColor) + '"' : '';
+        return '<a class="' + cls + '" href="' + esc(href) + '"' + styleAttr + '>'
+            + icon
+            + '<div class="cp-tile-copy">'
+            +   '<h3' + titleStyle + '>' + esc(title) + '</h3>'
+            +   (compact ? '' : '<p>' + esc(lead) + '</p>')
+            + '</div>'
+            + '</a>';
+    }
+
     function renderGrid(opts) {
         opts = opts || {};
         var tiles = opts.tilesHtml || '';
@@ -81,11 +107,12 @@
             }
         }
         // Same markup as live home/desk grids — no extra cp-widget-body chrome.
+        // omitGrid: section title/lead only (tiles live as separate portalTile objects).
         return ''
             + '<section class="cp-section" style="margin:0">'
             +   '<h2>' + esc(opts.title || 'Сетка') + '</h2>'
             +   (opts.lead ? '<p class="cp-lead">' + esc(opts.lead) + '</p>' : '')
-            +   '<div class="' + esc(opts.gridClass || 'cp-grid') + '">' + tiles + '</div>'
+            +   (opts.omitGrid ? '' : '<div class="' + esc(opts.gridClass || 'cp-grid') + '">' + tiles + '</div>')
             + '</section>';
     }
 
@@ -446,6 +473,7 @@
     window.PortalWidgets = {
         escapeHtml: esc,
         fixtures: FIXTURES,
+        renderPortalTile: renderPortalTile,
         renderGrid: renderGrid,
         renderRequestList: renderRequestList,
         renderRequestDetail: renderRequestDetail,

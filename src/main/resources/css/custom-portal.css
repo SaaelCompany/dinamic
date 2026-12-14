@@ -157,6 +157,18 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     box-shadow: none;
 }
 
+/* Free-placed project button: fill designer x/y/w/h box exactly. */
+.cp-layout-portalTile {
+    overflow: hidden;
+}
+
+.cp-layout-portalTile > .cp-tile {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    margin: 0;
+}
+
 .cp-sla-widget .psla-embed-label {
     margin: 0 0 0.65rem;
     font-size: 0.78rem;

@@ -1021,6 +1021,28 @@
         return false;
     }
 
+    function pageHasPortalTiles(pageName) {
+        var els = pageElements(pageName);
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'portalTile' && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function pageHasVisibleType(pageName, type) {
+        var els = pageElements(pageName);
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === type && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function navKeyForRoute(name) {
         if (name === 'requests' || name === 'request') {
             return 'requests';
@@ -1589,6 +1611,26 @@
             return '<a class="cp-btn cp-btn-primary" href="' + escapeHtml(safeUrl(p.href || '#/') || '#/') + '" style="display:grid;place-items:center;height:100%;border-radius:'
                 + (p.borderRadius || 999) + 'px;background:' + escapeHtml(safeCss(p.background || '')) + ';color:' + escapeHtml(safeCss(p.color || '#fff')) + '">'
                 + escapeHtml(p.text || 'Кнопка') + '</a>';
+        }
+        if (el.type === 'portalTile') {
+            var deskId = p.deskId != null ? String(p.deskId) : '';
+            var desk = deskId && state.cache.desks ? findDesk(state.cache.desks, deskId) : null;
+            var tileTitle = (p.title != null && String(p.title) !== '')
+                ? p.title
+                : (desk ? (desk.projectName || desk.name) : 'Портал');
+            var tileLead = (p.lead != null && String(p.lead) !== '')
+                ? p.lead
+                : (desk ? (desk.description || desk.projectKey || '') : 'Выберите портал в конструкторе');
+            var tileIcon = safeUrl(p.iconUrl || '')
+                || resolveMappedIcon(p, 'desk', deskId)
+                || (state.cache.avatarMap && state.cache.avatarMap[deskId])
+                || '';
+            var tileHref = deskId ? ('#/desk/' + encodeURIComponent(deskId)) : '#/';
+            return renderPortalTile(tileHref, tileTitle, tileLead, p, tileIcon);
+        }
+        // Prefer per-element override (multiple widgets of same type, e.g. portalTile).
+        if (widgetHtml && el.id && widgetHtml[el.id]) {
+            return widgetHtml[el.id];
         }
         if (widgetHtml && widgetHtml[el.type]) {
             return widgetHtml[el.type];
@@ -2336,9 +2378,31 @@
                 var tileProps = findElementProps('home', 'portalGrid');
                 var gridTitle = tileProps.title || 'Куда обратиться';
                 var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
+                var hasObjectTiles = pageHasPortalTiles('home');
+                var tilesAsObjects = !!(tileProps && tileProps.tilesAsObjects) || hasObjectTiles;
                 loadProjectAvatars(desks, function (avatarMap) {
                     if (!isCurrentRoute(seq, 'home')) {
                         return;
+                    }
+                    state.cache.avatarMap = avatarMap || {};
+                    var widgets = {};
+                    if (tilesAsObjects) {
+                        // Each portalTile layer renders itself in layoutElementHtml at x/y/w/h.
+                        if (pageHasVisibleType('home', 'portalGrid')) {
+                            widgets.portalGrid = window.PortalWidgets
+                                ? window.PortalWidgets.renderGrid({
+                                    title: gridTitle,
+                                    lead: gridLead,
+                                    omitGrid: true
+                                })
+                                : ('<section class="cp-section" style="margin:0"><h2>'
+                                    + escapeHtml(gridTitle) + '</h2>'
+                                    + (gridLead ? '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>' : '')
+                                    + '</section>');
+                        }
+                        if (present('home', widgets, { nav: 'home' })) {
+                            return;
+                        }
                     }
                     var ordered = sortByItemOrder(desks, tileProps.itemOrder || [], function (d) {
                         return d.id;

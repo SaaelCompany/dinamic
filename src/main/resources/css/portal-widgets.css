@@ -69,6 +69,13 @@
     color: inherit;
 }
 
+.pd-artboard .pd-el-portal-tile .cp-tile {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    margin: 0;
+}
+
 .pd-artboard .cp-tile h3,
 .cp-tile h3 {
     margin: 0 0 0.25rem;

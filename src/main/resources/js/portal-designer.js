@@ -63,6 +63,7 @@
         rect: 'Прямоугольник',
         button: 'Кнопка',
         portalGrid: 'Сетка порталов',
+        portalTile: 'Плитка портала',
         requestTypeGrid: 'Типы запросов',
         createForm: 'Форма заявки',
         requestList: 'Список заявок',
@@ -156,6 +157,13 @@
     function layerDisplayName(el) {
         if (!el) {
             return '';
+        }
+        if (el.type === 'portalTile') {
+            var tileName = (el.props && el.props.title) || el.name || '';
+            if (tileName && tileName !== el.type && tileName !== 'portalTile') {
+                return tileName;
+            }
+            return TYPE_LABELS.portalTile;
         }
         var typed = TYPE_LABELS[el.type] || el.type;
         var name = el.name || '';
@@ -699,6 +707,7 @@
             +       '<span class="pd-dock-sep"></span>'
             +       '<div class="pd-dock-actions">'
             +         '<button type="button" class="pd-dock-btn" id="pd-reset" title="Шаблон портала">Шаблон</button>'
+            +         '<button type="button" class="pd-dock-btn" id="pd-portal-tiles" title="Создать отдельный объект на каждый проект">Плитки проектов</button>'
             +         '<button type="button" class="pd-dock-btn" id="pd-backup" title="Скачать бэкап">Бэкап</button>'
             +         '<a class="pd-dock-btn" href="' + portalPath + '" target="_blank" rel="noopener">Портал</a>'
             +       '</div>'
@@ -752,6 +761,7 @@
             ['button', 'Кнопка'],
             ['nav', 'Нав.'],
             ['portalGrid', 'Порталы'],
+            ['portalTile', 'Плитка'],
             ['requestTypeGrid', 'Типы'],
             ['createForm', 'Форма'],
             ['requestList', 'Заявки'],
@@ -1105,6 +1115,175 @@
                 resolveDesignerMappedIcon(tileProps, 'desk', desk.id), tileProps);
         }
         return html;
+    }
+
+    function findLiveDesk(deskId) {
+        if (deskId == null || deskId === '') {
+            return null;
+        }
+        var desks = livePreview.desks || [];
+        var i;
+        for (i = 0; i < desks.length; i++) {
+            if (String(desks[i].id) === String(deskId)) {
+                return desks[i];
+            }
+        }
+        return null;
+    }
+
+    function pageHasPortalTiles() {
+        var page = doc && doc.pages && doc.pages[pageId];
+        var els = (page && page.elements) || [];
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'portalTile' && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function usedPortalTileDeskIds(pageName) {
+        var page = doc && doc.pages && doc.pages[pageName || pageId];
+        var els = (page && page.elements) || [];
+        var used = {};
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'portalTile' && els[i].props && els[i].props.deskId) {
+                used[String(els[i].props.deskId)] = true;
+            }
+        }
+        return used;
+    }
+
+    function defaultPortalTileChrome(fromProps) {
+        var src = fromProps || {};
+        return {
+            tileBackground: src.tileBackground || '#FFFFFF',
+            tileColor: src.tileColor || '#172B4D',
+            tileTitleColor: src.tileTitleColor || '#172B4D',
+            tileBorder: src.tileBorder || '1px solid #DFE1E6',
+            tileBorderRadius: src.tileBorderRadius != null ? src.tileBorderRadius : 3,
+            tilePadding: src.tilePadding != null ? src.tilePadding : 16,
+            tileShadow: src.tileShadow || '0 1px 1px rgba(9,30,66,0.13)',
+            displayMode: src.displayMode || 'cards'
+        };
+    }
+
+    function assignNextDeskToTile(el) {
+        if (!el || !el.props) {
+            return;
+        }
+        var desks = livePreview.desks || [];
+        var used = usedPortalTileDeskIds();
+        var i;
+        for (i = 0; i < desks.length; i++) {
+            var id = String(desks[i].id);
+            if (!used[id]) {
+                el.props.deskId = id;
+                el.name = desks[i].projectName || desks[i].name || ('Портал ' + id);
+                el.props.title = el.name;
+                el.props.lead = desks[i].description || desks[i].projectKey || '';
+                return;
+            }
+        }
+        if (!el.name || el.name === TYPE_LABELS.portalTile) {
+            el.name = 'Плитка портала';
+        }
+    }
+
+    function explodePortalGridToTiles() {
+        if (pageId !== 'home') {
+            pageId = 'home';
+            renderAll();
+        }
+        var desks = livePreview.desks || [];
+        if (!desks.length) {
+            setStatus('Нет живых порталов. Нажмите «Живые данные», затем снова «Плитки проектов».');
+            loadLivePreviewData(true);
+            return;
+        }
+        pushHistory();
+        var page = doc.pages.home;
+        if (!page.elements) {
+            page.elements = [];
+        }
+        var grid = null;
+        var i;
+        for (i = 0; i < page.elements.length; i++) {
+            if (page.elements[i].type === 'portalGrid' && !page.elements[i].hidden) {
+                grid = page.elements[i];
+                break;
+            }
+        }
+        var used = usedPortalTileDeskIds('home');
+        var chrome = defaultPortalTileChrome(grid && grid.props);
+        var baseX = grid ? (grid.x || 40) : 40;
+        var baseY = grid ? ((grid.y || 472) + 72) : 472;
+        var tileW = 280;
+        var tileH = 108;
+        var gap = 16;
+        var cols = 3;
+        var maxZ = 1;
+        for (i = 0; i < page.elements.length; i++) {
+            maxZ = Math.max(maxZ, page.elements[i].z || 1);
+        }
+        var created = 0;
+        for (i = 0; i < desks.length; i++) {
+            var d = desks[i] || {};
+            var id = String(d.id);
+            if (used[id]) {
+                continue;
+            }
+            var col = created % cols;
+            var row = Math.floor(created / cols);
+            var title = d.projectName || d.name || ('Портал ' + id);
+            var props = {
+                deskId: id,
+                title: title,
+                lead: d.description || d.projectKey || '',
+                tileBackground: chrome.tileBackground,
+                tileColor: chrome.tileColor,
+                tileTitleColor: chrome.tileTitleColor,
+                tileBorder: chrome.tileBorder,
+                tileBorderRadius: chrome.tileBorderRadius,
+                tilePadding: chrome.tilePadding,
+                tileShadow: chrome.tileShadow,
+                displayMode: chrome.displayMode
+            };
+            if (grid && grid.props && grid.props.iconMap) {
+                props.iconMap = grid.props.iconMap;
+            }
+            page.elements.push({
+                id: uid('portalTile'),
+                type: 'portalTile',
+                name: title,
+                x: Math.round(baseX + col * (tileW + gap)),
+                y: Math.round(baseY + row * (tileH + gap)),
+                w: tileW,
+                h: tileH,
+                z: maxZ + 1 + created,
+                locked: false,
+                hidden: false,
+                props: props
+            });
+            created += 1;
+        }
+        if (grid) {
+            grid.props = grid.props || {};
+            grid.props.tilesAsObjects = true;
+            if ((grid.h || 0) > 100) {
+                grid.h = 88;
+            }
+        }
+        dirty = true;
+        selectedId = null;
+        renderAll();
+        if (created) {
+            setStatus('Создано объектов-плиток: ' + created + '. Расставьте и сохраните.');
+        } else {
+            setStatus('Все проекты уже вынесены в отдельные объекты.');
+        }
     }
 
     function buildLiveTypeTilesHtml(tileProps) {
@@ -1684,6 +1863,24 @@
             node.textContent = p.text || 'Кнопка';
             return;
         }
+        if (el.type === 'portalTile') {
+            node.className += ' pd-el-widget pd-el-shared pd-el-portal-tile';
+            node.style.background = 'transparent';
+            node.style.overflow = 'hidden';
+            node.style.borderRadius = (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + 'px';
+            var desk = findLiveDesk(p.deskId);
+            var tileTitle = (p.title != null && String(p.title) !== '')
+                ? p.title
+                : (desk ? (desk.projectName || desk.name) : 'Плитка портала');
+            var tileLead = (p.lead != null && String(p.lead) !== '')
+                ? p.lead
+                : (desk ? (desk.description || desk.projectKey || '') : 'Выберите проект');
+            var tileIcon = p.iconUrl
+                || resolveDesignerMappedIcon(p, 'desk', p.deskId)
+                || '';
+            node.innerHTML = renderDesignerTileHtml(tileTitle, tileLead, tileIcon, p);
+            return;
+        }
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             node.className += ' pd-el-widget pd-el-shared';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 12) + 'px';
@@ -1698,7 +1895,11 @@
                         : 'Превью плиток'),
                     preview: true
                 };
-                if (el.type === 'portalGrid' && livePreview.desks.length) {
+                var objectTiles = el.type === 'portalGrid'
+                    && (p.tilesAsObjects || pageHasPortalTiles());
+                if (objectTiles) {
+                    gridOpts.omitGrid = true;
+                } else if (el.type === 'portalGrid' && livePreview.desks.length) {
                     gridOpts.tilesHtml = buildLivePortalTilesHtml(p);
                 } else if (el.type === 'requestTypeGrid' && livePreview.types.length) {
                     gridOpts.tilesHtml = buildLiveTypeTilesHtml(p);
@@ -2601,9 +2802,49 @@
                 + '<input type="file" id="pd-image-file" accept="image/*"/>'
                 + '</div>';
         }
+        if (el.type === 'portalTile') {
+            html += '<p class="pd-status">Отдельный объект кнопки проекта: позиция и размер с холста уходят на портал как есть.</p>';
+            var deskOpts = '<option value="">— выберите проект —</option>';
+            var desks = livePreview.desks || [];
+            var di;
+            for (di = 0; di < desks.length; di++) {
+                var d = desks[di] || {};
+                var did = String(d.id);
+                var dlabel = (d.projectName || d.name || ('Портал ' + did))
+                    + (d.projectKey ? ' (' + d.projectKey + ')' : '');
+                deskOpts += '<option value="' + esc(did) + '"'
+                    + (String(p.deskId) === did ? ' selected' : '') + '>'
+                    + esc(dlabel) + '</option>';
+            }
+            html += field('Проект / портал', '<select class="pd-input" id="pd-desk-id">' + deskOpts + '</select>');
+            html += field('Заголовок', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
+            html += field('Подзаголовок', '<input class="pd-input" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
+            html += field('URL иконки', '<input class="pd-input" type="text" id="pd-icon-url" value="' + esc(p.iconUrl || '') + '"/>');
+            html += '<div class="pd-panel-title" style="margin-top:0.85rem">Вид плитки</div>';
+            html += colorField('Фон плитки', 'pd-tile-bg', p.tileBackground || '#FFFFFF', '#FFFFFF');
+            html += colorField('Цвет текста', 'pd-tile-color', p.tileColor || '#172B4D', '#172B4D');
+            html += colorField('Цвет заголовка', 'pd-tile-title', p.tileTitleColor || '#172B4D', '#172B4D');
+            html += field('Рамка', '<input class="pd-input" type="text" id="pd-tile-border" value="' + esc(p.tileBorder || '1px solid #DFE1E6') + '"/>');
+            html += field('Тень', '<input class="pd-input" type="text" id="pd-tile-shadow" value="' + esc(p.tileShadow || '') + '"/>');
+            html += field('Отступ плитки', '<input class="pd-input" type="number" id="pd-tile-padding" value="'
+                + (p.tilePadding != null ? p.tilePadding : 16) + '"/>');
+            html += field('Скругление плитки',
+                '<div class="pd-range-row">'
+                + '<input type="range" id="pd-tile-radius-range" min="0" max="48" step="1" value="'
+                + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
+                + '<input class="pd-input" type="number" id="pd-tile-radius" min="0" max="999" value="'
+                + (p.tileBorderRadius != null ? p.tileBorderRadius : 3) + '"/>'
+                + '</div>');
+        }
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             html += field('Заголовок секции', '<input class="pd-input" type="text" id="pd-title" value="' + esc(p.title || '') + '"/>');
             html += field('Описание', '<input class="pd-input" type="text" id="pd-lead" value="' + esc(p.lead || '') + '"/>');
+            if (el.type === 'portalGrid') {
+                html += '<p class="pd-status">Чтобы двигать каждый проект отдельно, нажмите «Разбить на объекты».</p>';
+                html += '<div class="pd-actions-inline" style="margin-bottom:0.75rem">'
+                    + '<button type="button" class="aui-button" id="pd-explode-tiles">Разбить на объекты</button>'
+                    + '</div>';
+            }
             html += field('Вариант отображения',
                 '<select class="pd-input" id="pd-display-mode">'
                 + '<option value="cards"' + (p.displayMode === 'cards' || !p.displayMode ? ' selected' : '') + '>Карточки</option>'
@@ -2677,6 +2918,12 @@
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             wireIconMap(el);
             wireItemOrder(el);
+        }
+        var explodeBtn = document.getElementById('pd-explode-tiles');
+        if (explodeBtn) {
+            explodeBtn.addEventListener('click', function () {
+                explodePortalGridToTiles();
+            });
         }
     }
 
@@ -3455,6 +3702,38 @@
             if (document.getElementById('pd-text')) {
                 p.text = val('pd-text');
             }
+            if (document.getElementById('pd-desk-id')) {
+                var prevDesk = p.deskId;
+                p.deskId = val('pd-desk-id');
+                if (p.deskId && p.deskId !== String(prevDesk || '')) {
+                    var picked = findLiveDesk(p.deskId);
+                    if (picked) {
+                        var autoTitle = picked.projectName || picked.name || ('Портал ' + p.deskId);
+                        if (!p.title || p.title === el.name || String(prevDesk || '') === '') {
+                            p.title = autoTitle;
+                            var titleInput = document.getElementById('pd-title');
+                            if (titleInput) {
+                                titleInput.value = autoTitle;
+                            }
+                        }
+                        if (!p.lead) {
+                            p.lead = picked.description || picked.projectKey || '';
+                            var leadInput = document.getElementById('pd-lead');
+                            if (leadInput) {
+                                leadInput.value = p.lead;
+                            }
+                        }
+                        el.name = p.title || autoTitle;
+                        var nameInput = document.getElementById('pd-name');
+                        if (nameInput) {
+                            nameInput.value = el.name;
+                        }
+                    }
+                }
+            }
+            if (document.getElementById('pd-icon-url')) {
+                p.iconUrl = val('pd-icon-url');
+            }
             if (document.getElementById('pd-title')) {
                 p.title = val('pd-title');
             }
@@ -3607,7 +3886,8 @@
         }
 
         var ids = ['pd-name', 'pd-x', 'pd-y', 'pd-w', 'pd-h', 'pd-z', 'pd-text', 'pd-title', 'pd-subtitle',
-            'pd-lead', 'pd-display-mode', 'pd-src', 'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
+            'pd-lead', 'pd-display-mode', 'pd-src', 'pd-desk-id', 'pd-icon-url',
+            'pd-color', 'pd-bg', 'pd-fs', 'pd-radius', 'pd-opacity', 'pd-use-brand',
             'pd-use-gradient', 'pd-grad-angle', 'pd-grad-from', 'pd-grad-to',
             'pd-tile-bg', 'pd-tile-color', 'pd-tile-title', 'pd-tile-border', 'pd-tile-shadow',
             'pd-tile-padding', 'pd-tile-radius'];
@@ -3739,6 +4019,17 @@
                     tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
                 }
             },
+            portalTile: {
+                w: 280, h: 108, props: {
+                    deskId: '',
+                    title: '',
+                    lead: '',
+                    iconUrl: '',
+                    tileBackground: '#FFFFFF', tileColor: '#172B4D', tileTitleColor: '#172B4D',
+                    tileBorder: '1px solid #DFE1E6', tileBorderRadius: 3, tilePadding: 16,
+                    tileShadow: '0 1px 1px rgba(9,30,66,0.13)'
+                }
+            },
             requestTypeGrid: {
                 w: 1120, h: 360, props: {
                     title: 'Типы запросов',
@@ -3801,7 +4092,7 @@
         elements().forEach(function (item) {
             maxZ = Math.max(maxZ, item.z || 1);
         });
-        return {
+        var created = {
             id: uid(type),
             type: type,
             name: TYPE_LABELS[type] || type,
@@ -3812,8 +4103,12 @@
             z: maxZ + 1,
             locked: false,
             hidden: false,
-            props: conf.props
+            props: JSON.parse(JSON.stringify(conf.props || {}))
         };
+        if (type === 'portalTile') {
+            assignNextDeskToTile(created);
+        }
+        return created;
     }
 
     function artboardPoint(evt) {
@@ -4163,6 +4458,12 @@
             renderAll();
             setStatus('Подставлен текущий вид портала. Нажмите «Сохранить».');
         });
+        var portalTilesBtn = document.getElementById('pd-portal-tiles');
+        if (portalTilesBtn) {
+            portalTilesBtn.addEventListener('click', function () {
+                explodePortalGridToTiles();
+            });
+        }
         document.getElementById('pd-undo').addEventListener('click', undo);
         document.getElementById('pd-redo').addEventListener('click', redo);
         document.getElementById('pd-zoom-in').addEventListener('click', function () {
