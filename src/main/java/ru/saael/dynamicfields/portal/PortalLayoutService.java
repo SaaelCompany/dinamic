@@ -12,7 +12,8 @@ import javax.inject.Named;
 import java.io.IOException;
 
 /**
- * Visual layout for the parallel portal (WYSIWYG designer document).
+ * Portal layout document. Supports html-form mode (HTML mockup constructor)
+ * and legacy artboard pages.
  */
 @Named
 public class PortalLayoutService {
@@ -35,14 +36,20 @@ public class PortalLayoutService {
             return defaultJson();
         }
         try {
-            return ensureRequiredPages(String.valueOf(raw));
+            return ensureShape(String.valueOf(raw));
         } catch (IOException e) {
             return String.valueOf(raw);
         }
     }
 
-    private String ensureRequiredPages(String json) throws IOException {
+    private String ensureShape(String json) throws IOException {
         ObjectNode root = (ObjectNode) MAPPER.readTree(json);
+        if ("html-form".equals(textOrEmpty(root, "mode"))) {
+            if (root.get("form") == null || !root.get("form").isObject()) {
+                root.put("form", defaultForm());
+            }
+            return MAPPER.writeValueAsString(root);
+        }
         if (root.get("pages") == null || !root.get("pages").isObject()) {
             return json;
         }
@@ -66,6 +73,9 @@ public class PortalLayoutService {
     private boolean isEmptyLayout(String json) {
         try {
             ObjectNode root = (ObjectNode) MAPPER.readTree(json);
+            if ("html-form".equals(textOrEmpty(root, "mode"))) {
+                return root.get("form") == null || !root.get("form").isObject();
+            }
             if (root.get("pages") == null || !root.get("pages").isObject()) {
                 return true;
             }
@@ -99,10 +109,22 @@ public class PortalLayoutService {
             throw new IOException("Layout is too large");
         }
         ObjectNode root = (ObjectNode) MAPPER.readTree(body);
+        if ("html-form".equals(textOrEmpty(root, "mode"))) {
+            if (root.get("form") == null || !root.get("form").isObject()) {
+                throw new IOException("html-form layout must contain form");
+            }
+            int ver = root.has("version") && root.get("version").isNumber()
+                    ? root.get("version").getIntValue() : 3;
+            root.put("version", Math.max(3, ver));
+            root.put("mode", "html-form");
+            return MAPPER.writeValueAsString(root);
+        }
         if (root.get("pages") == null || !root.get("pages").isObject()) {
             throw new IOException("Layout must contain pages");
         }
-        root.put("version", root.path("version").asInt(1));
+        int pageVer = root.has("version") && root.get("version").isNumber()
+                ? root.get("version").getIntValue() : 1;
+        root.put("version", pageVer);
         if (!root.has("artboardWidth")) {
             root.put("artboardWidth", 1200);
         }
@@ -123,46 +145,42 @@ public class PortalLayoutService {
     public String defaultJson() {
         try {
             ObjectNode root = MAPPER.createObjectNode();
-            root.put("version", 1);
-            root.put("artboardWidth", 1200);
-            root.put("artboardHeight", 900);
-            ObjectNode pages = root.putObject("pages");
-            pages.put("home", page(
-                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("hero", 40, 100, 1120, 360, 20, propsHero()),
-                    el("portalGrid", 40, 500, 1120, 320, 30, propsTitle("Куда обратиться", "Те же проекты и типы запросов JSM — в собственной оболочке."))
-            ));
-            pages.put("desk", page(
-                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("text", 40, 100, 1120, 40, 20, propsHeading("Типы запросов")),
-                    el("requestTypeGrid", 40, 160, 1120, 520, 30, propsText(""))
-            ));
-            pages.put("create", page(
-                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("text", 40, 100, 1120, 40, 20, propsHeading("Новая заявка")),
-                    el("createForm", 40, 160, 720, 640, 30, propsText(""))
-            ));
-            pages.put("requests", page(
-                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("text", 40, 100, 1120, 40, 20, propsHeading("Мои заявки")),
-                    el("requestList", 40, 160, 1120, 560, 30, propsText(""))
-            ));
-            pages.put("request", page(
-                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("requestHeader", 40, 100, 760, 110, 20, propsTitle("", "")),
-                    el("requestFields", 40, 226, 760, 280, 21, propsTitle("", "")),
-                    el("requestComments", 40, 522, 760, 340, 22, propsTitle("Комментарии", "")),
-                    el("slaBlock", 820, 100, 340, 280, 25, propsTitle("SLA", ""))
-            ));
-            pages.put("profile", page(
-                    el("nav", 40, 24, 1120, 56, 10, propsText("")),
-                    el("profileCard", 40, 100, 1120, 280, 20,
-                            propsTitle("Профиль", "Данные вашей учётной записи в Jira."))
-            ));
+            root.put("version", 3);
+            root.put("mode", "html-form");
+            root.put("form", defaultForm());
             return MAPPER.writeValueAsString(root);
         } catch (IOException e) {
-            return "{\"version\":1,\"artboardWidth\":1200,\"artboardHeight\":900,\"pages\":{}}";
+            return "{\"version\":3,\"mode\":\"html-form\",\"form\":{}}";
         }
+    }
+
+    private static ObjectNode defaultForm() {
+        ObjectNode form = MAPPER.createObjectNode();
+        form.put("logoText", "Клиника");
+        form.put("logoAccent", "«Будь Здоров»");
+        form.put("title", "Техническая поддержка");
+        form.put("subtitle", "Заполните форму – заявка будет создана в Jira");
+        form.put("accentFrom", "#0047BB");
+        form.put("accentTo", "#0097D2");
+        form.put("emailDomain", "@bzklinika.ru");
+        form.put("submitLabel", "Отправить заявку");
+        form.put("footnote", "* — поля обязательны для заполнения");
+        form.put("serviceDeskId", "");
+        form.put("requestTypeId", "");
+        form.put("showLogin", true);
+        form.put("showSubject", true);
+        form.put("showRoom", true);
+        form.put("showPhone", true);
+        form.put("showMessage", true);
+        form.put("showBranch", true);
+        ArrayNode branches = form.putArray("branches");
+        branches.add("Москва");
+        branches.add("Санкт-Петербург");
+        branches.add("Уфа");
+        branches.add("Усть-Лабинск");
+        branches.add("Казань");
+        branches.add("Нижний Новгород");
+        return form;
     }
 
     private static ObjectNode page(ObjectNode... elements) {
@@ -203,30 +221,18 @@ public class PortalLayoutService {
         return props;
     }
 
-    private static ObjectNode propsHeading(String text) {
-        ObjectNode props = propsText(text);
-        props.put("fontSize", 28);
-        props.put("fontWeight", 700);
-        props.put("fontFamily", "Fraunces, Georgia, serif");
-        return props;
-    }
-
-    private static ObjectNode propsHero() {
-        ObjectNode props = propsText("");
-        props.put("title", "");
-        props.put("subtitle", "");
-        props.put("background", "linear-gradient(160deg,#163A45,#0E5F5A 60%,#1FA7A0)");
-        props.put("color", "#F7FBFC");
-        props.put("borderRadius", 28);
-        props.put("padding", 36);
-        props.put("useBrand", true);
-        return props;
-    }
-
     private static ObjectNode propsTitle(String title, String lead) {
         ObjectNode props = propsText("");
         props.put("title", title);
         props.put("lead", lead);
         return props;
+    }
+
+    private static String textOrEmpty(ObjectNode root, String field) {
+        if (root == null || !root.has(field) || root.get(field).isNull()) {
+            return "";
+        }
+        String value = root.get(field).getTextValue();
+        return value == null ? "" : value;
     }
 }

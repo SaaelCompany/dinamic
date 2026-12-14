@@ -18,6 +18,7 @@
         }
     </style>
     <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/portal-widgets.css"/>
+    <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/portal-form.css"/>
     <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/portal-sla.css"/>
     <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/custom-portal.css"/>
 </head>
@@ -35,6 +36,7 @@
     <div class="cp-boot">$i18n.getText("ru.saael.dynamicfields.portal.boot")</div>
 </div>
 <script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/portal-widgets.js"></script>
+<script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/portal-form.js"></script>
 <script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/portal-sla-render.js"></script>
 <script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:custom-portal-resources/custom-portal.js"></script>
 </body>

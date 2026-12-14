@@ -70,9 +70,19 @@
         georgia: { css: 'Georgia, "Times New Roman", serif', google: null }
     };
 
-    /** Artboard x/y/w/h mode is opt-in. Default: clean fixed UI + JSM API. */
+    function isHtmlFormPortal() {
+        return !!(layoutDoc && layoutDoc.mode === 'html-form' && layoutDoc.form);
+    }
+
+    /**
+     * Artboard only when layout is legacy pages mode and branding asks for it.
+     * html-form (new constructor) never uses artboard coords.
+     */
     function isArtboardPortal() {
-        return branding && branding.portalLayout === 'artboard';
+        if (isHtmlFormPortal()) {
+            return false;
+        }
+        return !(branding && branding.portalLayout === 'simple');
     }
 
     function ensurePortalFonts(bodyKey, displayKey) {
@@ -106,9 +116,10 @@
             return;
         }
         var rootStyle = document.documentElement.style;
-        var simple = b.portalLayout !== 'artboard';
+        var simple = isHtmlFormPortal() || b.portalLayout === 'simple' || b.portalLayout !== 'artboard';
         document.body.classList.toggle('cp-simple', simple);
-        document.body.classList.toggle('cp-artboard', !simple);
+        document.body.classList.toggle('cp-artboard', !simple && !isHtmlFormPortal());
+        document.body.classList.toggle('pf-body', !!window.PortalForm);
         if (b.pageBackground) {
             document.body.style.background = String(b.pageBackground);
         } else if (simple) {
@@ -2412,7 +2423,87 @@
             });
     }
 
+    function currentFormConfig() {
+        if (!window.PortalForm) {
+            return null;
+        }
+        if (isHtmlFormPortal()) {
+            return window.PortalForm.mergeForm(layoutDoc.form);
+        }
+        var f = window.PortalForm.defaultForm();
+        if (branding.brandName) {
+            f.logoText = branding.brandName;
+            f.logoAccent = '';
+        }
+        if (branding.tagline) {
+            f.subtitle = branding.tagline;
+        }
+        if (branding.logoUrl) {
+            f.logoUrl = branding.logoUrl;
+        }
+        if (branding.accentColor) {
+            f.accentFrom = branding.accentColor;
+        }
+        return f;
+    }
+
+    function renderHtmlFormHome(seq) {
+        loadLayout(function () {
+            if (!isCurrentRoute(seq, 'home')) {
+                return;
+            }
+            var formCfg = currentFormConfig();
+            if (!formCfg || !window.PortalForm) {
+                fail('Шаблон формы не загружен');
+                return;
+            }
+            document.body.classList.add('pf-body', 'cp-simple');
+            document.body.classList.remove('cp-artboard');
+            var html = window.PortalForm.render(formCfg, {
+                linksHtml: '<a href="#/requests">Мои заявки</a>'
+                    + (userName ? ' · <a href="#/profile">' + escapeHtml(userName) + '</a>' : '')
+            });
+            render(html);
+            window.PortalForm.wire(root, formCfg, {
+                onSubmit: function (payload) {
+                    sendJson('POST', api('/rest/servicedeskapi/request'), {
+                        serviceDeskId: String(payload.form.serviceDeskId),
+                        requestTypeId: String(payload.form.requestTypeId),
+                        requestFieldValues: {
+                            summary: payload.summary,
+                            description: payload.description
+                        }
+                    }, function (code, text) {
+                        if (code < 200 || code >= 300) {
+                            payload.done(extractError(text) || ('Не удалось создать заявку (' + code + ')'));
+                            return;
+                        }
+                        var issueKey = null;
+                        try {
+                            var body = JSON.parse(text);
+                            issueKey = body.issueKey || body.key || null;
+                        } catch (err) {
+                            issueKey = null;
+                        }
+                        payload.done(null, issueKey);
+                    });
+                },
+                onCreated: function (issueKey) {
+                    if (issueKey) {
+                        setTimeout(function () {
+                            go('/request/' + issueKey);
+                        }, 700);
+                    }
+                }
+            });
+        });
+    }
+
     function renderHome(seq) {
+        if (window.PortalForm) {
+            renderHtmlFormHome(seq);
+            return;
+        }
         loading('Загрузка порталов…');
         loadLayout(function () {
             if (!isCurrentRoute(seq, 'home')) {
@@ -2429,32 +2520,11 @@
                 var tileProps = findElementProps('home', 'portalGrid');
                 var gridTitle = tileProps.title || 'Куда обратиться';
                 var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
-                var hasObjectTiles = pageHasPortalTiles('home');
-                var tilesAsObjects = !!(tileProps && tileProps.tilesAsObjects) || hasObjectTiles;
                 loadProjectAvatars(desks, function (avatarMap) {
                     if (!isCurrentRoute(seq, 'home')) {
                         return;
                     }
                     state.cache.avatarMap = avatarMap || {};
-                    var widgets = {};
-                    if (tilesAsObjects) {
-                        // Each portalTile layer renders itself in layoutElementHtml at x/y/w/h.
-                        if (pageHasVisibleType('home', 'portalGrid')) {
-                            widgets.portalGrid = window.PortalWidgets
-                                ? window.PortalWidgets.renderGrid({
-                                    title: gridTitle,
-                                    lead: gridLead,
-                                    omitGrid: true
-                                })
-                                : ('<section class="cp-section" style="margin:0"><h2>'
-                                    + escapeHtml(gridTitle) + '</h2>'
-                                    + (gridLead ? '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>' : '')
-                                    + '</section>');
-                        }
-                        if (present('home', widgets, { nav: 'home' })) {
-                            return;
-                        }
-                    }
                     var ordered = sortByItemOrder(desks, tileProps.itemOrder || [], function (d) {
                         return d.id;
                     });
@@ -2489,16 +2559,7 @@
                     if (present('home', { portalGrid: grid }, { nav: 'home' })) {
                         return;
                     }
-                    var html = simpleHeroHtml(
-                        brandName,
-                        tagline || 'Выберите портал — заявка создаётся в Jira Service Management'
-                    )
-                        + '<section class="cp-simple-section">'
-                        +   '<h2>' + escapeHtml(gridTitle) + '</h2>'
-                        +   (gridLead ? '<p class="cp-simple-lead">' + escapeHtml(gridLead) + '</p>' : '')
-                        +   '<div class="cp-simple-grid">' + tiles + '</div>'
-                        + '</section>';
-                    render(shell(html, { nav: 'home' }));
+                    render(shell(grid, { nav: 'home' }));
                 });
             });
         });

@@ -4,6 +4,9 @@
     <meta name="decorator" content="atl.admin">
     <meta name="admin.active.section" content="admin_plugins_menu/dynamic-fields-section">
     <meta name="admin.active.tab" content="portal-designer-admin-link">
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet"/>
     <style type="text/css">
         /* Compact atl.admin chrome so the designer fits one viewport */
         #content > .aui-page-panel { margin-top: 0; }
