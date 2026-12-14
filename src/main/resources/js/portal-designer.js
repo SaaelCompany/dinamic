@@ -77,6 +77,7 @@
 
     /** Same stacks as custom-portal.js — preview must match the live portal. */
     var FONT_STACKS = {
+        montserrat: { css: '"Montserrat", "Segoe UI", sans-serif', google: 'Montserrat:wght@400;500;600;700' },
         manrope: { css: '"Manrope", "Segoe UI", sans-serif', google: 'Manrope:wght@400;500;600;700' },
         'dm-sans': { css: '"DM Sans", "Segoe UI", sans-serif', google: 'DM+Sans:wght@400;500;600;700' },
         'ibm-plex': { css: '"IBM Plex Sans", "Segoe UI", sans-serif', google: 'IBM+Plex+Sans:wght@400;500;600;700' },
@@ -2657,6 +2658,15 @@
         var html = '';
         html += sectionTitle('Бренд');
         html += hint('После «Сохранить» обновите портал (F5).');
+        html += field('Режим портала',
+            '<select class="pd-input" id="pd-portal-layout">'
+            + '<option value="simple"' + (branding.portalLayout !== 'artboard' ? ' selected' : '')
+            + '>Простой (рекомендуется) — чистый UI + Jira API</option>'
+            + '<option value="artboard"' + (branding.portalLayout === 'artboard' ? ' selected' : '')
+            + '>Артборд — координаты слоёв с холста</option>'
+            + '</select>');
+        html += hint('По умолчанию портал не использует кривой артборд: как обычная форма поверх JSM API. '
+            + 'Артборд включайте только если сознательно нужны x/y/w/h.');
         html += brandPreviewHtml();
         html += field('Название', '<input class="pd-input" type="text" id="pd-brand" value="'
             + esc(branding.brandName || '') + '" placeholder="Niout Help"/>');
@@ -2698,6 +2708,7 @@
             + '</div>';
         html += field('Шрифт текста',
             '<select class="pd-input" id="pd-font-body">'
+            + themeFontOption('montserrat', 'Montserrat', branding.fontBody)
             + themeFontOption('manrope', 'Manrope', branding.fontBody)
             + themeFontOption('dm-sans', 'DM Sans', branding.fontBody)
             + themeFontOption('ibm-plex', 'IBM Plex Sans', branding.fontBody)
@@ -2706,6 +2717,7 @@
             + '</select>');
         html += field('Шрифт заголовков',
             '<select class="pd-input" id="pd-font-display">'
+            + themeFontOption('montserrat', 'Montserrat', branding.fontDisplay)
             + themeFontOption('fraunces', 'Fraunces', branding.fontDisplay)
             + themeFontOption('source-serif', 'Source Serif 4', branding.fontDisplay)
             + themeFontOption('literata', 'Literata', branding.fontDisplay)
@@ -3114,6 +3126,9 @@
     }
 
     function readBrandingFromForm() {
+        if (document.getElementById('pd-portal-layout')) {
+            branding.portalLayout = val('pd-portal-layout') === 'artboard' ? 'artboard' : 'simple';
+        }
         if (document.getElementById('pd-brand')) {
             branding.brandName = val('pd-brand');
         }
@@ -3489,7 +3504,7 @@
                 preview.parentNode.replaceChild(tmp.firstChild, preview);
             }
         }
-        ['pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah',
+        ['pd-portal-layout', 'pd-brand', 'pd-tagline', 'pd-accent', 'pd-ink', 'pd-logo', 'pd-css', 'pd-aw', 'pd-ah',
             'pd-page-bg', 'pd-page-bg-solid', 'pd-page-bg-from', 'pd-page-bg-to', 'pd-page-bg-angle',
             'pd-header-bg', 'pd-header-color', 'pd-header-border', 'pd-header-radius',
             'pd-site-btn-bg', 'pd-site-btn-color', 'pd-site-btn-radius',

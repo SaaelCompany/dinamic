@@ -58,6 +58,7 @@
     }
 
     var FONT_STACKS = {
+        montserrat: { css: '"Montserrat", "Segoe UI", sans-serif', google: 'Montserrat:wght@400;500;600;700' },
         manrope: { css: '"Manrope", "Segoe UI", sans-serif', google: 'Manrope:wght@400;500;600;700' },
         'dm-sans': { css: '"DM Sans", "Segoe UI", sans-serif', google: 'DM+Sans:wght@400;500;600;700' },
         'ibm-plex': { css: '"IBM Plex Sans", "Segoe UI", sans-serif', google: 'IBM+Plex+Sans:wght@400;500;600;700' },
@@ -68,6 +69,11 @@
         literata: { css: '"Literata", Georgia, serif', google: 'Literata:opsz,wght@7..72,500;7..72,700' },
         georgia: { css: 'Georgia, "Times New Roman", serif', google: null }
     };
+
+    /** Artboard x/y/w/h mode is opt-in. Default: clean fixed UI + JSM API. */
+    function isArtboardPortal() {
+        return branding && branding.portalLayout === 'artboard';
+    }
 
     function ensurePortalFonts(bodyKey, displayKey) {
         var body = FONT_STACKS[bodyKey] || FONT_STACKS.manrope;
@@ -100,40 +106,57 @@
             return;
         }
         var rootStyle = document.documentElement.style;
+        var simple = b.portalLayout !== 'artboard';
+        document.body.classList.toggle('cp-simple', simple);
+        document.body.classList.toggle('cp-artboard', !simple);
         if (b.pageBackground) {
             document.body.style.background = String(b.pageBackground);
+        } else if (simple) {
+            document.body.style.background = 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)';
         }
         if (b.accentColor) {
             rootStyle.setProperty('--cp-accent', String(b.accentColor));
+        } else if (simple) {
+            rootStyle.setProperty('--cp-accent', '#0047BB');
         }
         if (b.inkColor) {
             rootStyle.setProperty('--cp-ink', String(b.inkColor));
+        } else if (simple) {
+            rootStyle.setProperty('--cp-ink', '#0f172a');
         }
-        var btnRadius = b.buttonRadius != null ? b.buttonRadius : 999;
+        var btnRadius = b.buttonRadius != null ? b.buttonRadius : (simple ? 14 : 999);
         rootStyle.setProperty('--cp-btn-radius', btnRadius + 'px');
         if (b.buttonBackground) {
             rootStyle.setProperty('--cp-btn-bg', String(b.buttonBackground));
+        } else if (simple) {
+            rootStyle.setProperty('--cp-btn-bg', 'linear-gradient(135deg, #0047BB, #0097D2)');
         }
         if (b.buttonColor) {
             rootStyle.setProperty('--cp-btn-color', String(b.buttonColor));
         }
-        var bodyKey = b.fontBody || 'manrope';
-        var displayKey = b.fontDisplay || 'fraunces';
-        var bodyFont = FONT_STACKS[bodyKey] || FONT_STACKS.manrope;
-        var displayFont = FONT_STACKS[displayKey] || FONT_STACKS.fraunces;
+        var bodyKey = b.fontBody || (simple ? 'montserrat' : 'manrope');
+        var displayKey = b.fontDisplay || (simple ? 'montserrat' : 'fraunces');
+        var bodyFont = FONT_STACKS[bodyKey] || FONT_STACKS.montserrat || FONT_STACKS.manrope;
+        var displayFont = FONT_STACKS[displayKey] || bodyFont;
         rootStyle.setProperty('--cp-font-body', bodyFont.css);
         rootStyle.setProperty('--cp-font-display', displayFont.css);
         ensurePortalFonts(bodyKey, displayKey);
         if (b.surfaceColor) {
             rootStyle.setProperty('--cp-surface', String(b.surfaceColor));
+        } else if (simple) {
+            rootStyle.setProperty('--cp-surface', '#ffffff');
         }
         if (b.surfaceBorder) {
             rootStyle.setProperty('--cp-surface-border', String(b.surfaceBorder));
+        } else if (simple) {
+            rootStyle.setProperty('--cp-surface-border', '1px solid rgba(0,71,187,0.06)');
         }
-        var surfaceRadius = b.surfaceRadius != null ? b.surfaceRadius : 22;
+        var surfaceRadius = b.surfaceRadius != null ? b.surfaceRadius : (simple ? 28 : 22);
         rootStyle.setProperty('--cp-radius', surfaceRadius + 'px');
         if (b.mutedColor) {
             rootStyle.setProperty('--cp-muted', String(b.mutedColor));
+        } else if (simple) {
+            rootStyle.setProperty('--cp-muted', '#64748b');
         }
         document.body.classList.remove('cp-density-comfortable', 'cp-density-compact');
         document.body.classList.add(
@@ -1516,6 +1539,10 @@
     }
 
     function present(pageName, bodyOrWidgets, opts) {
+        // Default portal is a clean fixed layout (JSM API). Artboard coords are opt-in.
+        if (!isArtboardPortal()) {
+            return false;
+        }
         opts = opts || {};
         opts.page = pageName;
         var widgetHtml = typeof bodyOrWidgets === 'string' ? null : bodyOrWidgets;
@@ -1538,6 +1565,22 @@
             return true;
         }
         return false;
+    }
+
+    function simpleHeroHtml(title, subtitle) {
+        var logo = logoUrl && safeUrl(logoUrl)
+            ? '<img class="cp-simple-logo-img" src="' + escapeHtml(safeUrl(logoUrl)) + '" alt=""/>'
+            : '<div class="cp-simple-logo-mark" aria-hidden="true">'
+                + escapeHtml((brandName || '?').charAt(0)) + '</div>';
+        return ''
+            + '<div class="cp-simple-card">'
+            +   '<div class="cp-simple-brand">'
+            +     logo
+            +     '<div class="cp-simple-brand-text">' + escapeHtml(brandName) + '</div>'
+            +   '</div>'
+            +   '<h1 class="cp-simple-title">' + escapeHtml(title || brandName) + '</h1>'
+            +   (subtitle ? '<p class="cp-simple-subtitle">' + escapeHtml(subtitle) + '</p>' : '')
+            + '</div>';
     }
 
     function layoutElementHtml(el, widgetHtml) {
@@ -1731,6 +1774,14 @@
 
     function shell(contentHtml, opts) {
         opts = opts || {};
+        if (!isArtboardPortal()) {
+            document.body.classList.add('cp-simple');
+            document.body.classList.remove('cp-artboard');
+            return '<div class="cp-shell cp-shell-single cp-shell-simple">'
+                + appHeader(opts)
+                + '<div class="cp-simple-stage">' + contentHtml + '</div>'
+                + '</div>';
+        }
         return '<div class="cp-shell cp-shell-single">' + appHeader(opts) + contentHtml + '</div>';
     }
 
@@ -2438,12 +2489,15 @@
                     if (present('home', { portalGrid: grid }, { nav: 'home' })) {
                         return;
                     }
-                    var html = ''
-                        + '<section class="cp-hero">'
-                        +   '<h1 class="cp-hero-brand">' + escapeHtml(brandName) + '</h1>'
-                        +   '<p class="cp-hero-copy">' + escapeHtml(tagline) + '</p>'
-                        + '</section>'
-                        + grid;
+                    var html = simpleHeroHtml(
+                        brandName,
+                        tagline || 'Выберите портал — заявка создаётся в Jira Service Management'
+                    )
+                        + '<section class="cp-simple-section">'
+                        +   '<h2>' + escapeHtml(gridTitle) + '</h2>'
+                        +   (gridLead ? '<p class="cp-simple-lead">' + escapeHtml(gridLead) + '</p>' : '')
+                        +   '<div class="cp-simple-grid">' + tiles + '</div>'
+                        + '</section>';
                     render(shell(html, { nav: 'home' }));
                 });
             });
@@ -2545,8 +2599,17 @@
                         return;
                     }
                     render(shell(
-                        (hasPageHeading ? '' : '<h2>' + escapeHtml(sectionTitle || title) + '</h2>')
-                            + grid,
+                        '<div class="cp-simple-card cp-simple-card-tight">'
+                            + '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>'
+                            + escapeHtml(title) + '</span></div>'
+                            + '<h1 class="cp-simple-title">' + escapeHtml(sectionTitle || title) + '</h1>'
+                            + (sectionLead
+                                ? '<p class="cp-simple-subtitle">' + escapeHtml(sectionLead) + '</p>'
+                                : '<p class="cp-simple-subtitle">Выберите тип запроса — заявка уйдёт в Jira</p>')
+                            + '</div>'
+                            + '<section class="cp-simple-section">'
+                            + '<div class="cp-simple-grid">' + tiles + '</div>'
+                            + '</section>',
                         { nav: 'home' }
                     ));
                 });
