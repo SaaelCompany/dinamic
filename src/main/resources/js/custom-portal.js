@@ -343,6 +343,31 @@
         return doc;
     }
 
+    function repairHeroInkColors(layout) {
+        if (!layout || !layout.pages) {
+            return layout;
+        }
+        var pageName;
+        for (pageName in layout.pages) {
+            if (!layout.pages.hasOwnProperty(pageName)) {
+                continue;
+            }
+            var els = (layout.pages[pageName] && layout.pages[pageName].elements) || [];
+            var i;
+            for (i = 0; i < els.length; i++) {
+                if (!els[i] || els[i].type !== 'hero') {
+                    continue;
+                }
+                var hp = els[i].props || (els[i].props = {});
+                var c = String(hp.color || '').trim().toLowerCase();
+                if (!c || c === '#172b4d' || c === '#102a33' || c === '#000' || c === '#000000') {
+                    hp.color = '#FFFFFF';
+                }
+            }
+        }
+        return layout;
+    }
+
     function loadLayout(cb) {
         if (layoutDoc) {
             cb(layoutDoc);
@@ -351,8 +376,8 @@
         getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
             if (status >= 200 && status < 300) {
                 try {
-                    layoutDoc = ensureRequestSlaLayout(
-                        ensureRequestRegionsLayout(ensureProfileLayout(JSON.parse(text))));
+                    layoutDoc = repairHeroInkColors(ensureRequestSlaLayout(
+                        ensureRequestRegionsLayout(ensureProfileLayout(JSON.parse(text)))));
                 } catch (e) {
                     layoutDoc = null;
                 }

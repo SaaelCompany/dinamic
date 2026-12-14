@@ -1139,14 +1139,13 @@
     box-sizing: border-box;
 }
 
+.pd-artboard .cp-section h2,
+.pd-artboard .cp-brand-name,
 .pd-artboard .cp-hero-brand {
     font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
 }
 
-.pd-artboard .cp-section h2 {
-    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
-}
-
-.pd-artboard .cp-brand-name {
-    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
+/* Keep artboard nav padding identical to live .cp-nav / header. */
+.pd-artboard .cp-artboard-nav {
+    padding: 0.65rem 0.85rem;
 }

@@ -1045,15 +1045,49 @@
         return map['type:' + deskId + ':' + id] || map['type:' + id] || map[String(id)] || '';
     }
 
-    function renderDesignerTileHtml(title, lead, iconUrl) {
+    function designerTileStyleAttr(p) {
+        var styles = [];
+        if (!p) {
+            return '';
+        }
+        if (p.tileBackground) {
+            styles.push('background:' + p.tileBackground);
+        }
+        if (p.tileColor) {
+            styles.push('color:' + p.tileColor);
+        }
+        if (p.tileBorderRadius != null && p.tileBorderRadius !== '') {
+            var radius = parseInt(p.tileBorderRadius, 10);
+            if (isNaN(radius)) {
+                radius = 18;
+            }
+            radius = Math.min(radius, 22);
+            styles.push('border-radius:' + radius + 'px');
+        }
+        if (p.tileBorder) {
+            styles.push('border:' + p.tileBorder);
+        }
+        if (p.tileShadow) {
+            styles.push('box-shadow:' + p.tileShadow);
+        }
+        if (p.tilePadding != null && p.tilePadding !== '') {
+            styles.push('padding:' + p.tilePadding + 'px');
+        }
+        return styles.length ? ' style="' + esc(styles.join(';')) + '"' : '';
+    }
+
+    function renderDesignerTileHtml(title, lead, iconUrl, tileProps) {
         var icon = iconUrl
             ? '<img class="cp-tile-icon" src="' + esc(iconUrl) + '" alt=""/>'
             : '<div class="cp-tile-icon cp-tile-icon-fallback" aria-hidden="true">'
                 + esc(String(title || '?').charAt(0)) + '</div>';
-        return '<a class="cp-tile" href="#">'
+        var titleStyle = (tileProps && tileProps.tileTitleColor)
+            ? ' style="color:' + esc(tileProps.tileTitleColor) + '"'
+            : '';
+        return '<a class="cp-tile" href="#"' + designerTileStyleAttr(tileProps) + '>'
             + icon
             + '<div class="cp-tile-copy">'
-            +   '<h3>' + esc(title || 'Плитка') + '</h3>'
+            +   '<h3' + titleStyle + '>' + esc(title || 'Плитка') + '</h3>'
             +   '<p>' + esc(lead || '') + '</p>'
             + '</div>'
             + '</a>';
@@ -1068,7 +1102,7 @@
             var title = desk.projectName || desk.name || ('Портал ' + (desk.id || ''));
             var lead = desk.description || desk.projectKey || 'Открыть типы запросов';
             html += renderDesignerTileHtml(title, lead,
-                resolveDesignerMappedIcon(tileProps, 'desk', desk.id));
+                resolveDesignerMappedIcon(tileProps, 'desk', desk.id), tileProps);
         }
         return html;
     }
@@ -1085,9 +1119,43 @@
                 || (type.icon && type.icon._links && type.icon._links.iconUrls
                     && (type.icon._links.iconUrls['48x48'] || type.icon._links.iconUrls['32x32']))
                 || '';
-            html += renderDesignerTileHtml(title, lead, icon);
+            html += renderDesignerTileHtml(title, lead, icon, tileProps);
         }
         return html;
+    }
+
+    function isDarkHeroInk(color) {
+        var c = String(color || '').trim().toLowerCase();
+        if (!c || c === '#fff' || c === '#ffffff' || c === 'white') {
+            return false;
+        }
+        // Common ink tokens wrongly stamped onto hero by the color picker default.
+        return c === '#172b4d' || c === '#102a33' || c === '#000' || c === '#000000'
+            || c === 'rgb(23, 43, 77)' || c === 'rgba(23, 43, 77, 1)';
+    }
+
+    function repairHeroColors(documentLayout) {
+        if (!documentLayout || !documentLayout.pages) {
+            return;
+        }
+        var pageName;
+        for (pageName in documentLayout.pages) {
+            if (!documentLayout.pages.hasOwnProperty(pageName)) {
+                continue;
+            }
+            var page = documentLayout.pages[pageName];
+            var els = (page && page.elements) || [];
+            var i;
+            for (i = 0; i < els.length; i++) {
+                if (!els[i] || els[i].type !== 'hero') {
+                    continue;
+                }
+                var hp = els[i].props || (els[i].props = {});
+                if (!hp.color || isDarkHeroInk(hp.color)) {
+                    hp.color = '#FFFFFF';
+                }
+            }
+        }
     }
 
     function loadProjectAvatarsForPreview(desks, gen, done) {
@@ -2579,7 +2647,10 @@
                 + colorField('Цвет 2', 'pd-grad-to', p.gradientTo || '#0747A6', '#0747A6')
                 + '</div>';
         }
-        html += colorField('Цвет', 'pd-color', p.color || '', '#172B4D');
+        // Hero text is on a brand fill — default white. Empty+ink fallback was stamping #172B4D into props.
+        html += colorField('Цвет', 'pd-color',
+            p.color || (el.type === 'hero' ? '#FFFFFF' : ''),
+            el.type === 'hero' ? '#FFFFFF' : '#172B4D');
         if (!(el.type === 'hero' || el.type === 'rect') || p.useGradient === false) {
             html += colorField('Фон', 'pd-bg', p.background || '', '#FFFFFF');
         } else {
@@ -4070,6 +4141,7 @@
             doc = starterTemplate();
         }
         ensureRequestSlaBlock(ensureRequestRegions(ensureProfilePage(doc)));
+        repairHeroColors(doc);
         hydrateBrandingChromeFromNav();
         syncChromeToAllPages();
         shell();
