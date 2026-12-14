@@ -32,6 +32,7 @@
         loading: false,
         desks: [],
         types: [],
+        avatarMap: {},
         requests: [],
         request: null,
         detailsHtml: '',
@@ -123,8 +124,33 @@
         var displayFont = FONT_STACKS[displayKey] || FONT_STACKS.fraunces;
         ensureDesignerFonts(bodyKey, displayKey);
         board.style.fontFamily = bodyFont.css;
+        board.style.color = branding.inkColor || '#102A33';
+        // Same tokens as live custom-portal.css / applySiteChrome.
         board.style.setProperty('--pd-font-body', bodyFont.css);
         board.style.setProperty('--pd-font-display', displayFont.css);
+        board.style.setProperty('--cp-font-body', bodyFont.css);
+        board.style.setProperty('--cp-font-display', displayFont.css);
+        board.style.setProperty('--cp-ink', branding.inkColor || '#102A33');
+        board.style.setProperty('--cp-accent', branding.accentColor || '#0052CC');
+        board.style.setProperty('--cp-btn-radius',
+            (branding.buttonRadius != null ? branding.buttonRadius : 999) + 'px');
+        board.style.setProperty('--cp-radius',
+            (branding.surfaceRadius != null ? branding.surfaceRadius : 22) + 'px');
+        if (branding.buttonBackground) {
+            board.style.setProperty('--cp-btn-bg', String(branding.buttonBackground));
+        }
+        if (branding.buttonColor) {
+            board.style.setProperty('--cp-btn-color', String(branding.buttonColor));
+        }
+        if (branding.surfaceColor) {
+            board.style.setProperty('--cp-surface', String(branding.surfaceColor));
+        }
+        if (branding.surfaceBorder) {
+            board.style.setProperty('--cp-surface-border', String(branding.surfaceBorder));
+        }
+        if (branding.mutedColor) {
+            board.style.setProperty('--cp-muted', String(branding.mutedColor));
+        }
     }
 
     function layerDisplayName(el) {
@@ -1010,6 +1036,101 @@
         return out;
     }
 
+    function resolveDesignerMappedIcon(tileProps, kind, id, deskId) {
+        var map = (tileProps && tileProps.iconMap) || {};
+        if (kind === 'desk') {
+            return map['desk:' + id] || map[String(id)]
+                || (livePreview.avatarMap && livePreview.avatarMap[id]) || '';
+        }
+        return map['type:' + deskId + ':' + id] || map['type:' + id] || map[String(id)] || '';
+    }
+
+    function renderDesignerTileHtml(title, lead, iconUrl) {
+        var icon = iconUrl
+            ? '<img class="cp-tile-icon" src="' + esc(iconUrl) + '" alt=""/>'
+            : '<div class="cp-tile-icon cp-tile-icon-fallback" aria-hidden="true">'
+                + esc(String(title || '?').charAt(0)) + '</div>';
+        return '<a class="cp-tile" href="#">'
+            + icon
+            + '<div class="cp-tile-copy">'
+            +   '<h3>' + esc(title || 'Плитка') + '</h3>'
+            +   '<p>' + esc(lead || '') + '</p>'
+            + '</div>'
+            + '</a>';
+    }
+
+    function buildLivePortalTilesHtml(tileProps) {
+        var desks = livePreview.desks || [];
+        var html = '';
+        var i;
+        for (i = 0; i < desks.length; i++) {
+            var desk = desks[i] || {};
+            var title = desk.projectName || desk.name || ('Портал ' + (desk.id || ''));
+            var lead = desk.description || desk.projectKey || 'Открыть типы запросов';
+            html += renderDesignerTileHtml(title, lead,
+                resolveDesignerMappedIcon(tileProps, 'desk', desk.id));
+        }
+        return html;
+    }
+
+    function buildLiveTypeTilesHtml(tileProps) {
+        var types = livePreview.types || [];
+        var html = '';
+        var i;
+        for (i = 0; i < types.length; i++) {
+            var type = types[i] || {};
+            var title = type.name || ('Тип ' + (type.id || ''));
+            var lead = type.description || type.helpText || '';
+            var icon = resolveDesignerMappedIcon(tileProps, 'type', type.id)
+                || (type.icon && type.icon._links && type.icon._links.iconUrls
+                    && (type.icon._links.iconUrls['48x48'] || type.icon._links.iconUrls['32x32']))
+                || '';
+            html += renderDesignerTileHtml(title, lead, icon);
+        }
+        return html;
+    }
+
+    function loadProjectAvatarsForPreview(desks, gen, done) {
+        var map = {};
+        var pending = 0;
+        var i;
+        function finishOne() {
+            pending -= 1;
+            if (pending <= 0) {
+                done(map);
+            }
+        }
+        for (i = 0; i < desks.length; i++) {
+            (function (desk) {
+                var projectRef = desk.projectId || desk.projectKey;
+                if (!projectRef) {
+                    return;
+                }
+                pending += 1;
+                getJson(api('/rest/api/2/project/' + encodeURIComponent(projectRef)), function (text) {
+                    if (gen !== livePreview.gen) {
+                        finishOne();
+                        return;
+                    }
+                    try {
+                        var project = JSON.parse(text);
+                        map[desk.id] = (project.avatarUrls
+                            && (project.avatarUrls['48x48'] || project.avatarUrls['32x32']
+                                || project.avatarUrls['24x24'])) || '';
+                    } catch (e) {
+                        // ignore
+                    }
+                    finishOne();
+                }, function () {
+                    finishOne();
+                });
+            })(desks[i]);
+        }
+        if (pending === 0) {
+            done(map);
+        }
+    }
+
     function requestsToPreviewItems(values) {
         var out = [];
         var i;
@@ -1262,6 +1383,15 @@
             if (pending > 0 || gen !== livePreview.gen) {
                 return;
             }
+            function withAvatars() {
+                loadProjectAvatarsForPreview(livePreview.desks || [], gen, function (map) {
+                    if (gen !== livePreview.gen) {
+                        return;
+                    }
+                    livePreview.avatarMap = map || {};
+                    afterLists();
+                });
+            }
             if (livePreview.desks.length && !livePreview.types.length) {
                 var desk = livePreview.desks[0];
                 getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(desk.id)
@@ -1277,12 +1407,12 @@
                     if (livePreview.types.length) {
                         livePreview.createTypeTitle = livePreview.types[0].name || '';
                     }
-                    afterLists();
+                    withAvatars();
                 }, function () {
-                    afterLists();
+                    withAvatars();
                 });
             } else {
-                afterLists();
+                withAvatars();
             }
         }
 
@@ -1393,8 +1523,8 @@
         if (el.type === 'slaBlock') {
             node.className += ' pd-el-widget pd-el-shared pd-el-sla';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.style.overflow = 'auto';
+            node.style.background = p.background || 'transparent';
+            node.style.overflow = 'visible';
             if (window.PortalWidgets && window.PortalWidgets.renderSlaBlock) {
                 if (livePreview.slaModel && livePreview.slaModel.enabled) {
                     node.innerHTML = window.PortalWidgets.renderSlaBlock({
@@ -1422,9 +1552,10 @@
             if (p.useGradient) {
                 p.background = bg;
             }
+            // Layer chrome transparent — hero paints itself (same as live .cp-layout-el).
             node.style.background = 'transparent';
             node.style.color = 'inherit';
-            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 3) + 'px';
+            node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 28) + 'px';
             node.style.padding = '0';
             node.style.overflow = 'hidden';
             if (window.PortalWidgets) {
@@ -1433,13 +1564,13 @@
                     subtitle: sub,
                     background: bg,
                     color: p.color || '#FFFFFF',
-                    borderRadius: p.borderRadius != null ? p.borderRadius : 3,
-                    padding: p.padding || 24
+                    borderRadius: p.borderRadius != null ? p.borderRadius : 28,
+                    padding: p.padding != null ? p.padding : 36
                 });
             } else {
                 node.style.background = bg;
                 node.style.color = p.color || '#FFFFFF';
-                node.style.padding = (p.padding || 24) + 'px';
+                node.style.padding = (p.padding != null ? p.padding : 36) + 'px';
                 node.innerHTML = '<h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p>';
             }
             return;
@@ -1488,24 +1619,27 @@
         if (el.type === 'portalGrid' || el.type === 'requestTypeGrid') {
             node.className += ' pd-el-widget pd-el-shared';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 12) + 'px';
-            node.style.background = p.background || '#FFFFFF';
-            node.style.overflow = 'auto';
+            // Match live: only paint layer surface when the layout sets background.
+            node.style.background = p.background || 'transparent';
+            node.style.overflow = 'visible';
             if (window.PortalWidgets) {
-                var liveFixtures = el.type === 'portalGrid'
-                    ? (livePreview.desks.length
-                        ? desksToFixtures(livePreview.desks)
-                        : window.PortalWidgets.fixtures.portals)
-                    : (livePreview.types.length
-                        ? typesToFixtures(livePreview.types)
-                        : window.PortalWidgets.fixtures.types);
-                node.innerHTML = window.PortalWidgets.renderGrid({
-                    title: p.title || TYPE_LABELS[el.type],
-                    lead: p.lead || (livePreview.desks.length || livePreview.types.length
-                        ? 'Живые данные JSM'
+                var gridOpts = {
+                    title: p.title || (el.type === 'portalGrid' ? 'Куда обратиться' : TYPE_LABELS[el.type]),
+                    lead: p.lead || (el.type === 'portalGrid'
+                        ? 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.'
                         : 'Превью плиток'),
-                    fixtures: liveFixtures,
                     preview: true
-                });
+                };
+                if (el.type === 'portalGrid' && livePreview.desks.length) {
+                    gridOpts.tilesHtml = buildLivePortalTilesHtml(p);
+                } else if (el.type === 'requestTypeGrid' && livePreview.types.length) {
+                    gridOpts.tilesHtml = buildLiveTypeTilesHtml(p);
+                } else {
+                    gridOpts.fixtures = el.type === 'portalGrid'
+                        ? window.PortalWidgets.fixtures.portals
+                        : window.PortalWidgets.fixtures.types;
+                }
+                node.innerHTML = window.PortalWidgets.renderGrid(gridOpts);
             } else {
                 node.innerHTML = '<h3>' + esc(p.title || TYPE_LABELS[el.type]) + '</h3>'
                     + '<p>' + esc(p.lead || 'Превью плиток') + '</p>' + tilePreviewHtml(p);
@@ -1515,8 +1649,8 @@
         if (el.type === 'requestList') {
             node.className += ' pd-el-widget pd-el-shared pd-el-request-list';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.style.overflow = 'auto';
+            node.style.background = p.background || 'transparent';
+            node.style.overflow = 'visible';
             if (window.PortalWidgets) {
                 var listOpts = {
                     title: p.title || 'Мои заявки',
@@ -1537,8 +1671,8 @@
         if (el.type === 'createForm') {
             node.className += ' pd-el-widget pd-el-shared pd-el-create-form';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.style.overflow = 'auto';
+            node.style.background = p.background || 'transparent';
+            node.style.overflow = 'visible';
             node.innerHTML = window.PortalWidgets
                 ? window.PortalWidgets.renderCreateForm({
                     title: p.title,
@@ -1553,8 +1687,8 @@
                 || el.type === 'requestFields' || el.type === 'requestComments') {
             node.className += ' pd-el-widget pd-el-shared pd-el-request-detail';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.style.overflow = 'auto';
+            node.style.background = p.background || 'transparent';
+            node.style.overflow = 'visible';
             if (!window.PortalWidgets) {
                 node.innerHTML = '<p>PortalWidgets не загружен</p>';
                 return;
@@ -1583,8 +1717,8 @@
         if (el.type === 'profileCard') {
             node.className += ' pd-el-widget pd-el-shared pd-el-profile-card';
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
-            node.style.background = p.background || 'rgba(255,255,255,0.92)';
-            node.style.overflow = 'auto';
+            node.style.background = p.background || 'transparent';
+            node.style.overflow = 'visible';
             if (window.PortalWidgets) {
                 var profileOpts = {
                     title: p.title || 'Профиль',

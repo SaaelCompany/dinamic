@@ -80,11 +80,12 @@
                     + '</a>';
             }
         }
+        // Same markup as live home/desk grids — no extra cp-widget-body chrome.
         return ''
-            + '<section class="cp-section cp-widget-body" style="margin:0">'
+            + '<section class="cp-section" style="margin:0">'
             +   '<h2>' + esc(opts.title || 'Сетка') + '</h2>'
             +   (opts.lead ? '<p class="cp-lead">' + esc(opts.lead) + '</p>' : '')
-            +   '<div class="cp-grid">' + tiles + '</div>'
+            +   '<div class="' + esc(opts.gridClass || 'cp-grid') + '">' + tiles + '</div>'
             + '</section>';
     }
 

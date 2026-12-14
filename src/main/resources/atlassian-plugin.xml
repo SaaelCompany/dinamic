@@ -159,6 +159,7 @@
         <dependency>com.atlassian.auiplugin:ajs</dependency>
         <!-- Same widget HTML/CSS as the live portal — artboard preview is not a fake pd-* skin -->
         <resource type="download" name="portal-widgets.css" location="/css/portal-widgets.css"/>
+        <resource type="download" name="custom-portal.css" location="/css/custom-portal.css"/>
         <resource type="download" name="portal-sla.css" location="/css/portal-sla.css"/>
         <resource type="download" name="portal-widgets.js" location="/js/portal-widgets.js"/>
         <resource type="download" name="portal-sla-render.js" location="/js/portal-sla-render.js"/>

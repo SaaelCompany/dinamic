@@ -523,8 +523,8 @@
     position: relative;
     /* Background set from branding.pageBackground in JS — same as live portal body. */
     background: linear-gradient(165deg, #F3F7F8 0%, #E7EEF1 42%, #F7F1EA 100%);
-    color: #172B4D;
-    font-family: var(--pd-font-body, "Manrope", "Segoe UI", sans-serif);
+    color: var(--cp-ink, #102A33);
+    font-family: var(--cp-font-body, var(--pd-font-body, "Manrope", "Segoe UI", sans-serif));
     box-shadow: 0 1px 1px rgba(9, 30, 66, 0.25), 0 0 1px 1px rgba(9, 30, 66, 0.13);
     overflow: hidden;
     transform-origin: top left;
@@ -1118,4 +1118,34 @@
     .pd-drawer {
         width: min(100%, 100vw);
     }
+}
+
+/* custom-portal.css is loaded for 1:1 chrome; neutralize live-only spacing inside the artboard. */
+.pd-artboard .cp-top,
+.pd-artboard .cp-app-header.cp-artboard-nav {
+    margin-bottom: 0;
+    animation: none;
+}
+
+.pd-artboard .cp-section {
+    margin-top: 0;
+    animation: none;
+}
+
+.pd-artboard .cp-hero {
+    animation: none;
+    min-height: 100%;
+    box-sizing: border-box;
+}
+
+.pd-artboard .cp-hero-brand {
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
+}
+
+.pd-artboard .cp-section h2 {
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
+}
+
+.pd-artboard .cp-brand-name {
+    font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
 }

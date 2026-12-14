@@ -2327,9 +2327,16 @@
                     if (!tiles) {
                         tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
                     }
-                    var grid = '<div class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
-                        + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
-                        + '<div class="' + gridClassFor(tileProps) + '">' + tiles + '</div></div>';
+                    var grid = window.PortalWidgets
+                        ? window.PortalWidgets.renderGrid({
+                            title: gridTitle,
+                            lead: gridLead,
+                            tilesHtml: tiles,
+                            gridClass: gridClassFor(tileProps)
+                        })
+                        : ('<section class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
+                            + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
+                            + '<div class="' + gridClassFor(tileProps) + '">' + tiles + '</div></section>');
                     if (present('home', { portalGrid: grid }, { nav: 'home' })) {
                         return;
                     }
