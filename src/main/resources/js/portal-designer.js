@@ -26,6 +26,24 @@
     var propsOpen = false;
     var propsTab = 'page'; // page | object | layers
     var MAX_IMAGE_BYTES = 450000;
+    /** Live JSM snapshot for artboard preview (falls back to fixtures). */
+    var livePreview = {
+        ready: false,
+        loading: false,
+        desks: [],
+        types: [],
+        requests: [],
+        request: null,
+        detailsHtml: '',
+        commentsHtml: '',
+        profile: null,
+        createTypeTitle: '',
+        slaIssueKey: '',
+        slaModel: null,
+        source: 'demo',
+        error: '',
+        gen: 0
+    };
 
     var PAGE_LABELS = {
         home: 'Главная',
@@ -606,14 +624,16 @@
             +   '<div class="pd-pages" id="pd-pages"></div>'
             +   '<div class="pd-top-right">'
             +     '<span class="pd-status" id="pd-status"></span>'
+            +     '<button type="button" class="aui-button" id="pd-live-refresh" title="Подтянуть порталы, типы, заявки и SLA из JSM">Живые данные</button>'
             +     '<button type="button" class="aui-button" id="pd-props-toggle">Свойства</button>'
             +     '<button type="button" class="aui-button aui-button-primary" id="pd-save">Сохранить</button>'
             +   '</div>'
             + '</div>'
             + '<div class="pd-contract" role="note">'
             +   '<strong>Контракт артборда:</strong> x/y/w/h слоёв = портал. '
-            +   'Виджеты рисуются тем же <code>cp-*</code> markup, что и вживую (общий PortalWidgets). '
-            +   'Шапка «nav» на холсте — ориентир; живая шапка — из «Бренд».'
+            +   'Виджеты — тот же <code>cp-*</code> markup (PortalWidgets). '
+            +   'Превью подтягивает живые данные JSM (порталы, типы, заявки, комментарии, SLA); '
+            +   'если API пуст — DEMO-fixtures.'
             + '</div>'
             + '<div class="pd-workspace">'
             +   '<div class="pd-canvas-wrap">'
@@ -918,6 +938,427 @@
         syncChromeToAllPages();
     }
 
+    function liveFieldText(item, fieldId) {
+        var values = item && item.requestFieldValues;
+        var i;
+        if (!values || !values.length) {
+            return '';
+        }
+        for (i = 0; i < values.length; i++) {
+            if (!values[i] || values[i].fieldId !== fieldId) {
+                continue;
+            }
+            var v = values[i].value;
+            if (v == null) {
+                return '';
+            }
+            if (typeof v === 'string' || typeof v === 'number') {
+                return String(v);
+            }
+            if (typeof v === 'object') {
+                if (v.value != null) {
+                    return String(v.value);
+                }
+                if (v.name != null) {
+                    return String(v.name);
+                }
+                if (v.displayName != null) {
+                    return String(v.displayName);
+                }
+            }
+            return '';
+        }
+        return '';
+    }
+
+    function liveRequestTitle(item, issueKey) {
+        return liveFieldText(item, 'summary')
+            || (item && item.summary)
+            || (item && item.requestType && item.requestType.name)
+            || (item && item.issueKey)
+            || issueKey
+            || 'Заявка';
+    }
+
+    function desksToFixtures(desks) {
+        var out = [];
+        var i;
+        for (i = 0; i < desks.length; i++) {
+            var d = desks[i] || {};
+            var title = d.projectName || d.name || ('Портал ' + (d.id || ''));
+            out.push({
+                title: title,
+                lead: (d.projectKey || '') + (d.name && d.projectName ? ' · ' + d.name : ''),
+                letter: String(title).charAt(0).toUpperCase()
+            });
+        }
+        return out;
+    }
+
+    function typesToFixtures(types) {
+        var out = [];
+        var i;
+        for (i = 0; i < types.length; i++) {
+            var t = types[i] || {};
+            var title = t.name || ('Тип ' + (t.id || ''));
+            out.push({
+                title: title,
+                lead: t.description || t.helpText || '',
+                letter: String(title).charAt(0).toUpperCase()
+            });
+        }
+        return out;
+    }
+
+    function requestsToPreviewItems(values) {
+        var out = [];
+        var i;
+        var limit = Math.min(values.length, 8);
+        for (i = 0; i < limit; i++) {
+            var item = values[i] || {};
+            var reporter = item.reporter || {};
+            out.push({
+                issueKey: item.issueKey || item.key || '',
+                summary: liveRequestTitle(item, item.issueKey || item.key),
+                status: (item.currentStatus && item.currentStatus.status) || '',
+                reporter: reporter.displayName || reporter.name || ''
+            });
+        }
+        return out;
+    }
+
+    function buildLiveDetailsHtml(item, issueKey) {
+        var title = liveRequestTitle(item, issueKey);
+        var summary = liveFieldText(item, 'summary') || (item && item.summary) || '';
+        var html = '';
+        html += '<dt>Ключ</dt><dd>' + esc(item.issueKey || issueKey) + '</dd>';
+        html += '<dt>Статус</dt><dd>'
+            + esc((item.currentStatus && item.currentStatus.status) || '—') + '</dd>';
+        if (summary && summary !== title) {
+            html += '<dt>Тема</dt><dd>' + esc(summary) + '</dd>';
+        }
+        if (item.requestType && item.requestType.name) {
+            html += '<dt>Тип</dt><dd>' + esc(item.requestType.name) + '</dd>';
+        }
+        if (item.reporter) {
+            var reporterLabel = item.reporter.displayName || item.reporter.name || 'Автор';
+            html += '<dt>Автор</dt><dd class="cp-person">'
+                + '<span class="cp-avatar cp-avatar-fallback cp-avatar-inline" aria-hidden="true">'
+                + esc(String(reporterLabel).charAt(0).toUpperCase())
+                + '</span><span>' + esc(reporterLabel) + '</span></dd>';
+        }
+        if (item.createdDate && item.createdDate.friendly) {
+            html += '<dt>Создано</dt><dd>' + esc(item.createdDate.friendly) + '</dd>';
+        }
+        var shown = { summary: true, description: true, attachment: true };
+        var values = item.requestFieldValues || [];
+        var i;
+        for (i = 0; i < values.length; i++) {
+            var entry = values[i];
+            if (!entry || !entry.fieldId || shown[entry.fieldId]) {
+                continue;
+            }
+            var text = liveFieldText(item, entry.fieldId);
+            if (!text) {
+                continue;
+            }
+            shown[entry.fieldId] = true;
+            html += '<dt>' + esc(entry.label || entry.fieldId) + '</dt>';
+            html += '<dd>' + esc(text).replace(/\r?\n/g, '<br/>') + '</dd>';
+        }
+        return html;
+    }
+
+    function buildLiveCommentsHtml(comments) {
+        var html = '';
+        var i;
+        for (i = 0; i < comments.length; i++) {
+            var c = comments[i] || {};
+            var author = c.author || {};
+            var authorName = author.displayName || author.name || 'Участник';
+            html += ''
+                + '<div class="cp-comment">'
+                +   '<div class="cp-comment-head">'
+                +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-comment" aria-hidden="true">'
+                +       esc(String(authorName).charAt(0).toUpperCase())
+                +     '</span>'
+                +     '<div class="cp-comment-meta">' + esc(authorName)
+                +       (c.created && c.created.friendly ? ' · ' + esc(c.created.friendly) : '')
+                +     '</div>'
+                +   '</div>'
+                +   '<div class="cp-comment-body">' + esc(c.body || '').replace(/\r?\n/g, '<br/>') + '</div>'
+                + '</div>';
+        }
+        return html || '<p class="cp-empty">Комментариев пока нет.</p>';
+    }
+
+    function paintDesignerSla(host, model) {
+        if (!host) {
+            return;
+        }
+        host.innerHTML = '';
+        if (!model || !model.enabled || !window.PortalSlaRender
+                || typeof window.PortalSlaRender.render !== 'function') {
+            host.style.display = 'none';
+            return;
+        }
+        var blocks = model.blocks || [];
+        var i;
+        for (i = 0; i < blocks.length; i++) {
+            var block = blocks[i];
+            if (!block || block.zone === 'my-requests') {
+                continue;
+            }
+            var renderBlock = {};
+            var key;
+            for (key in block) {
+                if (block.hasOwnProperty(key)) {
+                    renderBlock[key] = block[key];
+                }
+            }
+            renderBlock.collapsed = false;
+            var mount = document.createElement('div');
+            if (window.PortalSlaRender.render(mount, renderBlock, model, {
+                editor: false,
+                dense: false,
+                embed: true,
+                hideEmbedLabel: true
+            })) {
+                while (mount.firstChild) {
+                    var node = mount.firstChild;
+                    if (node.nodeType === 1) {
+                        node.className = (node.className || '')
+                            + ' psla-theme-' + ((block.theme === 'jira') ? 'jira' : 'brand')
+                            + ' psla-embed';
+                    }
+                    host.appendChild(node);
+                }
+            }
+        }
+        host.style.display = host.firstChild ? '' : 'none';
+    }
+
+    function livePreviewStatusText() {
+        if (livePreview.loading) {
+            return 'Загрузка живых данных JSM…';
+        }
+        if (livePreview.source === 'live' && livePreview.request) {
+            return 'Живые данные: '
+                + (livePreview.desks.length ? livePreview.desks.length + ' порт. · ' : '')
+                + (livePreview.requests.length ? livePreview.requests.length + ' заявок · ' : '')
+                + (livePreview.slaIssueKey || livePreview.request.issueKey || '');
+        }
+        if (livePreview.source === 'partial') {
+            return 'Частично живые данные'
+                + (livePreview.error ? ' (' + livePreview.error + ')' : '')
+                + ' — заявка DEMO';
+        }
+        if (livePreview.error) {
+            return 'DEMO-превью (' + livePreview.error + ')';
+        }
+        return 'DEMO-превью';
+    }
+
+    function finishLivePreview(gen, source, error) {
+        if (gen !== livePreview.gen) {
+            return;
+        }
+        livePreview.loading = false;
+        livePreview.ready = true;
+        livePreview.source = source || 'demo';
+        livePreview.error = error || '';
+        setStatus(livePreviewStatusText());
+        renderAll();
+    }
+
+    function loadLiveSampleRequest(gen, issueKey, done) {
+        getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey)), function (text) {
+            if (gen !== livePreview.gen) {
+                return;
+            }
+            var item;
+            try {
+                item = JSON.parse(text);
+            } catch (e) {
+                done && done(null);
+                return;
+            }
+            var key = item.issueKey || issueKey;
+            var title = liveRequestTitle(item, key);
+            livePreview.request = {
+                issueKey: key,
+                summary: title,
+                status: (item.currentStatus && item.currentStatus.status) || '',
+                typeName: (item.requestType && item.requestType.name) || '',
+                created: (item.createdDate && item.createdDate.friendly) || '',
+                reporter: (item.reporter && (item.reporter.displayName || item.reporter.name)) || '',
+                description: liveFieldText(item, 'description') || ''
+            };
+            livePreview.detailsHtml = buildLiveDetailsHtml(item, key);
+            livePreview.slaIssueKey = key;
+            getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(key) + '/comment?limit=20'),
+                function (cText) {
+                    if (gen !== livePreview.gen) {
+                        return;
+                    }
+                    var comments = [];
+                    try {
+                        comments = pageValues(JSON.parse(cText));
+                    } catch (e2) {
+                        comments = [];
+                    }
+                    livePreview.commentsHtml = buildLiveCommentsHtml(comments);
+                    getJson(api('/rest/dynamic-fields/1.0/portal-sla/portal/request/'
+                        + encodeURIComponent(key)), function (sText) {
+                        if (gen !== livePreview.gen) {
+                            return;
+                        }
+                        try {
+                            livePreview.slaModel = JSON.parse(sText);
+                        } catch (e3) {
+                            livePreview.slaModel = null;
+                        }
+                        done && done(item);
+                    }, function () {
+                        livePreview.slaModel = null;
+                        done && done(item);
+                    });
+                }, function () {
+                    livePreview.commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
+                    getJson(api('/rest/dynamic-fields/1.0/portal-sla/portal/request/'
+                        + encodeURIComponent(key)), function (sText) {
+                        try {
+                            livePreview.slaModel = JSON.parse(sText);
+                        } catch (e4) {
+                            livePreview.slaModel = null;
+                        }
+                        done && done(item);
+                    }, function () {
+                        livePreview.slaModel = null;
+                        done && done(item);
+                    });
+                });
+        }, function () {
+            done && done(null);
+        });
+    }
+
+    function loadLivePreviewData(force) {
+        if (livePreview.loading && !force) {
+            return;
+        }
+        var gen = ++livePreview.gen;
+        livePreview.loading = true;
+        livePreview.error = '';
+        setStatus(livePreviewStatusText());
+
+        var pending = 3;
+        var deskOk = false;
+        var reqOk = false;
+        var meOk = false;
+
+        function tick() {
+            pending -= 1;
+            if (pending > 0 || gen !== livePreview.gen) {
+                return;
+            }
+            if (livePreview.desks.length && !livePreview.types.length) {
+                var desk = livePreview.desks[0];
+                getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(desk.id)
+                    + '/requesttype?limit=50'), function (tText) {
+                    if (gen !== livePreview.gen) {
+                        return;
+                    }
+                    try {
+                        livePreview.types = pageValues(JSON.parse(tText));
+                    } catch (e) {
+                        livePreview.types = [];
+                    }
+                    if (livePreview.types.length) {
+                        livePreview.createTypeTitle = livePreview.types[0].name || '';
+                    }
+                    afterLists();
+                }, function () {
+                    afterLists();
+                });
+            } else {
+                afterLists();
+            }
+        }
+
+        function afterLists() {
+            if (livePreview.requests.length) {
+                var first = livePreview.requests[0];
+                var key = first.issueKey || first.key;
+                loadLiveSampleRequest(gen, key, function (item) {
+                    if (gen !== livePreview.gen) {
+                        return;
+                    }
+                    if (item) {
+                        finishLivePreview(gen, 'live', '');
+                    } else {
+                        finishLivePreview(gen, deskOk || meOk ? 'partial' : 'demo',
+                            'не удалось открыть заявку ' + key);
+                    }
+                });
+                return;
+            }
+            finishLivePreview(gen,
+                (deskOk || meOk || livePreview.types.length) ? 'partial' : 'demo',
+                reqOk ? 'нет customer-заявок у текущего пользователя' : 'заявки недоступны');
+        }
+
+        getJson(api('/rest/api/2/myself'), function (text) {
+            if (gen !== livePreview.gen) {
+                return;
+            }
+            try {
+                var me = JSON.parse(text);
+                livePreview.profile = {
+                    name: me.displayName || me.name || 'Пользователь',
+                    email: me.emailAddress || '',
+                    username: me.name || me.key || ''
+                };
+                meOk = true;
+            } catch (e) {
+                livePreview.profile = null;
+            }
+            tick();
+        }, function () {
+            tick();
+        });
+
+        getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (text) {
+            if (gen !== livePreview.gen) {
+                return;
+            }
+            try {
+                livePreview.desks = pageValues(JSON.parse(text));
+                deskOk = livePreview.desks.length > 0;
+            } catch (e) {
+                livePreview.desks = [];
+            }
+            tick();
+        }, function () {
+            tick();
+        });
+
+        getJson(api('/rest/servicedeskapi/request?limit=20'), function (text) {
+            if (gen !== livePreview.gen) {
+                return;
+            }
+            try {
+                livePreview.requests = pageValues(JSON.parse(text));
+                reqOk = true;
+            } catch (e) {
+                livePreview.requests = [];
+            }
+            tick();
+        }, function () {
+            tick();
+        });
+    }
+
     function fillPreview(node, el) {
         var p = propsOf(el);
         if (el.type === 'nav') {
@@ -933,7 +1374,7 @@
                     logoUrl: branding.logoUrl || '',
                     showBrandName: branding.showBrandName !== false,
                     navOrder: branding.navOrder,
-                    userName: 'Иван Петров',
+                    userName: (livePreview.profile && livePreview.profile.name) || 'Пользователь',
                     active: 'home',
                     borderRadius: p.borderRadius,
                     background: p.background || branding.headerBackground || 'rgba(255,255,255,0.92)',
@@ -954,9 +1395,23 @@
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
             node.style.overflow = 'auto';
-            node.innerHTML = window.PortalWidgets && window.PortalWidgets.renderSlaBlock
-                ? window.PortalWidgets.renderSlaBlock({ title: p.title || 'SLA', preview: true })
-                : '<p>SLA</p>';
+            if (window.PortalWidgets && window.PortalWidgets.renderSlaBlock) {
+                if (livePreview.slaModel && livePreview.slaModel.enabled) {
+                    node.innerHTML = window.PortalWidgets.renderSlaBlock({
+                        title: p.title || 'SLA',
+                        hostOnly: true,
+                        hideLabel: true
+                    });
+                    paintDesignerSla(node.querySelector('.cp-sla-canvas'), livePreview.slaModel);
+                } else {
+                    node.innerHTML = window.PortalWidgets.renderSlaBlock({
+                        title: p.title || 'SLA',
+                        preview: true
+                    });
+                }
+            } else {
+                node.innerHTML = '<p>SLA</p>';
+            }
             return;
         }
         if (el.type === 'hero') {
@@ -1036,12 +1491,19 @@
             node.style.background = p.background || '#FFFFFF';
             node.style.overflow = 'auto';
             if (window.PortalWidgets) {
+                var liveFixtures = el.type === 'portalGrid'
+                    ? (livePreview.desks.length
+                        ? desksToFixtures(livePreview.desks)
+                        : window.PortalWidgets.fixtures.portals)
+                    : (livePreview.types.length
+                        ? typesToFixtures(livePreview.types)
+                        : window.PortalWidgets.fixtures.types);
                 node.innerHTML = window.PortalWidgets.renderGrid({
                     title: p.title || TYPE_LABELS[el.type],
-                    lead: p.lead || 'Превью плиток',
-                    fixtures: el.type === 'portalGrid'
-                        ? window.PortalWidgets.fixtures.portals
-                        : window.PortalWidgets.fixtures.types,
+                    lead: p.lead || (livePreview.desks.length || livePreview.types.length
+                        ? 'Живые данные JSM'
+                        : 'Превью плиток'),
+                    fixtures: liveFixtures,
                     preview: true
                 });
             } else {
@@ -1055,13 +1517,21 @@
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
             node.style.overflow = 'auto';
-            node.innerHTML = window.PortalWidgets
-                ? window.PortalWidgets.renderRequestList({
+            if (window.PortalWidgets) {
+                var listOpts = {
                     title: p.title || 'Мои заявки',
-                    lead: p.lead || 'Как список выглядит на портале',
+                    lead: p.lead || (livePreview.requests.length
+                        ? 'Живые заявки текущего пользователя'
+                        : 'Как список выглядит на портале'),
                     preview: true
-                })
-                : '<p>PortalWidgets не загружен</p>';
+                };
+                if (livePreview.requests.length) {
+                    listOpts.items = requestsToPreviewItems(livePreview.requests);
+                }
+                node.innerHTML = window.PortalWidgets.renderRequestList(listOpts);
+            } else {
+                node.innerHTML = '<p>PortalWidgets не загружен</p>';
+            }
             return;
         }
         if (el.type === 'createForm') {
@@ -1072,6 +1542,7 @@
             node.innerHTML = window.PortalWidgets
                 ? window.PortalWidgets.renderCreateForm({
                     title: p.title,
+                    typeTitle: livePreview.createTypeTitle || undefined,
                     accent: branding.accentColor || '#0052CC',
                     preview: true
                 })
@@ -1088,10 +1559,15 @@
                 node.innerHTML = '<p>PortalWidgets не загружен</p>';
                 return;
             }
+            var hasLiveRequest = !!(livePreview.request && livePreview.request.issueKey);
             var reqOpts = {
                 title: p.title,
                 accent: branding.accentColor || '#0052CC',
-                preview: true
+                // Keep form/dropzone inert in the designer; content comes from live data.
+                preview: true,
+                data: hasLiveRequest ? livePreview.request : undefined,
+                detailsHtml: hasLiveRequest ? livePreview.detailsHtml : undefined,
+                commentsHtml: hasLiveRequest ? livePreview.commentsHtml : undefined
             };
             if (el.type === 'requestHeader') {
                 node.innerHTML = window.PortalWidgets.renderRequestHeader(reqOpts);
@@ -1109,13 +1585,20 @@
             node.style.borderRadius = (p.borderRadius != null ? p.borderRadius : 16) + 'px';
             node.style.background = p.background || 'rgba(255,255,255,0.92)';
             node.style.overflow = 'auto';
-            node.innerHTML = window.PortalWidgets
-                ? window.PortalWidgets.renderProfileCard({
+            if (window.PortalWidgets) {
+                var profileOpts = {
                     title: p.title || 'Профиль',
-                    lead: p.lead || 'Данные вашей учётной записи в Jira.',
-                    preview: true
-                })
-                : '<p>PortalWidgets не загружен</p>';
+                    lead: p.lead || 'Данные вашей учётной записи в Jira.'
+                };
+                if (livePreview.profile) {
+                    profileOpts.data = livePreview.profile;
+                } else {
+                    profileOpts.preview = true;
+                }
+                node.innerHTML = window.PortalWidgets.renderProfileCard(profileOpts);
+            } else {
+                node.innerHTML = '<p>PortalWidgets не загружен</p>';
+            }
             return;
         }
         node.className += ' pd-el-widget';
@@ -3356,6 +3839,9 @@
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         document.getElementById('pd-save').addEventListener('click', saveAll);
+        document.getElementById('pd-live-refresh').addEventListener('click', function () {
+            loadLivePreviewData(true);
+        });
         document.getElementById('pd-backup').addEventListener('click', downloadBackup);
         document.getElementById('pd-reset').addEventListener('click', function () {
             pushHistory();
@@ -3462,6 +3948,7 @@
                 fitZoom();
                 renderAll();
                 setStatus('Открыт текущий вид портала');
+                loadLivePreviewData(false);
             }, 0);
         });
     }
