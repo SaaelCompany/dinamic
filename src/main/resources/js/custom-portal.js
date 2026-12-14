@@ -1367,9 +1367,9 @@
                     style += ';background:' + safeCss(p.background);
                 }
             }
-            if (elItem.type === 'nav') {
+            if (elItem.type === 'nav' || elItem.type === 'hero') {
                 style += ';overflow:hidden';
-                if (p.background) {
+                if (p.background && elItem.type === 'nav') {
                     style += ';background:' + safeCss(p.background);
                 }
             }

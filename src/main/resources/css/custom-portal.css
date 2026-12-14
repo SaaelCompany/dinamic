@@ -658,6 +658,14 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     pointer-events: none;
 }
 
+/* Artboard hero must honor layer h — not the marketing min-height from free-flow pages. */
+.cp-layout-artboard .cp-layout-el .cp-hero,
+.cp-layout-artboard .cp-layout-hero .cp-hero {
+    min-height: 0;
+    height: 100%;
+    box-sizing: border-box;
+}
+
 .cp-hero-brand {
     font-family: var(--cp-font-display, "Fraunces", Georgia, serif);
     font-size: clamp(2.4rem, 6vw, 4.2rem);
