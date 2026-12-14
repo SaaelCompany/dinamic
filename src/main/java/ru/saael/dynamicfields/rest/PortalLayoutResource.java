@@ -1,8 +1,6 @@
 package ru.saael.dynamicfields.rest;
 
 import com.atlassian.plugins.rest.common.security.AnonymousAllowed;
-import org.codehaus.jackson.map.ObjectMapper;
-import org.codehaus.jackson.node.ObjectNode;
 import ru.saael.dynamicfields.portal.PortalLayoutService;
 import ru.saael.dynamicfields.service.AdminAccess;
 
@@ -12,7 +10,6 @@ import javax.ws.rs.GET;
 import javax.ws.rs.PUT;
 import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
-import javax.ws.rs.core.CacheControl;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import java.io.IOException;
@@ -23,8 +20,6 @@ import java.io.IOException;
 @Path("/portal-layout")
 @Produces(MediaType.APPLICATION_JSON)
 public class PortalLayoutResource {
-
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final PortalLayoutService layoutService;
     private final AdminAccess adminAccess;
@@ -38,26 +33,36 @@ public class PortalLayoutResource {
     @GET
     @AnonymousAllowed
     public Response get() {
-        CacheControl cacheControl = new CacheControl();
-        cacheControl.setNoCache(true);
-        cacheControl.setNoStore(true);
-        return Response.ok(layoutService.getJson()).cacheControl(cacheControl).build();
+        try {
+            return JsonResponses.okJsonNoCache(layoutService.getJson());
+        } catch (IOException e) {
+            return JsonResponses.error(Response.Status.INTERNAL_SERVER_ERROR,
+                    e.getMessage() == null ? "Invalid layout" : e.getMessage());
+        }
     }
 
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
     public Response put(String body) {
         if (!adminAccess.isAdmin()) {
-            ObjectNode node = MAPPER.createObjectNode();
-            node.put("error", "Forbidden");
-            return Response.status(Response.Status.FORBIDDEN).entity(node.toString()).build();
+            return JsonResponses.error(Response.Status.FORBIDDEN, "Forbidden");
         }
         try {
-            return Response.ok(layoutService.saveJson(body)).build();
+            String saved = layoutService.saveJson(body);
+            // Round-trip read so a truncated Bandana write cannot look like success.
+            String stored = layoutService.getJson();
+            if (stored == null || stored.trim().isEmpty()
+                    || stored.indexOf("\"pages\"") < 0) {
+                return JsonResponses.error(Response.Status.INTERNAL_SERVER_ERROR,
+                        "Layout was not persisted (storage rejected the payload)");
+            }
+            return JsonResponses.okJson(saved);
         } catch (IOException e) {
-            ObjectNode node = MAPPER.createObjectNode();
-            node.put("error", e.getMessage() == null ? "Invalid layout" : e.getMessage());
-            return Response.status(Response.Status.BAD_REQUEST).entity(node.toString()).build();
+            return JsonResponses.error(Response.Status.BAD_REQUEST,
+                    e.getMessage() == null ? "Invalid layout" : e.getMessage());
+        } catch (RuntimeException e) {
+            return JsonResponses.error(Response.Status.INTERNAL_SERVER_ERROR,
+                    e.getMessage() == null ? "Could not save layout" : e.getMessage());
         }
     }
 }

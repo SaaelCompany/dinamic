@@ -376,8 +376,17 @@
         getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
             if (status >= 200 && status < 300) {
                 try {
-                    layoutDoc = repairHeroInkColors(ensureRequestSlaLayout(
-                        ensureRequestRegionsLayout(ensureProfileLayout(JSON.parse(text)))));
+                    var parsed = JSON.parse(text);
+                    // Older REST writers may return a quoted JSON string.
+                    if (typeof parsed === 'string') {
+                        parsed = JSON.parse(parsed);
+                    }
+                    if (!parsed || typeof parsed !== 'object' || !parsed.pages) {
+                        layoutDoc = null;
+                    } else {
+                        layoutDoc = repairHeroInkColors(ensureRequestSlaLayout(
+                            ensureRequestRegionsLayout(ensureProfileLayout(parsed))));
+                    }
                 } catch (e) {
                     layoutDoc = null;
                 }

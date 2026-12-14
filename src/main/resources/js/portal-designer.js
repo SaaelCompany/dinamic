@@ -3932,32 +3932,137 @@
         }
     }
 
+    function parseApiError(status, body) {
+        var parsed = safeParse(body, null);
+        if (parsed && parsed.error) {
+            return String(status) + ': ' + parsed.error;
+        }
+        if (body && String(body).length && String(body).length < 180) {
+            return String(status) + ': ' + String(body);
+        }
+        return String(status || 'ошибка');
+    }
+
+    /** Accept object JSON, or a once-quoted JSON string from older REST writers. */
+    function acceptObjectPayload(text, fallback) {
+        var parsed = safeParse(text, null);
+        if (parsed && typeof parsed === 'object' && !isArray(parsed)) {
+            return parsed;
+        }
+        if (typeof parsed === 'string') {
+            var again = safeParse(parsed, null);
+            if (again && typeof again === 'object' && !isArray(again)) {
+                return again;
+            }
+        }
+        return fallback || null;
+    }
+
+    function isArray(value) {
+        return Object.prototype.toString.call(value) === '[object Array]';
+    }
+
+    function applySavedLayout(payload) {
+        var next = acceptObjectPayload(payload, null);
+        if (!next || !next.pages) {
+            return false;
+        }
+        doc = ensureRequestSlaBlock(ensureRequestRegions(ensureProfilePage(next)));
+        repairHeroColors(doc);
+        return true;
+    }
+
     function saveAll() {
         readBrandingFromForm();
         readSlaFromForm();
         syncChromeToAllPages();
         setStatus('Сохранение…');
-        putJson(api('/rest/dynamic-fields/1.0/portal-branding'), branding, function (brandText) {
-            var savedBrand = safeParse(brandText, null);
-            if (savedBrand) {
-                branding = savedBrand;
+        var layoutJson;
+        try {
+            layoutJson = JSON.stringify(doc);
+        } catch (e) {
+            setStatus('Макет не сериализуется — обновите страницу и попробуйте снова');
+            return;
+        }
+        if (layoutJson.length > 1800000) {
+            setStatus('Макет слишком большой (' + Math.round(layoutJson.length / 1000)
+                + ' КБ). Уберите тяжёлые data-URL из иконок/картинок.');
+            return;
+        }
+
+        var brandOk = false;
+        var layoutOk = false;
+        var brandErr = '';
+        var layoutErr = '';
+        var pending = 2;
+
+        function doneOne() {
+            pending -= 1;
+            if (pending > 0) {
+                return;
             }
-            putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
-                doc = ensureRequestSlaBlock(ensureRequestRegions(
-                    ensureProfilePage(safeParse(text, doc) || doc)));
+            if (layoutOk) {
                 saveSlaConfig(function () {
                     dirty = false;
                     renderCanvas();
                     renderInspector();
-                    setStatus('Сохранено. Откройте портал и нажмите F5, чтобы увидеть изменения.');
-                }, function (status) {
-                    setStatus('Макет сохранён, SLA нет (' + status + ')');
+                    if (brandOk) {
+                        setStatus('Сохранено. Откройте портал и нажмите F5.');
+                    } else {
+                        setStatus('Макет сохранён, бренд нет (' + brandErr + ')');
+                    }
+                }, function (status, body) {
+                    dirty = false;
+                    renderCanvas();
+                    setStatus('Макет сохранён, SLA нет (' + parseApiError(status, body) + ')');
                 });
-            }, function (status) {
-                setStatus('Макет не сохранён (' + status + ')');
-            });
-        }, function (status) {
-            setStatus('Брендинг не сохранён (' + status + ')');
+                return;
+            }
+            setStatus('Не сохранено — макет: ' + (layoutErr || 'ошибка')
+                + (brandErr ? '; бренд: ' + brandErr : ''));
+        }
+
+        // Layout and branding are independent — a brand failure must not block the artboard.
+        putJson(api('/rest/dynamic-fields/1.0/portal-layout'), doc, function (text) {
+            if (applySavedLayout(text)) {
+                layoutOk = true;
+            } else {
+                // Server may ack without a usable body; keep in-memory doc and verify via GET.
+                getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (stored) {
+                    if (applySavedLayout(stored)) {
+                        layoutOk = true;
+                    } else {
+                        layoutErr = 'ответ без pages';
+                    }
+                    doneOne();
+                }, function (status) {
+                    layoutErr = 'нет подтверждения (' + status + ')';
+                    doneOne();
+                });
+                return;
+            }
+            doneOne();
+        }, function (status, body) {
+            layoutErr = parseApiError(status, body);
+            doneOne();
+        });
+
+        putJson(api('/rest/dynamic-fields/1.0/portal-branding'), branding, function (brandText) {
+            var savedBrand = acceptObjectPayload(brandText, null);
+            if (savedBrand && (savedBrand.brandName != null || savedBrand.accentColor != null
+                    || savedBrand.logoUrl != null || savedBrand.pageBackground != null)) {
+                branding = savedBrand;
+                brandOk = true;
+            } else if (savedBrand) {
+                branding = savedBrand;
+                brandOk = true;
+            } else {
+                brandErr = 'пустой ответ';
+            }
+            doneOne();
+        }, function (status, body) {
+            brandErr = parseApiError(status, body);
+            doneOne();
         });
     }
 
