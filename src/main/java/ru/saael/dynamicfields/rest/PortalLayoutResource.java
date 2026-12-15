@@ -30,6 +30,15 @@ public class PortalLayoutResource {
         this.adminAccess = adminAccess;
     }
 
+    /** Artboard layouts have pages; html-form layouts have mode+form. */
+    private static boolean looksPersisted(String stored) {
+        if (stored.indexOf("\"mode\":\"html-form\"") >= 0
+                || stored.indexOf("\"mode\" : \"html-form\"") >= 0) {
+            return stored.indexOf("\"form\"") >= 0;
+        }
+        return stored.indexOf("\"pages\"") >= 0;
+    }
+
     @GET
     @AnonymousAllowed
     public Response get() {
@@ -51,8 +60,7 @@ public class PortalLayoutResource {
             String saved = layoutService.saveJson(body);
             // Round-trip read so a truncated Bandana write cannot look like success.
             String stored = layoutService.getJson();
-            if (stored == null || stored.trim().isEmpty()
-                    || stored.indexOf("\"pages\"") < 0) {
+            if (stored == null || stored.trim().isEmpty() || !looksPersisted(stored)) {
                 return JsonResponses.error(Response.Status.INTERNAL_SERVER_ERROR,
                         "Layout was not persisted (storage rejected the payload)");
             }

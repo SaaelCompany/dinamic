@@ -64,6 +64,7 @@
         xhr.open('GET', url, true);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.setRequestHeader('X-ExperimentalApi', 'opt-in');
         xhr.onreadystatechange = function () {
             if (xhr.readyState === 4) {
                 if (xhr.status >= 200 && xhr.status < 300) {
@@ -82,6 +83,7 @@
         xhr.setRequestHeader('Content-Type', 'application/json');
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
+        xhr.setRequestHeader('X-ExperimentalApi', 'opt-in');
         xhr.onreadystatechange = function () {
             if (xhr.readyState === 4) {
                 if (xhr.status >= 200 && xhr.status < 300) {
@@ -190,9 +192,11 @@
                 '<textarea class="pd-input pd-textarea" id="pf-branches" rows="6">'
                 + esc((form.branches || []).join('\n')) + '</textarea>')
             + '<h3>Jira / JSM</h3>'
-            + field('Service Desk', '<select class="pd-input" id="pf-desk-id">' + deskOpts + '</select>')
+            + field('Service Desk (проект)', '<select class="pd-input" id="pf-desk-id">' + deskOpts + '</select>')
             + field('Тип запроса', '<select class="pd-input" id="pf-type-id">' + typeOpts + '</select>')
-            + '<p class="pd-form-hint">Заявка создаётся через <code>/rest/servicedeskapi/request</code>.</p>';
+            + '<button type="button" class="aui-button" id="pf-refresh-desks" style="margin:0.35rem 0 0.75rem">Обновить список из JSM</button>'
+            + '<p class="pd-form-hint">Списки из <code>/rest/servicedeskapi/servicedesk</code> '
+            + 'и <code>.../requesttype</code>. Заявка: <code>POST .../request</code>.</p>';
 
         var nodes = host.querySelectorAll('input, select, textarea');
         var ni;
@@ -204,7 +208,14 @@
         if (deskSel) {
             deskSel.addEventListener('change', function () {
                 form.serviceDeskId = val('pf-desk-id');
+                form.requestTypeId = '';
                 loadTypes(form.serviceDeskId);
+            });
+        }
+        var refreshBtn = document.getElementById('pf-refresh-desks');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', function () {
+                loadDesks();
             });
         }
     }
@@ -255,6 +266,10 @@
             return;
         }
         collectForm();
+        if (!form.serviceDeskId || !form.requestTypeId) {
+            setStatus('Выберите Service Desk и тип запроса — без них портал не создаст заявку.');
+            return;
+        }
         saving = true;
         setStatus('Сохранение…');
         // Keep branding in sync with form accents / logo for redirects etc.
@@ -265,7 +280,6 @@
         branding.pageBackground = 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)';
         branding.fontBody = 'montserrat';
         branding.fontDisplay = 'montserrat';
-        branding.portalLayout = 'simple';
 
         var layoutDoc = { version: 3, mode: 'html-form', form: form };
         var pending = 2;
@@ -279,9 +293,11 @@
                 return;
             }
             saving = false;
-            if (okLayout && okBrand) {
+            if (okLayout) {
                 dirty = false;
-                setStatus('Сохранено. Откройте портал (F5).');
+                setStatus(okBrand
+                    ? 'Сохранено. Откройте портал (F5).'
+                    : 'Форма сохранена; бренд: ' + (errMsg || 'ошибка') + '. Портал всё равно использует форму.');
             } else {
                 setStatus(errMsg || 'Ошибка сохранения');
             }
@@ -291,14 +307,15 @@
             okLayout = true;
             doneOne();
         }, function (code, text) {
-            errMsg = 'Макет: HTTP ' + code + (text ? ' — ' + text.slice(0, 120) : '');
+            errMsg = 'Макет: HTTP ' + code + (text ? ' — ' + text.slice(0, 160) : '');
             doneOne();
         });
         sendJson('PUT', api('/rest/dynamic-fields/1.0/portal-branding'), branding, function () {
             okBrand = true;
             doneOne();
         }, function (code, text) {
-            errMsg = (errMsg ? errMsg + '; ' : '') + 'Бренд: HTTP ' + code;
+            errMsg = (errMsg ? errMsg + '; ' : '') + 'Бренд: HTTP ' + code
+                + (text ? ' — ' + String(text).slice(0, 80) : '');
             doneOne();
         });
     }
@@ -309,28 +326,44 @@
             renderSide();
             return;
         }
-        getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId) + '/requesttype'),
+        setStatus('Загрузка типов запросов…');
+        getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId)
+                + '/requesttype?limit=100'),
             function (text) {
                 types = pageValues(parseJson(text, {}));
+                if (!types.length) {
+                    setStatus('У выбранного Service Desk нет типов запросов (или нет доступа).');
+                } else {
+                    setStatus('Типов запросов: ' + types.length);
+                }
                 renderSide();
                 renderPreview();
             },
-            function () {
+            function (code) {
                 types = [];
+                setStatus('Не удалось загрузить типы запросов (HTTP ' + code + ')');
                 renderSide();
             });
     }
 
     function loadDesks() {
-        getJson(api('/rest/servicedeskapi/servicedesk'), function (text) {
+        setStatus('Загрузка проектов JSM…');
+        getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (text) {
             desks = pageValues(parseJson(text, {}));
+            if (!desks.length) {
+                setStatus('Service Desk не найдены. Проверьте JSM и права сессии.');
+            } else {
+                setStatus('Проектов (Service Desk): ' + desks.length
+                    + (form.serviceDeskId ? '' : '. Выберите desk и тип запроса.'));
+            }
             renderSide();
             if (form.serviceDeskId) {
                 loadTypes(form.serviceDeskId);
             }
-        }, function () {
+        }, function (code) {
             desks = [];
-            setStatus('Не удалось загрузить service desks (нужна сессия с доступом к JSM API)');
+            setStatus('Не удалось загрузить Service Desk (HTTP ' + code
+                + '). Нужна сессия с доступом к JSM API.');
             renderSide();
         });
     }
