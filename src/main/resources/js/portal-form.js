@@ -87,19 +87,124 @@
         return base;
     }
 
-    function brandRow(p) {
+    function brandRow(p, props) {
+        props = props || {};
+        var href = props.href || p.brandHref || '#/';
         var logo = p.logoUrl
             ? '<img class="pf-logo-img" src="' + esc(p.logoUrl) + '" alt=""/>'
             : '<div class="pf-logo-mark" aria-hidden="true">'
                 + esc((p.logoAccent || p.logoText || 'N').replace(/[«»"]/g, '').charAt(0) || 'N')
                 + '</div>';
         return ''
-            + '<div class="pf-logo">'
+            + '<a class="pf-logo" href="' + esc(href) + '">'
             +   logo
             +   '<div class="pf-logo-text">' + esc(p.logoText || '')
             +     (p.logoAccent ? ' <span>' + esc(p.logoAccent) + '</span>' : '')
             +   '</div>'
-            + '</div>';
+            + '</a>';
+    }
+
+    function wrapObjectLink(inner, props) {
+        props = props || {};
+        if (!props.href) {
+            return inner;
+        }
+        return '<a class="pf-obj-link" href="' + esc(props.href) + '">' + inner + '</a>';
+    }
+
+    function isChromeType(type) {
+        return type === 'brand' || type === 'nav' || type === 'navButton';
+    }
+
+    function cloneEl(el) {
+        try {
+            return JSON.parse(JSON.stringify(el));
+        } catch (e) {
+            return el;
+        }
+    }
+
+    function ensureSharedChrome(layout, p) {
+        p = mergePortal(p);
+        if (!layout) {
+            return chromeDefaults('chrome', p);
+        }
+        if (layout.chrome && layout.chrome.elements && layout.chrome.elements.length) {
+            // Keep pages free of duplicated chrome.
+            stripChromeFromPages(layout);
+            ensureBrandHref(layout.chrome.elements);
+            return layout.chrome.elements;
+        }
+        var names = ['home', 'desk', 'create', 'requests', 'profile', 'request'];
+        var found = null;
+        var i;
+        var j;
+        for (i = 0; i < names.length; i++) {
+            var page = layout.pages && layout.pages[names[i]];
+            if (!page || !page.elements || !page.elements.length) {
+                continue;
+            }
+            var chrome = [];
+            for (j = 0; j < page.elements.length; j++) {
+                if (page.elements[j] && isChromeType(page.elements[j].type)) {
+                    chrome.push(cloneEl(page.elements[j]));
+                }
+            }
+            if (chrome.length) {
+                found = chrome;
+                break;
+            }
+        }
+        layout.chrome = { elements: found || chromeDefaults('chrome', p) };
+        stripChromeFromPages(layout);
+        ensureBrandHref(layout.chrome.elements);
+        return layout.chrome.elements;
+    }
+
+    function ensureBrandHref(els) {
+        var i;
+        for (i = 0; i < (els || []).length; i++) {
+            if (!els[i] || els[i].type !== 'brand') {
+                continue;
+            }
+            els[i].props = els[i].props || {};
+            if (els[i].props.href == null || els[i].props.href === '') {
+                els[i].props.href = '#/';
+            }
+        }
+    }
+
+    function stripChromeFromPages(layout) {
+        if (!layout || !layout.pages) {
+            return;
+        }
+        var name;
+        for (name in layout.pages) {
+            if (!layout.pages.hasOwnProperty(name)) {
+                continue;
+            }
+            var page = layout.pages[name];
+            if (!page || !page.elements) {
+                continue;
+            }
+            page.elements = page.elements.filter(function (el) {
+                return el && !isChromeType(el.type);
+            });
+        }
+    }
+
+    function pageBodyElements(layout, pageName, p) {
+        p = mergePortal(p);
+        var content;
+        if (layout && layout.pages && layout.pages[pageName]
+                && layout.pages[pageName].elements && layout.pages[pageName].elements.length) {
+            content = migrateNavElements(layout.pages[pageName].elements.slice(), pageName, p);
+        } else {
+            content = defaultPageElements(pageName, p);
+        }
+        return content.filter(function (el) {
+            return el && !isChromeType(el.type);
+        });
     }
 
     function nav(active, userName, p) {
@@ -197,11 +302,28 @@
             + '</a>';
     }
 
-    function listRow(href, title, meta) {
+    function requestItemIcon(item) {
+        item = item || {};
+        var rt = item.requestType || item.type || {};
+        var icon = rt.icon || item.icon || {};
+        var links = icon._links || icon.links || {};
+        var urls = links.iconUrls || icon.iconUrls || icon.urls || {};
+        return urls['96x96'] || urls['48x48'] || urls['32x32'] || urls['24x24']
+            || urls['16x16'] || rt.iconUrl || item.iconUrl || '';
+    }
+
+    function listRow(href, title, meta, iconUrl, letter) {
+        var icon = iconUrl
+            ? '<img class="pf-list-icon" src="' + esc(iconUrl) + '" alt=""/>'
+            : '<div class="pf-list-icon pf-tile-fallback" aria-hidden="true">'
+                + esc((letter || title || '?').charAt(0)) + '</div>';
         return ''
             + '<a class="pf-list-row" href="' + esc(href) + '">'
-            +   '<strong>' + esc(title || '') + '</strong>'
-            +   (meta ? '<span class="pf-meta">' + esc(meta) + '</span>' : '')
+            +   icon
+            +   '<span class="pf-list-row-body">'
+            +     '<strong>' + esc(title || '') + '</strong>'
+            +     (meta ? '<span class="pf-meta">' + esc(meta) + '</span>' : '')
+            +   '</span>'
             + '</a>';
     }
 
@@ -264,6 +386,11 @@
             active: 'home',
             userName: opts.userName,
             bodyHtml: heading(p.homeTitle, p.homeSubtitle)
+                + '<div class="pf-home-search-wrap">'
+                +   '<input type="search" class="pf-home-search" placeholder="Поиск по проектам и заявкам"'
+                +   ' aria-label="Поиск по проектам и заявкам"/>'
+                +   '<div class="pf-home-search-hits" hidden></div>'
+                + '</div>'
                 + '<div class="pf-tile-grid">' + tiles + '</div>'
         });
     }
@@ -328,7 +455,15 @@
                 || (it.requestFieldValues && findSummary(it))
                 || 'Заявка';
             var status = it.currentStatus && it.currentStatus.status || it.status || '';
-            rows += listRow('#/request/' + encodeURIComponent(key), key + ' — ' + summary, status);
+            var typeName = (it.requestType && it.requestType.name) || '';
+            var letter = typeName || summary || key || '?';
+            rows += listRow(
+                '#/request/' + encodeURIComponent(key),
+                key + ' — ' + summary,
+                status,
+                requestItemIcon(it),
+                letter
+            );
         }
         if (!rows) {
             rows = '<p class="pf-empty">' + esc(p.emptyRequests) + '</p>';
@@ -375,11 +510,13 @@
             : '<div class="pf-avatar pf-tile-fallback" aria-hidden="true">'
                 + esc(name.charAt(0)) + '</div>';
         var profileHtml = ''
-            + avatar
-            + '<div>'
-            +   '<div class="pf-profile-name">' + esc(name) + '</div>'
-            +   (email ? '<div class="pf-meta">' + esc(email) + '</div>' : '')
-            +   (key ? '<div class="pf-meta">' + esc(String(key)) + '</div>' : '')
+            + '<div class="pf-profile-user">'
+            +   avatar
+            +   '<div>'
+            +     '<div class="pf-profile-name">' + esc(name) + '</div>'
+            +     (email ? '<div class="pf-meta">' + esc(email) + '</div>' : '')
+            +     (key ? '<div class="pf-meta">' + esc(String(key)) + '</div>' : '')
+            +   '</div>'
             + '</div>';
         if (hasFreeform(opts.layout)) {
             return freeformShell({
@@ -521,13 +658,15 @@
 
     function chromeDefaults(pageName, p) {
         p = mergePortal(p);
+        var prefix = (pageName === 'chrome' || pageName === 'shared') ? 'chrome' : pageName;
         var W = 640;
         var x = 40;
         return [
-            { id: pageName + '-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10,
+            { id: prefix + '-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10,
                 locked: false, hidden: false, name: 'Бренд',
-                props: { fontSize: 18, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } }
-        ].concat(navButtonDefaults(pageName, p));
+                props: { fontSize: 18, fontWeight: 700, color: '#0f172a', align: 'left',
+                    borderRadius: 0, href: '#/' } }
+        ].concat(navButtonDefaults(prefix, p));
     }
 
     function defaultPageElements(pageName, p) {
@@ -623,14 +762,17 @@
     }
 
     function pageElements(layout, pageName, p) {
-        var els;
-        if (layout && layout.pages && layout.pages[pageName]
-                && layout.pages[pageName].elements && layout.pages[pageName].elements.length) {
-            els = layout.pages[pageName].elements.slice();
-            els = migrateNavElements(els, pageName, p);
-            return els;
+        p = mergePortal(p);
+        var chrome = ensureSharedChrome(layout, p);
+        var body = pageBodyElements(layout, pageName, p);
+        if (layout && layout.pages) {
+            if (!layout.pages[pageName]) {
+                layout.pages[pageName] = { elements: body.slice() };
+            } else {
+                layout.pages[pageName].elements = body.slice();
+            }
         }
-        return defaultPageElements(pageName, p);
+        return chrome.concat(body);
     }
 
     function hasFreeform(layout) {
@@ -750,7 +892,10 @@
         }
 
         if (type === 'brand') {
-            inner = brandRow(p);
+            if (props.href == null || props.href === '') {
+                props.href = '#/';
+            }
+            inner = brandRow(p, props);
         } else if (type === 'nav') {
             inner = nav(ctx.active || 'home', ctx.userName, p);
         } else if (type === 'navButton') {
@@ -799,11 +944,17 @@
                 + '">' + esc(label) + '</a>';
         } else if (type === 'heading') {
             var title = props.text != null && props.text !== '' ? props.text : (ctx.heading || '');
-            inner = '<h1 class="pf-title pf-free-heading" style="' + styleFromProps(props) + '">' + esc(title) + '</h1>';
+            inner = wrapObjectLink(
+                '<h1 class="pf-title pf-free-heading" style="' + styleFromProps(props) + '">' + esc(title) + '</h1>',
+                props
+            );
         } else if (type === 'text') {
             var t = props.text != null ? props.text : '';
             var bar = props.accentBar ? ' pf-free-accent' : '';
-            inner = '<p class="pf-subtitle pf-free-text' + bar + '" style="' + styleFromProps(props) + '">' + esc(t) + '</p>';
+            inner = wrapObjectLink(
+                '<p class="pf-subtitle pf-free-text' + bar + '" style="' + styleFromProps(props) + '">' + esc(t) + '</p>',
+                props
+            );
         } else if (type === 'image') {
             if (props.src) {
                 inner = '<img class="pf-free-image" src="' + esc(props.src) + '" alt="' + esc(props.alt || '') + '"'
@@ -812,6 +963,7 @@
             } else {
                 inner = '<div class="pf-free-image-ph" style="border-radius:' + Number(props.borderRadius || 12) + 'px">Картинка</div>';
             }
+            inner = wrapObjectLink(inner, props);
         } else if (type === 'button') {
             var bprops = {};
             for (key in props) {
@@ -829,14 +981,22 @@
                     + 'text-decoration:none;box-sizing:border-box;font-weight:600')
                 + '">' + esc(props.text || 'Кнопка') + '</a>';
         } else if (type === 'panel') {
-            inner = '<div class="pf-free-panel" style="' + styleFromProps(props,
-                'width:100%;height:100%;box-sizing:border-box;') + '">' + esc(props.text || '') + '</div>';
+            inner = wrapObjectLink(
+                '<div class="pf-free-panel" style="' + styleFromProps(props,
+                    'width:100%;height:100%;box-sizing:border-box;') + '">' + esc(props.text || '') + '</div>',
+                props
+            );
         } else if (type === 'projectList') {
             var projHtml = ctx.tilesHtml;
             if (!projHtml && ctx.projects) {
                 projHtml = buildTilesHtml(ctx.projects, props);
             }
-            inner = '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
+            inner = '<div class="pf-home-search-wrap">'
+                + '<input type="search" class="pf-home-search" placeholder="Поиск по проектам и заявкам"'
+                + ' aria-label="Поиск по проектам и заявкам"/>'
+                + '<div class="pf-home-search-hits" hidden></div>'
+                + '</div>'
+                + '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
                 + (projHtml || '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>') + '</div>';
         } else if (type === 'typeList') {
             var typeHtml = ctx.tilesHtml;
@@ -889,9 +1049,9 @@
         var layout = opts.layout || null;
         var pageName = opts.pageName || 'home';
         var els = pageElements(layout, pageName, p);
-        // keep migrated nav in layout memory for designer/runtime consistency
+        // Page body only — shared chrome lives in layout.chrome
         if (layout && layout.pages && layout.pages[pageName]) {
-            layout.pages[pageName].elements = els;
+            layout.pages[pageName].elements = pageBodyElements(layout, pageName, p);
         }
         var boardW = (layout && layout.artboardWidth) || Number(p.cardMaxWidth || 720) || 720;
         var boardH = (layout && layout.artboardHeight) || 900;
@@ -982,7 +1142,9 @@
         var extra = board.querySelectorAll(
             '.pf-free-host, .cp-form, .cp-actions, .cp-status,'
             + '.cp-ah-list, .cp-ah-card, .cp-dd-panel, .cp-picker-results,'
-            + '.cp-ah-mine, .pf-comments, .cp-detail, .cp-attrs'
+            + '.cp-ah-mine, .cp-ah-mine-block, .asset-tree-portal-mine,'
+            + '.pf-home-search-wrap, .pf-home-search-hits,'
+            + '.pf-comments, .cp-detail, .cp-attrs'
         );
         for (i = 0; i < extra.length; i++) {
             consider(extra[i]);
@@ -1125,6 +1287,10 @@
         },
         defaultPageElements: defaultPageElements,
         pageElements: pageElements,
+        pageBodyElements: pageBodyElements,
+        chromeDefaults: chromeDefaults,
+        ensureSharedChrome: ensureSharedChrome,
+        isChromeType: isChromeType,
         migrateNavElements: migrateNavElements,
         hasFreeform: hasFreeform,
         freeformShell: freeformShell,
@@ -1133,6 +1299,7 @@
         ensureFreeformAutoFit: ensureFreeformAutoFit,
         buildTilesHtml: buildTilesHtml,
         buildTypeTilesHtml: buildTypeTilesHtml,
+        requestItemIcon: requestItemIcon,
         shell: shell,
         renderHome: renderHome,
         renderDesk: renderDesk,

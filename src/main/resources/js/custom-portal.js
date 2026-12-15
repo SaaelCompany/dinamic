@@ -3254,14 +3254,40 @@
             + (asset.photo ? ' has-photo' : '') + '">' + cardInner + '</div></div>';
     }
 
-    function renderAssetHubMineCardHtml(card) {
+    function assetHubMineHay(card, groupKey) {
+        var parts = [
+            groupKey || '',
+            card && card.name,
+            card && card.objectKey,
+            card && card.role,
+            card && card.status,
+            card && card.statusLabel,
+            card && card.typeName,
+            card && card.place
+        ];
+        var lines = (card && card.lines) || [];
+        var i;
+        for (i = 0; i < lines.length; i++) {
+            if (!lines[i]) continue;
+            parts.push(lines[i].label, lines[i].value);
+        }
+        return String(parts.join(' ')).toLowerCase();
+    }
+
+    function renderAssetHubMineCardHtml(card, groupKey) {
         if (!card) {
             return '';
         }
         var photo = assetHubPhotoUrl(card);
+        var hay = assetHubMineHay(card, groupKey);
         var html = '<article class="asset-tree-portal-mine-card'
             + (photo && card.photo !== false ? ' has-photo' : '') + '" data-asset-id="'
-            + escapeHtml(String(card.id || '')) + '" tabindex="0" role="button">';
+            + escapeHtml(String(card.id || '')) + '" data-hay="' + escapeHtml(hay)
+            + '" data-name="' + escapeHtml(String(card.name || '').toLowerCase())
+            + '" data-place="' + escapeHtml(String(card.place || '').toLowerCase())
+            + '" data-type="' + escapeHtml(String(card.typeName || '').toLowerCase())
+            + '" data-status="' + escapeHtml(String(card.statusLabel || card.status || '').toLowerCase())
+            + '" tabindex="0" role="button">';
         html += '<div class="asset-tree-portal-mine-icon" aria-hidden="true">'
             + escapeHtml(String(card.name || 'А').charAt(0).toUpperCase()) + '</div>';
         html += '<div class="asset-tree-portal-mine-copy"><div class="asset-tree-portal-mine-title">'
@@ -3303,6 +3329,209 @@
         }
         html += '</article>';
         return html;
+    }
+
+    var mineUiState = {
+        query: '',
+        layout: 'tiles',
+        group: 'place',
+        sort: 'name',
+        data: null
+    };
+
+    function flattenMineAssets(data) {
+        var out = [];
+        var projects = (data && data.projects) || [];
+        var p;
+        var a;
+        for (p = 0; p < projects.length; p++) {
+            var group = projects[p] || {};
+            var assets = group.assets || [];
+            for (a = 0; a < assets.length; a++) {
+                var card = assets[a] || {};
+                out.push({
+                    card: card,
+                    projectKey: group.key || '',
+                    place: card.place || group.place || group.key || 'Без площадки',
+                    typeName: card.typeName || 'Без типа'
+                });
+            }
+        }
+        return out;
+    }
+
+    function sortMineItems(items, mode) {
+        var key = mode || 'name';
+        items.sort(function (a, b) {
+            var av;
+            var bv;
+            if (key === 'place') {
+                av = a.place || '';
+                bv = b.place || '';
+            } else if (key === 'type') {
+                av = a.typeName || '';
+                bv = b.typeName || '';
+            } else if (key === 'status') {
+                av = (a.card && (a.card.statusLabel || a.card.status)) || '';
+                bv = (b.card && (b.card.statusLabel || b.card.status)) || '';
+            } else {
+                av = (a.card && a.card.name) || '';
+                bv = (b.card && b.card.name) || '';
+            }
+            return String(av).localeCompare(String(bv), 'ru', { sensitivity: 'base' });
+        });
+        return items;
+    }
+
+    function groupMineItems(items, mode) {
+        var map = {};
+        var order = [];
+        var i;
+        for (i = 0; i < items.length; i++) {
+            var item = items[i];
+            var key;
+            if (mode === 'type') {
+                key = item.typeName || 'Без типа';
+            } else if (mode === 'none') {
+                key = '';
+            } else {
+                key = item.place || item.projectKey || 'Без площадки';
+            }
+            if (!map[key]) {
+                map[key] = [];
+                order.push(key);
+            }
+            map[key].push(item);
+        }
+        return { map: map, order: order };
+    }
+
+    function applyMineUiFilter(root) {
+        if (!root) {
+            return;
+        }
+        var needle = String(mineUiState.query || '').toLowerCase().trim();
+        if (needle) {
+            root.classList.add('is-searching');
+        } else {
+            root.classList.remove('is-searching');
+        }
+        var cards = root.querySelectorAll('.asset-tree-portal-mine-card');
+        var shown = 0;
+        var i;
+        for (i = 0; i < cards.length; i++) {
+            var hay = cards[i].getAttribute('data-hay') || '';
+            var hit = !needle || hay.indexOf(needle) !== -1;
+            cards[i].classList.toggle('is-hidden', !hit);
+            cards[i].style.display = hit ? '' : 'none';
+            if (hit) {
+                shown += 1;
+            }
+        }
+        var groups = root.querySelectorAll('.asset-tree-portal-mine-group');
+        for (i = 0; i < groups.length; i++) {
+            var visible = groups[i].querySelector('.asset-tree-portal-mine-card:not(.is-hidden)');
+            groups[i].style.display = visible ? '' : 'none';
+        }
+        var empty = root.querySelector('.asset-tree-portal-mine-empty-filter');
+        if (empty) {
+            empty.hidden = shown > 0 || !cards.length;
+        }
+        var count = root.querySelector('.asset-tree-portal-mine-count');
+        if (count) {
+            var total = count.getAttribute('data-total') || '0';
+            var label = count.getAttribute('data-label') || '';
+            count.textContent = needle ? (shown + ' / ' + total) : label;
+        }
+    }
+
+    function quietSelectHtml(label, value, options) {
+        var html = '<label class="asset-tree-portal-mine-quiet-label"><span class="visually-hidden">'
+            + escapeHtml(label) + '</span><select class="asset-tree-portal-mine-quiet" data-mine-opt="'
+            + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '">';
+        var i;
+        for (i = 0; i < options.length; i++) {
+            html += '<option value="' + escapeHtml(options[i][0]) + '"'
+                + (String(options[i][0]) === String(value) ? ' selected' : '') + '>'
+                + escapeHtml(options[i][1]) + '</option>';
+        }
+        return html + '</select></label>';
+    }
+
+    function buildMineBodyHtml(data) {
+        var total = data.total || 0;
+        var layout = knownMineLayout(mineUiState.layout || data.layout) || 'tiles';
+        mineUiState.layout = layout;
+        var html = '<div class="asset-tree-portal-mine-head"><div class="asset-tree-portal-mine-titles">'
+            + '<h2>' + escapeHtml(data.title || 'Мои активы') + '</h2>'
+            + '<span class="asset-tree-portal-mine-count" data-total="' + escapeHtml(String(total))
+            + '" data-label="' + escapeHtml(String(data.totalLabel || (total + ' позиции'))) + '">'
+            + escapeHtml(String(data.totalLabel || (total + ' позиции'))) + '</span>'
+            + '</div></div>';
+        if (!total) {
+            html += '<p class="asset-tree-portal-mine-empty">Нет оборудования, закреплённого за вами. '
+                + 'Если в AssetsHub включён показ активов — назначьте оборудование пользователю.</p>';
+            return html;
+        }
+        html += '<div class="asset-tree-portal-mine-bar">'
+            + '<input type="search" class="asset-tree-portal-mine-search" placeholder="Поиск по имени, ключу или полю"'
+            + ' aria-label="Поиск по своим активам" value="' + escapeHtml(mineUiState.query || '') + '"/>'
+            + '<div class="asset-tree-portal-mine-quiet-row">'
+            + quietSelectHtml('Вид', layout, [
+                ['tiles', 'Плитка'],
+                ['cards', 'Карточки'],
+                ['list', 'Список']
+            ])
+            + quietSelectHtml('Группировка', mineUiState.group || 'place', [
+                ['place', 'Площадка'],
+                ['type', 'Тип'],
+                ['none', 'Списком']
+            ])
+            + quietSelectHtml('Сортировка', mineUiState.sort || 'name', [
+                ['name', 'Имя'],
+                ['place', 'Площадка'],
+                ['type', 'Тип'],
+                ['status', 'Статус']
+            ])
+            + '</div></div>';
+        html += '<p class="asset-tree-portal-mine-empty asset-tree-portal-mine-empty-filter" hidden>Ничего не найдено</p>';
+        var items = sortMineItems(flattenMineAssets(data), mineUiState.sort || 'name');
+        var grouped = groupMineItems(items, mineUiState.group || 'place');
+        var g;
+        for (g = 0; g < grouped.order.length; g++) {
+            var key = grouped.order[g];
+            var bucket = grouped.map[key] || [];
+            if (!bucket.length) {
+                continue;
+            }
+            html += '<section class="asset-tree-portal-mine-group is-' + escapeHtml(layout) + '">';
+            if (key) {
+                html += '<h3><strong>' + escapeHtml(key) + '</strong> '
+                    + escapeHtml(String(bucket.length) + ' позиции') + '</h3>';
+            }
+            html += '<div class="asset-tree-portal-mine-bucket"><div class="asset-tree-portal-mine-grid">';
+            var a;
+            for (a = 0; a < bucket.length; a++) {
+                html += renderAssetHubMineCardHtml(bucket[a].card, key);
+            }
+            html += '</div></div></section>';
+        }
+        return html;
+    }
+
+    function positionMineBelowProfile(mineEl, profileLayer) {
+        if (!mineEl || !profileLayer) {
+            return;
+        }
+        var top = profileLayer.offsetTop + profileLayer.offsetHeight + 24;
+        var left = profileLayer.offsetLeft;
+        var width = profileLayer.offsetWidth || 640;
+        mineEl.style.position = 'absolute';
+        mineEl.style.left = left + 'px';
+        mineEl.style.top = top + 'px';
+        mineEl.style.width = width + 'px';
+        mineEl.style.zIndex = '45';
+        mineEl.style.boxSizing = 'border-box';
     }
 
     function wireAssetHubPicker(host, projectKey) {
@@ -3521,88 +3750,78 @@
     }
 
     function paintAssetHubMine() {
-        // Prefer profile card host; fall back to freeform board (never a random free-host).
-        var host = document.querySelector('.pf-layer[data-el-type="profileCard"] .pf-profile')
+        // Place assets BELOW the profile identity card — not inside the FIO/login row.
+        var board = document.querySelector('.pf-free-board');
+        var profileLayer = document.querySelector('.pf-layer[data-el-type="profileCard"]');
+        var profileBox = document.querySelector('.pf-layer[data-el-type="profileCard"] .pf-profile')
             || document.querySelector('.pf-profile')
-            || document.querySelector('.cp-profile')
-            || document.querySelector('.pf-free-board')
-            || document.getElementById('cp-app');
+            || document.querySelector('.cp-profile');
+        var host = board || profileBox || document.getElementById('cp-app');
         if (!host) {
             return;
         }
         var existing = document.getElementById('asset-tree-portal-mine')
             || document.getElementById('cp-ah-mine');
         ensureAssetHubCss();
-        getJson(assetHubApi('/portal/mine'), function (st, tx) {
-            if (st < 200 || st >= 300) {
-                if (existing && existing.parentNode) {
-                    existing.parentNode.removeChild(existing);
+
+        function mountMine(el) {
+            if (profileLayer && profileLayer.parentNode) {
+                if (el.parentNode !== profileLayer.parentNode) {
+                    profileLayer.parentNode.insertBefore(el, profileLayer.nextSibling);
                 }
-                // Visible hint so empty/missing AssetsHub is not silent.
-                if (st === 404 || st === 401 || st === 403) {
-                    return;
+                positionMineBelowProfile(el, profileLayer);
+            } else if (profileBox && profileBox.parentNode === host) {
+                // Legacy non-freeform: append after profile, outside identity row.
+                if (el.parentNode !== host) {
+                    host.appendChild(el);
                 }
-                if (!existing) {
-                    existing = document.createElement('section');
-                    existing.id = 'asset-tree-portal-mine';
-                    host.appendChild(existing);
-                }
-                existing.className = 'asset-tree-portal-mine';
-                existing.innerHTML = '<div class="asset-tree-portal-mine-head"><div class="asset-tree-portal-mine-titles">'
-                    + '<h2>Моё оборудование</h2></div></div>'
-                    + '<p class="asset-tree-portal-mine-empty">Не удалось загрузить активы ('
-                    + escapeHtml(String(st)) + ')</p>';
-                refitPortalBoard();
-                return;
+            } else if (el.parentNode !== host) {
+                host.appendChild(el);
             }
-            var data = {};
-            try {
-                data = JSON.parse(tx) || {};
-            } catch (e) {
-                data = {};
-            }
-            var projects = data.projects || [];
-            var total = data.total || 0;
-            var layout = knownMineLayout(data.layout);
-            if (!layout && projects[0] && projects[0].layout) {
-                layout = knownMineLayout(projects[0].layout);
-            }
-            if (!existing) {
-                existing = document.createElement('section');
-                existing.id = 'asset-tree-portal-mine';
-                host.appendChild(existing);
-            }
-            existing.className = 'asset-tree-portal-mine is-' + layout;
-            var html = '<div class="asset-tree-portal-mine-head"><div class="asset-tree-portal-mine-titles">'
-                + '<h2>' + escapeHtml(data.title || 'Моё оборудование') + '</h2>'
-                + '<span class="asset-tree-portal-mine-count">'
-                + escapeHtml(String(data.totalLabel || (total + ' шт.'))) + '</span>'
-                + '</div></div>';
-            if (!total) {
-                html += '<p class="asset-tree-portal-mine-empty">Нет оборудования, закреплённого за вами. '
-                    + 'Если в AssetsHub включён показ активов — назначьте оборудование пользователю.</p>';
-            } else {
-                var p;
-                for (p = 0; p < projects.length; p++) {
-                    var group = projects[p] || {};
-                    var assets = group.assets || [];
-                    if (!assets.length) continue;
-                    var groupLayout = knownMineLayout(group.layout) || layout;
-                    html += '<section class="asset-tree-portal-mine-group is-' + escapeHtml(groupLayout) + '">';
-                    if (group.key) {
-                        html += '<h3><strong>' + escapeHtml(group.key) + '</strong> '
-                            + escapeHtml(group.countLabel || '') + '</h3>';
+        }
+
+        function wireMineUi(root) {
+            var search = root.querySelector('.asset-tree-portal-mine-search');
+            if (search) {
+                search.addEventListener('input', function () {
+                    mineUiState.query = search.value || '';
+                    applyMineUiFilter(root);
+                });
+                search.addEventListener('keydown', function (evt) {
+                    if (evt.key === 'Enter' || evt.keyCode === 13) {
+                        evt.preventDefault();
+                        evt.stopPropagation();
                     }
-                    html += '<div class="asset-tree-portal-mine-bucket"><div class="asset-tree-portal-mine-grid">';
-                    var a;
-                    for (a = 0; a < assets.length; a++) {
-                        html += renderAssetHubMineCardHtml(assets[a]);
-                    }
-                    html += '</div></div></section>';
-                }
+                });
             }
-            existing.innerHTML = html;
-            existing.onclick = function (evt) {
+            var selects = root.querySelectorAll('select.asset-tree-portal-mine-quiet');
+            var s;
+            for (s = 0; s < selects.length; s++) {
+                selects[s].addEventListener('change', function (evt) {
+                    var sel = evt.target;
+                    var label = sel.getAttribute('data-mine-opt') || '';
+                    var value = sel.value;
+                    if (label === 'Вид') {
+                        mineUiState.layout = knownMineLayout(value) || 'tiles';
+                    } else if (label === 'Группировка') {
+                        mineUiState.group = value || 'place';
+                    } else if (label === 'Сортировка') {
+                        mineUiState.sort = value || 'name';
+                    }
+                    if (mineUiState.data) {
+                        root.className = 'asset-tree-portal-mine cp-ah-mine-block is-'
+                            + escapeHtml(mineUiState.layout);
+                        root.innerHTML = buildMineBodyHtml(mineUiState.data);
+                        wireMineUi(root);
+                        applyMineUiFilter(root);
+                        if (profileLayer) {
+                            positionMineBelowProfile(root, profileLayer);
+                        }
+                        refitPortalBoard();
+                    }
+                });
+            }
+            root.onclick = function (evt) {
                 var btn = evt.target.closest
                     ? evt.target.closest('.asset-tree-portal-mine-card')
                     : null;
@@ -3615,6 +3834,60 @@
                         window.location.hash = '#/';
                     });
             };
+            applyMineUiFilter(root);
+        }
+
+        getJson(assetHubApi('/portal/mine'), function (st, tx) {
+            if (st < 200 || st >= 300) {
+                if (existing && existing.parentNode && (st === 404 || st === 401 || st === 403)) {
+                    existing.parentNode.removeChild(existing);
+                    refitPortalBoard();
+                    return;
+                }
+                if (st === 404 || st === 401 || st === 403) {
+                    return;
+                }
+                if (!existing) {
+                    existing = document.createElement('section');
+                    existing.id = 'asset-tree-portal-mine';
+                }
+                mountMine(existing);
+                existing.className = 'asset-tree-portal-mine cp-ah-mine-block';
+                existing.innerHTML = '<div class="asset-tree-portal-mine-head"><div class="asset-tree-portal-mine-titles">'
+                    + '<h2>Мои активы</h2></div></div>'
+                    + '<p class="asset-tree-portal-mine-empty">Не удалось загрузить активы ('
+                    + escapeHtml(String(st)) + ')</p>';
+                refitPortalBoard();
+                return;
+            }
+            var data = {};
+            try {
+                data = JSON.parse(tx) || {};
+            } catch (e) {
+                data = {};
+            }
+            mineUiState.data = data;
+            if (!mineUiState.layout) {
+                mineUiState.layout = knownMineLayout(data.layout) || 'tiles';
+            } else {
+                mineUiState.layout = knownMineLayout(mineUiState.layout) || 'tiles';
+            }
+            if (!existing) {
+                existing = document.createElement('section');
+                existing.id = 'asset-tree-portal-mine';
+            }
+            mountMine(existing);
+            existing.className = 'asset-tree-portal-mine cp-ah-mine-block is-'
+                + escapeHtml(mineUiState.layout);
+            existing.innerHTML = buildMineBodyHtml(data);
+            wireMineUi(existing);
+            if (profileLayer) {
+                positionMineBelowProfile(existing, profileLayer);
+                setTimeout(function () {
+                    positionMineBelowProfile(existing, profileLayer);
+                    refitPortalBoard();
+                }, 50);
+            }
             refitPortalBoard();
         });
     }
@@ -4244,6 +4517,142 @@
             });
     }
 
+    function normSearch(value) {
+        return String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function wireHomeSearch(projects) {
+        var input = document.querySelector('.pf-home-search');
+        var hits = document.querySelector('.pf-home-search-hits');
+        var grid = document.querySelector('.pf-layer[data-el-type="projectList"] .pf-free-host')
+            || document.querySelector('.pf-tile-grid');
+        if (!input || !grid || input.getAttribute('data-wired') === '1') {
+            return;
+        }
+        input.setAttribute('data-wired', '1');
+        var tiles = grid.querySelectorAll('.pf-tile');
+        var i;
+        for (i = 0; i < tiles.length; i++) {
+            var title = tiles[i].querySelector('strong');
+            var lead = tiles[i].querySelector('span');
+            var hay = normSearch(
+                (title ? title.textContent : '') + ' '
+                + (lead ? lead.textContent : '') + ' '
+                + ((projects && projects[i] && (projects[i].projectKey || projects[i].name)) || '')
+            );
+            tiles[i].setAttribute('data-hay', hay);
+        }
+        var requestCache = null;
+        var requestLoading = false;
+
+        function renderRequestHits(query, values) {
+            if (!hits) {
+                return;
+            }
+            if (!query) {
+                hits.hidden = true;
+                hits.innerHTML = '';
+                return;
+            }
+            var rows = '';
+            var n = 0;
+            var r;
+            for (r = 0; r < (values || []).length && n < 8; r++) {
+                var it = values[r] || {};
+                var key = it.issueKey || it.key || '';
+                var summary = requestTitle(it, key);
+                var status = (it.currentStatus && it.currentStatus.status) || '';
+                var typeName = (it.requestType && it.requestType.name) || '';
+                var hay = normSearch(key + ' ' + summary + ' ' + status + ' ' + typeName);
+                if (hay.indexOf(query) < 0) {
+                    continue;
+                }
+                var iconUrl = '';
+                if (window.PortalForm && window.PortalForm.requestItemIcon) {
+                    iconUrl = window.PortalForm.requestItemIcon(it);
+                } else {
+                    iconUrl = requestTypeIconUrl(it.requestType);
+                }
+                var icon = iconUrl
+                    ? '<img class="pf-list-icon" src="' + escapeHtml(iconUrl) + '" alt=""/>'
+                    : '<div class="pf-list-icon pf-tile-fallback" aria-hidden="true">'
+                        + escapeHtml((typeName || summary || '?').charAt(0)) + '</div>';
+                rows += '<a class="pf-list-row" href="#/request/' + encodeURIComponent(key) + '">'
+                    + icon
+                    + '<span class="pf-list-row-body"><strong>'
+                    + escapeHtml(key + ' — ' + summary) + '</strong>'
+                    + (status ? '<span class="pf-meta">' + escapeHtml(status) + '</span>' : '')
+                    + '</span></a>';
+                n += 1;
+            }
+            if (!rows) {
+                hits.hidden = true;
+                hits.innerHTML = '';
+                return;
+            }
+            hits.hidden = false;
+            hits.innerHTML = '<div class="pf-home-search-hits-title">Заявки</div>'
+                + '<div class="pf-list">' + rows + '</div>';
+            refitPortalBoard();
+        }
+
+        function runFilter() {
+            var query = normSearch(input.value);
+            var shown = 0;
+            for (i = 0; i < tiles.length; i++) {
+                var hit = !query || (tiles[i].getAttribute('data-hay') || '').indexOf(query) >= 0;
+                tiles[i].style.display = hit ? '' : 'none';
+                if (hit) {
+                    shown += 1;
+                }
+            }
+            var empty = grid.querySelector('.pf-home-search-empty');
+            if (!empty) {
+                empty = document.createElement('p');
+                empty.className = 'pf-empty pf-home-search-empty';
+                empty.textContent = 'Ничего не найдено';
+                grid.appendChild(empty);
+            }
+            empty.hidden = shown > 0 || !query;
+            if (!query) {
+                renderRequestHits('', []);
+                refitPortalBoard();
+                return;
+            }
+            if (requestCache) {
+                renderRequestHits(query, requestCache);
+                refitPortalBoard();
+                return;
+            }
+            if (requestLoading) {
+                return;
+            }
+            requestLoading = true;
+            getJson(api('/rest/servicedeskapi/request?limit=50'), function (status, text) {
+                requestLoading = false;
+                if (status < 200 || status >= 300) {
+                    requestCache = [];
+                    renderRequestHits(query, []);
+                    return;
+                }
+                try {
+                    requestCache = pageValues(JSON.parse(text));
+                } catch (e) {
+                    requestCache = [];
+                }
+                renderRequestHits(normSearch(input.value), requestCache);
+                refitPortalBoard();
+            });
+        }
+
+        input.addEventListener('input', runFilter);
+        input.addEventListener('keydown', function (evt) {
+            if (evt.key === 'Enter' || evt.keyCode === 13) {
+                evt.preventDefault();
+            }
+        });
+    }
+
     function renderHome(seq) {
         loading('Загрузка проектов…');
         loadLayout(function () {
@@ -4282,6 +4691,7 @@
                             userName: userName,
                             projects: projects
                         }));
+                        wireHomeSearch(projects);
                     });
                     return;
                 }

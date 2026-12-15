@@ -145,6 +145,9 @@
                         layout.pages[names[i]].elements, names[i], portal);
                 }
             }
+            if (window.PortalForm.ensureSharedChrome) {
+                window.PortalForm.ensureSharedChrome(layout, portal);
+            }
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;
@@ -157,20 +160,70 @@
             if (layout.autoBoardHeight == null) layout.autoBoardHeight = true;
         }
 
-        function elements() {
+        function isChromeType(type) {
+            return window.PortalForm && window.PortalForm.isChromeType
+                ? window.PortalForm.isChromeType(type)
+                : (type === 'brand' || type === 'nav' || type === 'navButton');
+        }
+
+        function chromeElements() {
             ensurePages();
-            return layout.pages[pageId].elements;
+            if (!layout.chrome || !layout.chrome.elements) {
+                layout.chrome = {
+                    elements: window.PortalForm.chromeDefaults
+                        ? window.PortalForm.chromeDefaults('chrome', portal)
+                        : []
+                };
+            }
+            return layout.chrome.elements;
+        }
+
+        function pageBodyOnly() {
+            ensurePages();
+            var els = layout.pages[pageId].elements || [];
+            return els.filter(function (el) {
+                return el && !isChromeType(el.type);
+            });
+        }
+
+        function elements() {
+            return chromeElements().concat(pageBodyOnly());
         }
 
         function findEl(id) {
-            var els = elements();
+            var chrome = chromeElements();
             var i;
+            for (i = 0; i < chrome.length; i++) {
+                if (chrome[i].id === id) {
+                    return chrome[i];
+                }
+            }
+            var els = pageBodyOnly();
             for (i = 0; i < els.length; i++) {
                 if (els[i].id === id) {
                     return els[i];
                 }
             }
             return null;
+        }
+
+        function removeElById(id) {
+            var chrome = chromeElements();
+            var i;
+            for (i = 0; i < chrome.length; i++) {
+                if (chrome[i].id === id) {
+                    chrome.splice(i, 1);
+                    return true;
+                }
+            }
+            var els = layout.pages[pageId].elements || [];
+            for (i = 0; i < els.length; i++) {
+                if (els[i].id === id) {
+                    els.splice(i, 1);
+                    return true;
+                }
+            }
+            return false;
         }
 
         function uid(prefix) {
@@ -183,8 +236,8 @@
                 +   '<header class="pd-form-top">'
                 +     '<div>'
                 +       '<strong>Конструктор портала</strong>'
-                +       '<div class="pd-form-hint">Тот же HTML-портал. Перетаскивайте блоки, меняйте размер, '
-                +         'текст, шрифт, цвет и выравнивание — как на макете.</div>'
+                +       '<div class="pd-form-hint">Шапка (бренд и меню) общая для всех страниц — настраивается один раз. '
+                +         'У объектов можно задать ссылку/триггер (например бренд → #/).</div>'
                 +     '</div>'
                 +     '<div class="pd-form-actions">'
                 +       '<a class="aui-button" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Открыть портал</a>'
@@ -281,7 +334,7 @@
                 z: 100 + els.length,
                 locked: false,
                 hidden: false,
-                name: type,
+                name: type === 'brand' ? 'Бренд' : (type === 'navButton' ? 'Кнопка меню' : type),
                 props: {
                     text: type === 'heading' ? 'Новый заголовок'
                         : (type === 'text' ? 'Новый текст'
@@ -298,7 +351,7 @@
                     borderRadius: (type === 'button' || type === 'navButton') ? 999 : 12,
                     padding: 8,
                     src: '',
-                    href: type === 'navButton' ? '#/' : '#/',
+                    href: '#/',
                     navKey: type === 'navButton' ? 'home' : '',
                     layout: 'list',
                     autoHeight: true,
@@ -309,7 +362,12 @@
                     columns: 2
                 }
             };
-            els.push(el);
+            if (isChromeType(type)) {
+                chromeElements().push(el);
+            } else {
+                layout.pages[pageId].elements = pageBodyOnly();
+                layout.pages[pageId].elements.push(el);
+            }
             selectedId = el.id;
             dirty = true;
             setStatus('Есть несохранённые изменения');
@@ -375,11 +433,16 @@
             var layers = '';
             var i;
             for (i = els.length - 1; i >= 0; i--) {
+                var layerLabel = els[i].name || els[i].type;
+                if (isChromeType(els[i].type)) {
+                    layerLabel = 'Шапка · ' + layerLabel;
+                }
                 layers += '<div class="pd-layer-row'
                     + (els[i].id === selectedId ? ' is-active' : '')
+                    + (isChromeType(els[i].type) ? ' is-chrome' : '')
                     + '" data-select="' + esc(els[i].id) + '">'
                     + '<button type="button" class="pd-layer-pick" data-select="'
-                    + esc(els[i].id) + '">' + esc(els[i].name || els[i].type) + '</button>'
+                    + esc(els[i].id) + '">' + esc(layerLabel) + '</button>'
                     + '<button type="button" class="pd-layer-del" data-del="'
                     + esc(els[i].id) + '" title="Удалить">×</button>'
                     + '</div>';
@@ -579,7 +642,12 @@
                 return requests;
             }
             return [
-                { issueKey: 'STP-1', summary: 'Пример', currentStatus: { status: 'Открыто' } }
+                {
+                    issueKey: 'STP-1',
+                    summary: 'Пример',
+                    currentStatus: { status: 'Открыто' },
+                    requestType: { name: 'Инцидент' }
+                }
             ];
         }
 
@@ -883,8 +951,13 @@
                 + '</div>';
 
             var extraBody = '';
-            if (isBtn || el.type === 'navButton') {
-                extraBody += field('Ссылка', '<input class="pd-input" id="el-href" value="' + esc(p.href || '') + '"/>');
+            var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
+                || el.type === 'image' || el.type === 'heading' || el.type === 'text'
+                || el.type === 'panel';
+            if (linkable) {
+                extraBody += field('Ссылка / триггер',
+                    '<input class="pd-input" id="el-href" placeholder="#/ или https://…" value="'
+                    + esc(p.href || (el.type === 'brand' ? '#/' : '')) + '"/>');
             } else {
                 extraBody += '<input type="hidden" id="el-href" value="' + esc(p.href || '') + '"/>';
             }
@@ -1013,12 +1086,15 @@
                 return;
             }
             var label = el.name || el.type || id;
-            if (!window.confirm('Удалить блок «' + label + '»?')) {
+            var chromeNote = isChromeType(el.type)
+                ? ' Блок из общей шапки — исчезнет на всех страницах.'
+                : '';
+            if (!window.confirm('Удалить блок «' + label + '»?' + chromeNote)) {
                 return;
             }
-            layout.pages[pageId].elements = elements().filter(function (item) {
-                return item.id !== id;
-            });
+            removeElById(id);
+            // Keep page body clean of chrome duplicates.
+            layout.pages[pageId].elements = pageBodyOnly();
             if (selectedId === id) {
                 selectedId = null;
             }
