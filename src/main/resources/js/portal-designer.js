@@ -51,6 +51,8 @@
         var requests = [];
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
+        var sideOpen = { canvas: true, brand: false, layers: true };
+        var inspOpen = { box: true, text: true, fill: false, extra: false };
 
         function esc(v) {
             return String(v == null ? '' : v)
@@ -315,8 +317,56 @@
             renderInspector();
         }
 
+
         function field(label, control) {
             return '<div class="pd-field"><label>' + esc(label) + '</label>' + control + '</div>';
+        }
+
+        function cell(label, control) {
+            return '<div class="pd-field" style="margin:0"><label>' + esc(label) + '</label>' + control + '</div>';
+        }
+
+        function acc(id, title, openMap, bodyHtml) {
+            var open = !!(openMap && openMap[id]);
+            return ''
+                + '<div class="pd-acc' + (open ? ' is-open' : '') + '" data-acc="' + esc(id) + '">'
+                +   '<button type="button" class="pd-acc-hd" data-acc-toggle="' + esc(id) + '">'
+                +     '<span>' + esc(title) + '</span><span class="pd-acc-chev">▸</span>'
+                +   '</button>'
+                +   '<div class="pd-acc-bd">' + bodyHtml + '</div>'
+                + '</div>';
+        }
+
+        function bindAcc(host, openMap, redraw) {
+            host.addEventListener('click', function (evt) {
+                var btn = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
+                if (!btn) return;
+                var id = btn.getAttribute('data-acc-toggle');
+                openMap[id] = !openMap[id];
+                if (redraw) redraw();
+            });
+        }
+
+        function colorField(id, value) {
+            return '<div class="pd-inline-color">'
+                + '<input class="pd-input" type="color" id="' + esc(id) + '" value="' + esc(value) + '"/>'
+                + '<input class="pd-input" id="' + esc(id) + '-hex" value="' + esc(value) + '"/>'
+                + '</div>';
+        }
+
+        function syncColorPair(colorId) {
+            var c = document.getElementById(colorId);
+            var h = document.getElementById(colorId + '-hex');
+            if (!c || !h) return;
+            c.addEventListener('input', function () {
+                h.value = c.value;
+            });
+            h.addEventListener('input', function () {
+                if (/^#[0-9a-fA-F]{6}$/.test(h.value)) c.value = h.value;
+            });
+            h.addEventListener('change', function () {
+                if (/^#[0-9a-fA-F]{6}$/.test(h.value)) c.value = h.value;
+            });
         }
 
         function renderSide() {
@@ -330,72 +380,93 @@
                     + '" data-select="' + esc(els[i].id) + '">'
                     + esc(els[i].name || els[i].type) + '</button>';
             }
-            host.innerHTML = ''
-                + '<h3>Холст</h3>'
+
+            var canvasBody = ''
                 + '<div class="pd-presets" id="pf-presets">'
                 +   '<button type="button" class="aui-button" data-w="720">720</button>'
                 +   '<button type="button" class="aui-button" data-w="960">960</button>'
                 +   '<button type="button" class="aui-button" data-w="1200">1200</button>'
                 +   '<button type="button" class="aui-button" data-w="1440">1440</button>'
                 + '</div>'
-                + field('Ширина (px)', '<input class="pd-input" type="number" id="pf-board-w" min="420" max="2000" value="'
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Ширина', '<input class="pd-input" type="number" id="pf-board-w" min="420" max="2000" value="'
                     + esc(layout.artboardWidth || 720) + '"/>')
-                + field('Мин. высота (px)', '<input class="pd-input" type="number" id="pf-board-h" min="400" max="4000" value="'
+                +   cell('Мин. высота', '<input class="pd-input" type="number" id="pf-board-h" min="400" max="4000" value="'
                     + esc(layout.artboardHeight || 900) + '"/>')
+                + '</div>'
                 + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
-                    + (layout.autoBoardHeight === false ? '' : ' checked') + '/> Авто-высота под контент</label>'
-                + field('Скругление подложки', '<input class="pd-input" type="number" id="pf-board-radius" value="'
+                    + (layout.autoBoardHeight === false ? '' : ' checked') + '/> Авто-высота</label>'
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Скругление', '<input class="pd-input" type="number" id="pf-board-radius" value="'
                     + esc(layout.boardRadius != null ? layout.boardRadius : 28) + '"/>')
-                + field('Фон подложки', '<input class="pd-input" id="pf-board-bg" value="'
+                +   cell('Фон', '<input class="pd-input" id="pf-board-bg" value="'
                     + esc(layout.boardBackground || portal.cardBg || '#ffffff') + '"/>')
+                + '</div>'
                 + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
-                    + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент подложки</label>'
-                + field('Градиент от', '<input class="pd-input" type="color" id="pf-board-gfrom" value="'
+                    + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент</label>'
+                + '<div class="pd-row pd-row-3">'
+                +   cell('От', '<input class="pd-input" type="color" id="pf-board-gfrom" value="'
                     + esc(layout.boardGradientFrom || '#ffffff') + '"/>')
-                + field('Градиент до', '<input class="pd-input" type="color" id="pf-board-gto" value="'
+                +   cell('До', '<input class="pd-input" type="color" id="pf-board-gto" value="'
                     + esc(layout.boardGradientTo || '#f0f5fc') + '"/>')
-                + field('Угол градиента', '<input class="pd-input" type="number" id="pf-board-gangle" value="'
+                +   cell('Угол', '<input class="pd-input" type="number" id="pf-board-gangle" value="'
                     + esc(layout.boardGradientAngle != null ? layout.boardGradientAngle : 160) + '"/>')
-                + '<h3>Бренд / тема</h3>'
-                + field('Текст логотипа', '<input class="pd-input" id="pf-logo-text" value="'
-                    + esc(portal.logoText || '') + '"/>')
-                + field('Акцент', '<input class="pd-input" id="pf-logo-accent" value="'
-                    + esc(portal.logoAccent || '') + '"/>')
-                + field('URL / data логотипа', '<input class="pd-input" id="pf-logo-url" value="'
-                    + esc(portal.logoUrl || '') + '"/>')
-                + field('Загрузить логотип', '<input class="pd-input" type="file" id="pf-logo-file" accept="image/*"/>')
-                + field('Цвет 1', '<input class="pd-input" type="color" id="pf-accent-from" value="'
+                + '</div>';
+
+            var brandBody = ''
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Логотип', '<input class="pd-input" id="pf-logo-text" value="' + esc(portal.logoText || '') + '"/>')
+                +   cell('Акцент', '<input class="pd-input" id="pf-logo-accent" value="' + esc(portal.logoAccent || '') + '"/>')
+                + '</div>'
+                + field('Файл логотипа', '<input class="pd-input pd-file" type="file" id="pf-logo-file" accept="image/*"/>')
+                + '<input type="hidden" id="pf-logo-url" value="' + esc(portal.logoUrl || '') + '"/>'
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Цвет 1', '<input class="pd-input" type="color" id="pf-accent-from" value="'
                     + esc(portal.accentFrom || '#0047BB') + '"/>')
-                + field('Цвет 2', '<input class="pd-input" type="color" id="pf-accent-to" value="'
+                +   cell('Цвет 2', '<input class="pd-input" type="color" id="pf-accent-to" value="'
                     + esc(portal.accentTo || '#0097D2') + '"/>')
-                + field('Фон страницы (CSS)', '<input class="pd-input" id="pf-page-bg" value="'
-                    + esc(portal.pageBg || '') + '"/>')
-                + field('Шрифт темы', '<input class="pd-input" id="pf-font-family" value="'
+                + '</div>'
+                + field('Фон страницы', '<input class="pd-input" id="pf-page-bg" value="' + esc(portal.pageBg || '') + '"/>')
+                + field('Шрифт', '<input class="pd-input" id="pf-font-family" value="'
                     + esc(portal.fontFamily || 'Montserrat') + '"/>')
-                + field('Свой CSS', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="4">'
-                    + esc(portal.customCss || '') + '</textarea>')
-                + '<h3>Слои страницы</h3>'
+                + field('CSS', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="3">'
+                    + esc(portal.customCss || '') + '</textarea>');
+
+            var layersBody = ''
                 + '<div class="pd-layer-list">' + layers + '</div>'
-                + '<button type="button" class="aui-button" id="pf-refresh-jsm">Обновить данные JSM</button>';
+                + '<button type="button" class="aui-button" id="pf-refresh-jsm" style="width:100%;margin-top:0.4rem;font-size:11px">'
+                + 'Обновить JSM</button>';
+
+            host.innerHTML = ''
+                + acc('canvas', 'Холст', sideOpen, canvasBody)
+                + acc('brand', 'Бренд / тема', sideOpen, brandBody)
+                + acc('layers', 'Слои', sideOpen, layersBody);
 
             var nodes = host.querySelectorAll('input, textarea');
             for (i = 0; i < nodes.length; i++) {
+                if (nodes[i].type === 'file') continue;
                 nodes[i].addEventListener('input', onThemeEdit);
                 nodes[i].addEventListener('change', onThemeEdit);
             }
             host.onclick = function (evt) {
-                var btn = evt.target.closest ? evt.target.closest('[data-select]') : null;
-                if (btn) {
-                    selectedId = btn.getAttribute('data-select');
+                var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
+                if (tog) {
+                    var aid = tog.getAttribute('data-acc-toggle');
+                    sideOpen[aid] = !sideOpen[aid];
                     renderSide();
-                    renderCanvas();
-                    renderInspector();
+                    return;
                 }
+                var btn = evt.target.closest ? evt.target.closest('[data-select]') : null;
+                if (!btn) return;
+                selectedId = btn.getAttribute('data-select');
+                inspOpen.box = true;
+                inspOpen.text = true;
+                renderSide();
+                renderCanvas();
+                renderInspector();
             };
             var refresh = document.getElementById('pf-refresh-jsm');
-            if (refresh) {
-                refresh.addEventListener('click', loadJsmData);
-            }
+            if (refresh) refresh.addEventListener('click', loadJsmData);
             var presets = document.getElementById('pf-presets');
             if (presets) {
                 presets.onclick = function (evt) {
@@ -410,9 +481,9 @@
                 logoFile.addEventListener('change', function () {
                     readImageFile(logoFile.files && logoFile.files[0], function (dataUrl) {
                         portal.logoUrl = dataUrl;
-                        document.getElementById('pf-logo-url').value = dataUrl.slice(0, 64) + '…';
+                        document.getElementById('pf-logo-url').value = dataUrl;
                         dirty = true;
-                        setStatus('Логотип загружен (data URL). Сохраните.');
+                        setStatus('Логотип загружен. Сохраните.');
                         renderCanvas();
                     });
                 });
@@ -422,384 +493,131 @@
         function readImageFile(file, done) {
             if (!file) return;
             if (file.size > 450000) {
-                setStatus('Файл слишком большой (макс ~450 КБ). Сожмите изображение.');
+                setStatus('Файл слишком большой (макс ~450 КБ).');
                 return;
             }
             var reader = new FileReader();
-            reader.onload = function () {
-                done(String(reader.result || ''));
-            };
-            reader.onerror = function () {
-                setStatus('Не удалось прочитать файл');
-            };
+            reader.onload = function () { done(String(reader.result || '')); };
+            reader.onerror = function () { setStatus('Не удалось прочитать файл'); };
             reader.readAsDataURL(file);
         }
-
-        function onThemeEdit() {
-            portal.logoText = document.getElementById('pf-logo-text').value;
-            portal.logoAccent = document.getElementById('pf-logo-accent').value;
-            var logoUrlVal = document.getElementById('pf-logo-url').value;
-            if (logoUrlVal && logoUrlVal.indexOf('…') < 0) {
-                portal.logoUrl = logoUrlVal;
-            }
-            portal.accentFrom = document.getElementById('pf-accent-from').value;
-            portal.accentTo = document.getElementById('pf-accent-to').value;
-            portal.pageBg = document.getElementById('pf-page-bg').value;
-            portal.fontFamily = document.getElementById('pf-font-family').value;
-            portal.customCss = document.getElementById('pf-custom-css').value;
-            layout.artboardWidth = Number(document.getElementById('pf-board-w').value) || 720;
-            layout.artboardHeight = Number(document.getElementById('pf-board-h').value) || 900;
-            layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
-            layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
-            layout.boardBackground = document.getElementById('pf-board-bg').value;
-            layout.boardUseGradient = document.getElementById('pf-board-grad').checked;
-            layout.boardGradientFrom = document.getElementById('pf-board-gfrom').value;
-            layout.boardGradientTo = document.getElementById('pf-board-gto').value;
-            layout.boardGradientAngle = Number(document.getElementById('pf-board-gangle').value) || 160;
-            portal.cardMaxWidth = String(layout.artboardWidth);
-            portal.cardRadius = String(layout.boardRadius);
-            portal.cardBg = layout.boardBackground || portal.cardBg;
-            layout.portal = portal;
-            dirty = true;
-            setStatus('Есть несохранённые изменения');
-            renderCanvas();
-        }
-
-        function sampleProjects() {
-            if (desks.length) {
-                return desks.map(function (d) {
-                    return {
-                        id: d.id,
-                        name: d.name,
-                        projectName: d.projectName || d.name,
-                        projectKey: d.projectKey,
-                        description: d.description,
-                        iconUrl: ''
-                    };
-                });
-            }
-            return [{
-                id: '1',
-                projectName: 'Служба технической поддержки',
-                projectKey: 'STP',
-                description: 'STP'
-            }];
-        }
-
-        function sampleTypes() {
-            if (types.length) {
-                return types;
-            }
-            return [
-                { id: '10', name: 'Инцидент', description: 'Что-то сломалось' },
-                { id: '11', name: 'Запрос', description: 'Нужна помощь' }
-            ];
-        }
-
-        function sampleRequests() {
-            if (requests.length) {
-                return requests;
-            }
-            return [
-                { issueKey: 'STP-1', summary: 'Пример', currentStatus: { status: 'Открыто' } }
-            ];
-        }
-
-        function previewHtml() {
-            var p = window.PortalForm.mergePortal(portal);
-            var userName = me.displayName || 'admin';
-            var projects = sampleProjects();
-            var typeList = sampleTypes();
-            var desk = projects[0] || { id: '1', projectName: 'Проект' };
-            layout.portal = p;
-            layout.freeform = true;
-            if (pageId === 'desk') {
-                return window.PortalForm.renderDesk({
-                    portal: p, layout: layout, userName: userName,
-                    deskId: String(desk.id), deskTitle: desk.projectName || desk.name,
-                    types: typeList
-                });
-            }
-            if (pageId === 'create') {
-                return window.PortalForm.renderCreate({
-                    portal: p, layout: layout, userName: userName,
-                    deskId: String(desk.id), deskTitle: desk.projectName || 'Проект',
-                    typeTitle: (typeList[0] && typeList[0].name) || 'Заявка',
-                    fieldsHtml: '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
-                        + '<input value="Пример" disabled/></div></div>'
-                });
-            }
-            if (pageId === 'requests') {
-                return window.PortalForm.renderRequests({
-                    portal: p, layout: layout, userName: userName, items: sampleRequests()
-                });
-            }
-            if (pageId === 'profile') {
-                return window.PortalForm.renderProfile({
-                    portal: p, layout: layout, userName: userName,
-                    name: me.displayName || userName,
-                    email: me.emailAddress || '',
-                    key: me.name || '',
-                    avatarUrl: ''
-                });
-            }
-            if (pageId === 'request') {
-                return window.PortalForm.renderRequest({
-                    portal: p, layout: layout, userName: userName,
-                    issueKey: 'STP-1', summary: 'Пример заявки',
-                    bodyHtml: '<div class="pf-panel"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'
-                });
-            }
-            return window.PortalForm.renderHome({
-                portal: p, layout: layout, userName: userName, projects: projects
-            });
-        }
-
-        function renderCanvas() {
-            var host = document.getElementById('pd-canvas');
-            if (!host) {
-                return;
-            }
-            host.innerHTML = previewHtml();
-            var layers = host.querySelectorAll('.pf-layer');
-            var i;
-            for (i = 0; i < layers.length; i++) {
-                var id = layers[i].getAttribute('data-el-id');
-                layers[i].classList.add('pd-selectable');
-                if (id === selectedId) {
-                    layers[i].classList.add('is-selected');
-                    layers[i].innerHTML += ''
-                        + '<div class="pd-handles" data-handles="' + esc(id) + '">'
-                        +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
-                        +   '<i data-handle="sw"></i><i data-handle="se"></i>'
-                        + '</div>';
-                }
-            }
-            setTimeout(fitBoardToContent, 0);
-            setTimeout(fitBoardToContent, 50);
-        }
-
-        function fitBoardToContent() {
-            if (layout.autoBoardHeight === false) return;
-            if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
-                window.PortalForm.fitFreeformBoard(document.getElementById('pd-canvas'));
-            }
-            var board = document.querySelector('#pd-canvas .pf-free-board');
-            if (!board) return;
-            var need = parseInt(board.style.minHeight, 10) || 0;
-            var els = elements();
-            var i;
-            for (i = 0; i < els.length; i++) {
-                if (els[i].props && els[i].props.isBoard) {
-                    els[i].h = need;
-                    els[i].w = Number(layout.artboardWidth || 720);
-                }
-            }
-        }
-
-        function bindCanvas() {
-            var wrap = document.getElementById('pd-canvas-wrap');
-            wrap.addEventListener('mousedown', onPointerDown);
-            window.addEventListener('mousemove', onPointerMove);
-            window.addEventListener('mouseup', onPointerUp);
-        }
-
-        function boardPoint(evt) {
-            var board = document.querySelector('#pd-canvas .pf-free-board');
-            if (!board) {
-                return { x: 0, y: 0 };
-            }
-            var rect = board.getBoundingClientRect();
-            return {
-                x: (evt.clientX - rect.left) * (board.offsetWidth / Math.max(rect.width, 1)),
-                y: (evt.clientY - rect.top) * (board.offsetHeight / Math.max(rect.height, 1))
-            };
-        }
-
-        function onPointerDown(evt) {
-            var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
-            var layer = evt.target.closest ? evt.target.closest('.pf-layer') : null;
-            if (!layer) {
-                selectedId = null;
-                renderCanvas();
-                renderInspector();
-                renderSide();
-                return;
-            }
-            var id = layer.getAttribute('data-el-id');
-            var el = findEl(id);
-            if (!el || el.locked) {
-                return;
-            }
-            evt.preventDefault();
-            selectedId = id;
-            var pt = boardPoint(evt);
-            drag = {
-                id: id,
-                mode: handle ? 'resize' : 'move',
-                handle: handle || '',
-                startX: pt.x,
-                startY: pt.y,
-                origX: el.x,
-                origY: el.y,
-                origW: el.w,
-                origH: el.h
-            };
-            renderCanvas();
-            renderInspector();
-            renderSide();
-        }
-
-        function onPointerMove(evt) {
-            if (!drag) {
-                return;
-            }
-            var el = findEl(drag.id);
-            if (!el) {
-                return;
-            }
-            var pt = boardPoint(evt);
-            var dx = pt.x - drag.startX;
-            var dy = pt.y - drag.startY;
-            if (drag.mode === 'move') {
-                el.x = Math.round(Math.max(0, drag.origX + dx));
-                el.y = Math.round(Math.max(0, drag.origY + dy));
-            } else {
-                var w = drag.origW;
-                var h = drag.origH;
-                var x = drag.origX;
-                var y = drag.origY;
-                if (drag.handle.indexOf('e') >= 0) {
-                    w = Math.max(40, drag.origW + dx);
-                }
-                if (drag.handle.indexOf('s') >= 0) {
-                    h = Math.max(24, drag.origH + dy);
-                }
-                if (drag.handle.indexOf('w') >= 0) {
-                    w = Math.max(40, drag.origW - dx);
-                    x = drag.origX + (drag.origW - w);
-                }
-                if (drag.handle.indexOf('n') >= 0) {
-                    h = Math.max(24, drag.origH - dy);
-                    y = drag.origY + (drag.origH - h);
-                }
-                el.x = Math.round(Math.max(0, x));
-                el.y = Math.round(Math.max(0, y));
-                el.w = Math.round(w);
-                el.h = Math.round(h);
-            }
-            dirty = true;
-            var node = document.querySelector('.pf-layer[data-el-id="' + drag.id + '"]');
-            if (node) {
-                node.style.left = el.x + 'px';
-                node.style.top = el.y + 'px';
-                node.style.width = el.w + 'px';
-                node.style.height = el.h + 'px';
-            }
-            var ix = document.getElementById('el-x');
-            if (ix) {
-                document.getElementById('el-x').value = el.x;
-                document.getElementById('el-y').value = el.y;
-                document.getElementById('el-w').value = el.w;
-                document.getElementById('el-h').value = el.h;
-            }
-        }
-
-        function onPointerUp() {
-            if (drag) {
-                setStatus('Есть несохранённые изменения');
-                fitBoardToContent();
-                renderInspector();
-            }
-            drag = null;
-        }
-
 
         function renderInspector() {
             var host = document.getElementById('pd-inspector');
             var el = selectedId ? findEl(selectedId) : null;
             if (!el) {
-                host.innerHTML = '<div class="pd-form-hint">Выберите блок на холсте или в списке слоёв.</div>';
+                host.innerHTML = '<div class="pd-empty-insp">Выберите блок на холсте или в списке слоёв — здесь появятся компактные свойства.</div>';
                 return;
             }
             var p = el.props || (el.props = {});
             var isList = el.type === 'projectList' || el.type === 'typeList' || el.type === 'requestList';
             var isBtn = el.type === 'button' || el.type === 'navButton';
-            var html = ''
-                + '<h3>' + esc(el.name || el.type) + '</h3>'
-                + field('Имя слоя', '<input class="pd-input" id="el-name" value="' + esc(el.name || '') + '"/>')
-                + field('X', '<input class="pd-input" type="number" id="el-x" value="' + esc(el.x) + '"/>')
-                + field('Y', '<input class="pd-input" type="number" id="el-y" value="' + esc(el.y) + '"/>')
-                + field('Ширина', '<input class="pd-input" type="number" id="el-w" value="' + esc(el.w) + '"/>')
-                + field('Высота / мин. высота', '<input class="pd-input" type="number" id="el-h" value="' + esc(el.h) + '"/>')
-                + field('Текст', '<textarea class="pd-input pd-textarea" id="el-text" rows="2">'
-                    + esc(p.text || '') + '</textarea>')
-                + field('Размер шрифта', '<input class="pd-input" type="number" id="el-fs" value="'
+            var isTextual = el.type === 'heading' || el.type === 'text' || isBtn || el.type === 'panel';
+            var showMedia = el.type === 'image' || el.type === 'brand' || el.type === 'button';
+
+            var boxBody = ''
+                + field('Имя', '<input class="pd-input" id="el-name" value="' + esc(el.name || '') + '"/>')
+                + '<div class="pd-row pd-row-4">'
+                +   cell('X', '<input class="pd-input" type="number" id="el-x" value="' + esc(el.x) + '"/>')
+                +   cell('Y', '<input class="pd-input" type="number" id="el-y" value="' + esc(el.y) + '"/>')
+                +   cell('W', '<input class="pd-input" type="number" id="el-w" value="' + esc(el.w) + '"/>')
+                +   cell('H', '<input class="pd-input" type="number" id="el-h" value="' + esc(el.h) + '"/>')
+                + '</div>';
+
+            var textBody = ''
+                + (isTextual || el.type === 'navButton'
+                    ? field('Текст', '<textarea class="pd-input pd-textarea" id="el-text" rows="2">' + esc(p.text || '') + '</textarea>')
+                    : '<input type="hidden" id="el-text" value="' + esc(p.text || '') + '"/>')
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Размер', '<input class="pd-input" type="number" id="el-fs" value="'
                     + esc(p.fontSize != null ? p.fontSize : 16) + '"/>')
-                + field('Начертание', '<select class="pd-input" id="el-fw">'
-                    + opt(400, p.fontWeight, 'Regular') + opt(500, p.fontWeight, 'Medium')
-                    + opt(600, p.fontWeight, 'Semibold') + opt(700, p.fontWeight || 700, 'Bold')
+                +   cell('Вес', '<select class="pd-input" id="el-fw">'
+                    + opt(400, p.fontWeight, '400') + opt(500, p.fontWeight, '500')
+                    + opt(600, p.fontWeight, '600') + opt(700, p.fontWeight || 700, '700')
                     + '</select>')
+                + '</div>'
                 + field('Шрифт', '<input class="pd-input" id="el-ff" value="'
                     + esc(p.fontFamily || portal.fontFamily || 'Montserrat') + '"/>')
-                + field('Цвет текста', '<input class="pd-input" type="color" id="el-color" value="'
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Цвет', '<input class="pd-input" type="color" id="el-color" value="'
                     + esc(colorOr(p.color, '#0f172a')) + '"/>')
-                + field('Выравнивание', '<select class="pd-input" id="el-align">'
+                +   cell('Выравнивание', '<select class="pd-input" id="el-align">'
                     + '<option value="left"' + sel(p.align, 'left') + '>Слева</option>'
-                    + '<option value="center"' + sel(p.align, 'center') + '>По центру</option>'
+                    + '<option value="center"' + sel(p.align, 'center') + '>Центр</option>'
                     + '<option value="right"' + sel(p.align, 'right') + '>Справа</option>'
                     + '</select>')
-                + field('Скругление (px)', '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
-                    + esc(p.borderRadius != null ? p.borderRadius : 0) + '"/>')
-                + field('Фон (CSS / #hex)', '<input class="pd-input" id="el-bg" value="' + esc(p.background || '') + '"/>')
-                + '<label class="pd-check"><input type="checkbox" id="el-grad"'
-                    + (p.useGradient ? ' checked' : '') + '/> Градиент фона</label>'
-                + field('Градиент от', '<input class="pd-input" type="color" id="el-gfrom" value="'
-                    + esc(colorOr(p.gradientFrom, portal.accentFrom || '#0047BB')) + '"/>')
-                + field('Градиент до', '<input class="pd-input" type="color" id="el-gto" value="'
-                    + esc(colorOr(p.gradientTo, portal.accentTo || '#0097D2')) + '"/>')
-                + field('Угол градиента', '<input class="pd-input" type="number" id="el-gangle" value="'
-                    + esc(p.gradientAngle != null ? p.gradientAngle : 135) + '"/>')
-                + field('Ссылка', '<input class="pd-input" id="el-href" value="' + esc(p.href || '') + '"/>');
+                + '</div>';
 
-            if (el.type === 'navButton') {
-                html += field('Ключ nav (home/requests/profile)', '<input class="pd-input" id="el-navkey" value="'
-                    + esc(p.navKey || '') + '"/>')
-                    + field('Фон неактивной', '<input class="pd-input" id="el-inact-bg" value="'
-                        + esc(p.inactiveBackground || '#eef2f7') + '"/>')
-                    + field('Цвет неактивной', '<input class="pd-input" type="color" id="el-inact-color" value="'
-                        + esc(colorOr(p.inactiveColor, '#334155')) + '"/>');
-            }
-            if (el.type === 'image' || el.type === 'brand') {
-                html += field('URL / data картинки', '<input class="pd-input" id="el-src" value="'
-                    + esc(p.src || portal.logoUrl || '') + '"/>')
-                    + field('Загрузить изображение', '<input class="pd-input" type="file" id="el-file" accept="image/*"/>');
+            var fillBody = ''
+                + '<div class="pd-row pd-row-2">'
+                +   cell('Скругление', '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
+                    + esc(p.borderRadius != null ? p.borderRadius : 0) + '"/>')
+                +   cell('Фон', '<input class="pd-input" id="el-bg" value="' + esc(p.background || '') + '"/>')
+                + '</div>'
+                + '<label class="pd-check"><input type="checkbox" id="el-grad"'
+                    + (p.useGradient ? ' checked' : '') + '/> Градиент</label>'
+                + '<div class="pd-row pd-row-3">'
+                +   cell('От', '<input class="pd-input" type="color" id="el-gfrom" value="'
+                    + esc(colorOr(p.gradientFrom, portal.accentFrom || '#0047BB')) + '"/>')
+                +   cell('До', '<input class="pd-input" type="color" id="el-gto" value="'
+                    + esc(colorOr(p.gradientTo, portal.accentTo || '#0097D2')) + '"/>')
+                +   cell('Угол', '<input class="pd-input" type="number" id="el-gangle" value="'
+                    + esc(p.gradientAngle != null ? p.gradientAngle : 135) + '"/>')
+                + '</div>';
+
+            var extraBody = '';
+            if (isBtn || el.type === 'navButton') {
+                extraBody += field('Ссылка', '<input class="pd-input" id="el-href" value="' + esc(p.href || '') + '"/>');
             } else {
-                html += field('URL картинки (если нужна)', '<input class="pd-input" id="el-src" value="'
-                    + esc(p.src || '') + '"/>')
-                    + field('Загрузить файл', '<input class="pd-input" type="file" id="el-file" accept="image/*"/>');
+                extraBody += '<input type="hidden" id="el-href" value="' + esc(p.href || '') + '"/>';
+            }
+            if (el.type === 'navButton') {
+                extraBody += ''
+                    + field('Ключ', '<select class="pd-input" id="el-navkey">'
+                        + '<option value="home"' + sel(p.navKey, 'home') + '>home</option>'
+                        + '<option value="requests"' + sel(p.navKey, 'requests') + '>requests</option>'
+                        + '<option value="profile"' + sel(p.navKey, 'profile') + '>profile</option>'
+                        + '</select>')
+                    + '<div class="pd-row pd-row-2">'
+                    +   cell('Неактив. фон', '<input class="pd-input" id="el-inact-bg" value="'
+                        + esc(p.inactiveBackground || '#eef2f7') + '"/>')
+                    +   cell('Неактив. цвет', '<input class="pd-input" type="color" id="el-inact-color" value="'
+                        + esc(colorOr(p.inactiveColor, '#334155')) + '"/>')
+                    + '</div>';
+            }
+            if (showMedia || el.type === 'image') {
+                extraBody += field('Картинка', '<input class="pd-input pd-file" type="file" id="el-file" accept="image/*"/>')
+                    + '<input type="hidden" id="el-src" value="' + esc(p.src || '') + '"/>';
+            } else {
+                extraBody += '<input type="hidden" id="el-src" value="' + esc(p.src || '') + '"/>'
+                    + '<input type="file" id="el-file" accept="image/*" style="display:none"/>';
             }
             if (isList) {
-                html += '<h3>Дизайн списка</h3>'
+                extraBody += ''
                     + field('Вид', '<select class="pd-input" id="el-layout">'
                         + '<option value="list"' + sel(p.layout || 'list', 'list') + '>Список</option>'
                         + '<option value="grid"' + sel(p.layout, 'grid') + '>Сетка</option>'
                         + '<option value="cards"' + sel(p.layout, 'cards') + '>Карточки</option>'
                         + '</select>')
-                    + field('Колонки (сетка/карточки)', '<input class="pd-input" type="number" id="el-cols" min="1" max="4" value="'
+                    + '<div class="pd-row pd-row-3">'
+                    +   cell('Колонки', '<input class="pd-input" type="number" id="el-cols" min="1" max="4" value="'
                         + esc(p.columns || 2) + '"/>')
-                    + field('Отступ между плитками', '<input class="pd-input" type="number" id="el-gap" value="'
+                    +   cell('Зазор', '<input class="pd-input" type="number" id="el-gap" value="'
                         + esc(p.tileGap != null ? p.tileGap : 10) + '"/>')
-                    + field('Скругление плитки', '<input class="pd-input" type="number" id="el-tile-radius" value="'
+                    +   cell('Радиус', '<input class="pd-input" type="number" id="el-tile-radius" value="'
                         + esc(p.tileRadius != null ? p.tileRadius : 16) + '"/>')
-                    + field('Фон плитки', '<input class="pd-input" id="el-tile-bg" value="'
+                    + '</div>'
+                    + '<div class="pd-row pd-row-2">'
+                    +   cell('Фон плитки', '<input class="pd-input" id="el-tile-bg" value="'
                         + esc(p.tileBg || '#ffffff') + '"/>')
-                    + field('Рамка плитки', '<input class="pd-input" id="el-tile-border" value="'
+                    +   cell('Рамка', '<input class="pd-input" id="el-tile-border" value="'
                         + esc(p.tileBorder || '1px solid #e2e8f0') + '"/>')
+                    + '</div>'
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
-                        + (p.autoHeight === false ? '' : ' checked') + '/> Авто-высота под элементы</label>';
+                        + (p.autoHeight === false ? '' : ' checked') + '/> Авто-высота</label>';
+                inspOpen.extra = true;
             } else {
-                html += '<input type="hidden" id="el-layout" value="' + esc(p.layout || 'list') + '"/>'
+                extraBody += '<input type="hidden" id="el-layout" value="' + esc(p.layout || 'list') + '"/>'
                     + '<input type="hidden" id="el-cols" value="' + esc(p.columns || 2) + '"/>'
                     + '<input type="hidden" id="el-gap" value="' + esc(p.tileGap != null ? p.tileGap : 10) + '"/>'
                     + '<input type="hidden" id="el-tile-radius" value="' + esc(p.tileRadius != null ? p.tileRadius : 16) + '"/>'
@@ -807,17 +625,31 @@
                     + '<input type="hidden" id="el-tile-border" value="' + esc(p.tileBorder || '') + '"/>'
                     + '<input type="hidden" id="el-auto" value="1"/>';
             }
-            if (!document.getElementById) { /* noop */ }
-            html += '<div class="pd-insp-actions">'
-                +   '<button type="button" class="aui-button" id="el-front">На передний план</button>'
-                +   '<button type="button" class="aui-button" id="el-hide">'
-                +     (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
-                +   '<button type="button" class="aui-button" id="el-del">Удалить</button>'
+
+            host.innerHTML = ''
+                + '<div class="pd-insp-head">'
+                +   '<div class="pd-insp-type">' + esc(el.type) + '</div>'
+                +   '<div class="pd-insp-title">' + esc(el.name || el.type) + '</div>'
+                + '</div>'
+                + acc('box', 'Позиция', inspOpen, boxBody)
+                + acc('text', 'Текст', inspOpen, textBody)
+                + acc('fill', 'Заливка', inspOpen, fillBody)
+                + (extraBody ? acc('extra', isList ? 'Список' : 'Ещё', inspOpen, extraBody) : '')
+                + '<div class="pd-insp-actions">'
+                +   '<button type="button" class="aui-button" id="el-front">Вперёд</button>'
+                +   '<button type="button" class="aui-button" id="el-hide">' + (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
+                +   '<button type="button" class="aui-button pd-danger" id="el-del">Удалить</button>'
                 + '</div>';
-            host.innerHTML = html;
+
+            host.onclick = function (evt) {
+                var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
+                if (!tog) return;
+                var aid = tog.getAttribute('data-acc-toggle');
+                inspOpen[aid] = !inspOpen[aid];
+                renderInspector();
+            };
 
             var nodes = host.querySelectorAll('input, textarea, select');
-            var i;
             for (i = 0; i < nodes.length; i++) {
                 if (nodes[i].type === 'file') continue;
                 nodes[i].addEventListener('input', applyInspector);
@@ -829,11 +661,9 @@
                     readImageFile(file.files && file.files[0], function (dataUrl) {
                         el.props = el.props || {};
                         el.props.src = dataUrl;
-                        if (el.type === 'brand') {
-                            portal.logoUrl = dataUrl;
-                        }
+                        if (el.type === 'brand') portal.logoUrl = dataUrl;
                         var src = document.getElementById('el-src');
-                        if (src) src.value = dataUrl.slice(0, 48) + '…';
+                        if (src) src.value = dataUrl;
                         dirty = true;
                         setStatus('Изображение загружено. Сохраните.');
                         renderCanvas();
