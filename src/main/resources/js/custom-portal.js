@@ -25,6 +25,9 @@
     var routeSeq = 0;
     var state = { route: parseRoute(), cache: {} };
     var slaState = { model: null, issueKey: null, pollTimer: null, tickTimer: null };
+    var assetHubFieldIds = null;
+    var assetHubFieldIdsLoading = false;
+    var assetHubFieldIdsWaiters = [];
 
     try {
         branding = JSON.parse(root.getAttribute('data-branding') || '{}') || {};
@@ -433,6 +436,23 @@
         return layout;
     }
 
+    function layoutHasPageElements(layout) {
+        if (!layout || !layout.pages || typeof layout.pages !== 'object') {
+            return false;
+        }
+        var name;
+        for (name in layout.pages) {
+            if (!layout.pages.hasOwnProperty(name)) {
+                continue;
+            }
+            var page = layout.pages[name];
+            if (page && page.elements && page.elements.length) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function acceptLayout(parsed) {
         if (!parsed || typeof parsed !== 'object') {
             return null;
@@ -445,6 +465,10 @@
             }
             if (!parsed.portal && parsed.form) {
                 parsed.portal = parsed.form;
+            }
+            // Survive upgrades that drop the freeform flag but keep page elements.
+            if (!parsed.freeform && layoutHasPageElements(parsed)) {
+                parsed.freeform = true;
             }
             return parsed;
         }
@@ -2443,12 +2467,74 @@
                 && !isMultiCheckboxesField(field));
     }
 
+    function isAssetHubFieldId(fieldId) {
+        if (!fieldId || !assetHubFieldIds || !assetHubFieldIds.length) {
+            return false;
+        }
+        var i;
+        for (i = 0; i < assetHubFieldIds.length; i++) {
+            if (String(assetHubFieldIds[i]) === String(fieldId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function isAssetHubField(field) {
+        if (!field) {
+            return false;
+        }
+        if (isAssetHubFieldId(field.fieldId)) {
+            return true;
+        }
         var custom = schemaCustom(field);
-        return custom.indexOf('asset-cf') >= 0
-            || custom.indexOf('asset-tree') >= 0
-            || custom.indexOf('assetstree') >= 0
-            || custom.indexOf('asset-tree:asset-cf') >= 0;
+        if (custom.indexOf('asset-cf') >= 0
+                || custom.indexOf('asset-tree') >= 0
+                || custom.indexOf('assetstree') >= 0) {
+            return true;
+        }
+        // AssetsHub is GenericTextCFType — only name-match plain string fields.
+        if (hasValidValues(field) || (custom && custom.indexOf('textfield') < 0
+                && custom.indexOf('textarea') < 0 && custom.indexOf('asset') < 0)) {
+            return false;
+        }
+        var name = String(field.name || field.label || '').toLowerCase();
+        return name === 'актив' || name === 'активы' || name === 'asset' || name === 'assets'
+            || name.indexOf('assethub') >= 0 || name.indexOf('asset hub') >= 0;
+    }
+
+    function loadAssetHubFieldIds(done) {
+        if (assetHubFieldIds) {
+            if (done) {
+                done(assetHubFieldIds);
+            }
+            return;
+        }
+        if (done) {
+            assetHubFieldIdsWaiters.push(done);
+        }
+        if (assetHubFieldIdsLoading) {
+            return;
+        }
+        assetHubFieldIdsLoading = true;
+        getJson(assetHubApi('/asset-fields'), function (st, tx) {
+            assetHubFieldIdsLoading = false;
+            var ids = [];
+            if (st >= 200 && st < 300) {
+                try {
+                    var body = JSON.parse(tx) || {};
+                    ids = body.fields || body.values || (Array.isArray(body) ? body : []);
+                } catch (e) {
+                    ids = [];
+                }
+            }
+            assetHubFieldIds = ids;
+            var waiters = assetHubFieldIdsWaiters.splice(0, assetHubFieldIdsWaiters.length);
+            var i;
+            for (i = 0; i < waiters.length; i++) {
+                waiters[i](ids);
+            }
+        });
     }
 
     function isInsightField(field) {
@@ -2988,7 +3074,14 @@
     }
 
     function wireAssetHubPicker(host, projectKey) {
-        var root = host.querySelector('.cp-ah-picker');
+        if (!host) {
+            return;
+        }
+        // wireJiraFields passes the .cp-ah-picker itself — do not look only in descendants.
+        var root = host;
+        if (!(host.className && (' ' + host.className + ' ').indexOf(' cp-ah-picker ') >= 0)) {
+            root = host.querySelector('.cp-ah-picker');
+        }
         if (!root || root.getAttribute('data-wired') === '1') {
             return;
         }
@@ -3003,7 +3096,10 @@
         ensureAssetHubCss();
         var nodes = [];
         var timer = null;
-        var pk = projectKey || root.getAttribute('data-project') || '';
+        var pk = projectKey || root.getAttribute('data-project')
+            || (root.closest && root.closest('[data-project]')
+                && root.closest('[data-project]').getAttribute('data-project'))
+            || '';
 
         function showCard(asset) {
             if (!asset) {
@@ -4075,68 +4171,116 @@
                             fail(err3);
                             return;
                         }
-                        var deskTitle = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
-                        var typeTitle = type ? type.name : ('Тип ' + requestTypeId);
-                        var fieldsHtml = '';
-                        var i;
-                        var hasAttachmentField = false;
-                        for (i = 0; i < fields.length; i++) {
-                            if (fields[i].fieldId === 'attachment') {
-                                hasAttachmentField = true;
-                            }
-                            fieldsHtml += renderJiraField(fields[i]);
-                        }
-                        if (!hasAttachmentField) {
-                            fieldsHtml += renderJiraField({
-                                fieldId: 'attachment',
-                                name: 'Вложение',
-                                displayed: true,
-                                required: false,
-                                jiraSchema: { type: 'array', items: 'attachment' }
-                            });
-                        }
-                        loadLayout(function () {
+                        loadAssetHubFieldIds(function () {
                             if (!isCurrentRoute(seq, 'create')) {
                                 return;
                             }
-                            if (!(window.PortalForm && window.PortalForm.renderCreate)) {
-                                fail('UI портала не загружен');
-                                return;
-                            }
-                            var projectKey = desk ? (desk.projectKey || '') : '';
-                            var formInner = ''
-                                + '<form id="cp-create-form" class="cp-form cp-create-form pf-form" data-desk="'
-                                +   escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId)
-                                + '" data-project="' + escapeHtml(projectKey) + '">'
-                                +   fieldsHtml
-                                +   '<div class="cp-actions pf-actions">'
-                                +     '<button type="submit" class="cp-btn cp-btn-primary">'
-                                +       escapeHtml((portalConfig() || {}).submitLabel || 'Отправить заявку')
-                                +     '</button>'
-                                +     '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
-                                +   '</div>'
-                                +   '<div id="cp-form-status"></div>'
-                                + '</form>';
-                            paintHtml(window.PortalForm.renderCreate({
-                                portal: portalConfig(),
-                                layout: layoutDoc,
-                                userName: userName,
-                                deskId: deskId,
-                                deskTitle: deskTitle,
-                                typeTitle: typeTitle,
-                                fieldsHtml: formInner
-                            }));
-                            var formEl = document.getElementById('cp-create-form');
-                            if (formEl) {
-                                mountDynamic(formEl, fields);
-                                wireJiraFields(formEl, { projectKey: projectKey || formEl.getAttribute('data-project') || '' });
-                                wireDropzones(formEl);
-                                formEl.addEventListener('submit', onCreateSubmit);
-                            }
+                            resolveDeskProjectKey(deskId, desk, function (projectKey) {
+                                if (!isCurrentRoute(seq, 'create')) {
+                                    return;
+                                }
+                                var deskTitle = desk ? (desk.projectName || desk.name) : ('Портал ' + deskId);
+                                var typeTitle = type ? type.name : ('Тип ' + requestTypeId);
+                                var fieldsHtml = '';
+                                var i;
+                                var hasAttachmentField = false;
+                                for (i = 0; i < fields.length; i++) {
+                                    if (fields[i].fieldId === 'attachment') {
+                                        hasAttachmentField = true;
+                                    }
+                                    fieldsHtml += renderJiraField(fields[i]);
+                                }
+                                if (!hasAttachmentField) {
+                                    fieldsHtml += renderJiraField({
+                                        fieldId: 'attachment',
+                                        name: 'Вложение',
+                                        displayed: true,
+                                        required: false,
+                                        jiraSchema: { type: 'array', items: 'attachment' }
+                                    });
+                                }
+                                loadLayout(function () {
+                                    if (!isCurrentRoute(seq, 'create')) {
+                                        return;
+                                    }
+                                    if (!(window.PortalForm && window.PortalForm.renderCreate)) {
+                                        fail('UI портала не загружен');
+                                        return;
+                                    }
+                                    var formInner = ''
+                                        + '<form id="cp-create-form" class="cp-form cp-create-form pf-form" data-desk="'
+                                        +   escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId)
+                                        + '" data-project="' + escapeHtml(projectKey || '') + '">'
+                                        +   fieldsHtml
+                                        +   '<div class="cp-actions pf-actions">'
+                                        +     '<button type="submit" class="cp-btn cp-btn-primary">'
+                                        +       escapeHtml((portalConfig() || {}).submitLabel || 'Отправить заявку')
+                                        +     '</button>'
+                                        +     '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
+                                        +   '</div>'
+                                        +   '<div id="cp-form-status"></div>'
+                                        + '</form>';
+                                    paintHtml(window.PortalForm.renderCreate({
+                                        portal: portalConfig(),
+                                        layout: layoutDoc,
+                                        userName: userName,
+                                        deskId: deskId,
+                                        deskTitle: deskTitle,
+                                        typeTitle: typeTitle,
+                                        fieldsHtml: formInner
+                                    }));
+                                    var formEl = document.getElementById('cp-create-form');
+                                    if (formEl) {
+                                        mountDynamic(formEl, fields);
+                                        wireJiraFields(formEl, {
+                                            projectKey: projectKey || formEl.getAttribute('data-project') || ''
+                                        });
+                                        wireDropzones(formEl);
+                                        formEl.addEventListener('submit', onCreateSubmit);
+                                    }
+                                });
+                            });
                         });
                     });
                 });
             });
+        });
+    }
+
+    function resolveDeskProjectKey(deskId, desk, done) {
+        var pk = desk && (desk.projectKey || desk.projectNameKey) || '';
+        if (pk) {
+            done(pk);
+            return;
+        }
+        if (!deskId) {
+            done('');
+            return;
+        }
+        getJson(assetHubApi('/portals/' + encodeURIComponent(deskId)), function (st, tx) {
+            if (st >= 200 && st < 300) {
+                try {
+                    var body = JSON.parse(tx) || {};
+                    if (body.projectKey) {
+                        done(String(body.projectKey));
+                        return;
+                    }
+                } catch (e) {}
+            }
+            if (desk && desk.projectId) {
+                getJson(api('/rest/api/2/project/' + encodeURIComponent(desk.projectId)), function (st2, tx2) {
+                    if (st2 >= 200 && st2 < 300) {
+                        try {
+                            var project = JSON.parse(tx2) || {};
+                            done(project.key || '');
+                            return;
+                        } catch (e2) {}
+                    }
+                    done('');
+                });
+                return;
+            }
+            done('');
         });
     }
 
@@ -4512,124 +4656,311 @@
                 var title = requestTitle(item, issueKey);
                 var summaryText = requestSummaryText(item);
                 var descriptionText = requestDescriptionText(item);
-                var details = '';
-                details += '<dt>Ключ</dt><dd>' + escapeHtml(item.issueKey || issueKey) + '</dd>';
-                details += '<dt>Статус</dt><dd>' + escapeHtml((item.currentStatus && item.currentStatus.status) || '—') + '</dd>';
-                if (summaryText && summaryText !== title) {
-                    details += '<dt>Тема</dt><dd>' + escapeHtml(summaryText) + '</dd>';
-                }
-                if (item.requestType) {
-                    details += '<dt>Тип</dt><dd>' + escapeHtml(item.requestType.name || '') + '</dd>';
-                }
-                var reporter = item.reporter || null;
-                if (reporter) {
-                    var reporterLabel = reporter.displayName || reporter.name || 'Автор';
-                    details += '<dt>Автор</dt><dd class="cp-person">'
-                        + avatarHtml(authorAvatarUrl(reporter), reporterLabel, 'cp-avatar-inline')
-                        + '<span>' + escapeHtml(reporterLabel) + '</span></dd>';
-                }
-                if (item.createdDate && item.createdDate.friendly) {
-                    details += '<dt>Создано</dt><dd>' + escapeHtml(item.createdDate.friendly) + '</dd>';
-                }
-                var shownFieldIds = {
-                    summary: true,
-                    description: true,
-                    attachment: true
-                };
-                var fieldEntries = requestFieldEntries(item);
-                var i;
-                for (i = 0; i < fieldEntries.length; i++) {
-                    var entry = fieldEntries[i];
-                    if (!entry || !entry.fieldId || shownFieldIds[entry.fieldId]) {
-                        continue;
-                    }
-                    var formatted = formatRequestFieldValue(entry.value);
-                    if (!formatted) {
-                        continue;
-                    }
-                    shownFieldIds[entry.fieldId] = true;
-                    details += '<dt>' + escapeHtml(entry.label || entry.fieldId) + '</dt>';
-                    details += '<dd>' + renderMultilineHtml(formatted) + '</dd>';
-                }
-                for (i = 0; i < rows.length; i++) {
-                    details += '<dt>' + escapeHtml(rows[i].label || rows[i].fieldId || '') + '</dt>';
-                    details += '<dd>' + escapeHtml(rows[i].value || '') + '</dd>';
-                }
-                loadIssueAttachments(issueKey, function (attachmentIndex) {
+                loadAssetHubFieldIds(function () {
                     if (!isCurrentRoute(seq, 'request')) {
                         return;
                     }
-                    loadComments(issueKey, function (comments) {
+                    var attrRows = [];
+                    var assetIds = [];
+                    function pushAttr(label, valueHtml) {
+                        if (!valueHtml) {
+                            return;
+                        }
+                        attrRows.push('<div class="cp-attr-row"><div class="cp-attr-label">'
+                            + escapeHtml(label) + '</div><div class="cp-attr-value">'
+                            + valueHtml + '</div></div>');
+                    }
+                    pushAttr('Статус', escapeHtml((item.currentStatus && item.currentStatus.status) || '—'));
+                    if (summaryText && summaryText !== title && summaryText !== (item.issueKey || issueKey)) {
+                        pushAttr('Тема', escapeHtml(summaryText));
+                    }
+                    if (item.requestType && item.requestType.name) {
+                        pushAttr('Тип', escapeHtml(item.requestType.name));
+                    }
+                    var reporter = item.reporter || null;
+                    if (reporter) {
+                        var reporterLabel = reporter.displayName || reporter.name || 'Автор';
+                        pushAttr('Автор', '<span class="cp-person">'
+                            + avatarHtml(authorAvatarUrl(reporter), reporterLabel, 'cp-avatar-inline')
+                            + '<span>' + escapeHtml(reporterLabel) + '</span></span>');
+                    }
+                    if (item.createdDate && item.createdDate.friendly) {
+                        pushAttr('Создано', escapeHtml(item.createdDate.friendly));
+                    }
+                    var shownFieldIds = {
+                        summary: true,
+                        description: true,
+                        attachment: true
+                    };
+                    var fieldEntries = requestFieldEntries(item);
+                    var i;
+                    for (i = 0; i < fieldEntries.length; i++) {
+                        var entry = fieldEntries[i];
+                        if (!entry || !entry.fieldId || shownFieldIds[entry.fieldId]) {
+                            continue;
+                        }
+                        shownFieldIds[entry.fieldId] = true;
+                        var rawVal = entry.value;
+                        var assetId = extractAssetHubId(rawVal);
+                        if (assetId && (isAssetHubFieldId(entry.fieldId)
+                                || isAssetHubField({ fieldId: entry.fieldId, name: entry.label }))) {
+                            assetIds.push(assetId);
+                            continue;
+                        }
+                        var formatted = formatRequestFieldValue(rawVal);
+                        if (!formatted) {
+                            continue;
+                        }
+                        // Numeric-only value on unknown CF — try as AssetsHub id
+                        if (/^\d+$/.test(formatted) && isAssetHubFieldId(entry.fieldId)) {
+                            assetIds.push(formatted);
+                            continue;
+                        }
+                        pushAttr(entry.label || entry.fieldId, renderMultilineHtml(formatted));
+                    }
+                    for (i = 0; i < rows.length; i++) {
+                        pushAttr(rows[i].label || rows[i].fieldId || '', escapeHtml(rows[i].value || ''));
+                    }
+                    var details = '<div class="cp-attrs">' + attrRows.join('') + '</div>';
+                    if (descriptionText) {
+                        details += '<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>';
+                    }
+                    details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
+                    loadIssueAttachments(issueKey, function (attachmentIndex) {
                         if (!isCurrentRoute(seq, 'request')) {
                             return;
                         }
-                        var commentsHtml = '';
-                        var c;
-                        for (c = 0; c < comments.length; c++) {
-                            var author = comments[c].author || {};
-                            var authorName = author.displayName || author.name || 'Участник';
-                            commentsHtml += ''
-                                + '<div class="cp-comment">'
-                                +   '<div class="cp-comment-head">'
-                                +     avatarHtml(authorAvatarUrl(author), authorName, 'cp-avatar-comment')
-                                +     '<div class="cp-comment-meta">' + escapeHtml(authorName)
-                                +     (comments[c].created && comments[c].created.friendly
-                                    ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
-                                +     '</div>'
-                                +   '</div>'
-                                +   '<div class="cp-comment-body">' + formatCommentBody(comments[c].body || '', attachmentIndex)
-                                +     renderCommentAttachments(comments[c], attachmentIndex) + '</div>'
-                                + '</div>';
-                        }
-                        if (!commentsHtml) {
-                            commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
-                        }
-                        var formHtml = ''
-                            + '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
-                            +   escapeHtml(issueKey) + '" data-desk="'
-                            +   escapeHtml(String(item.serviceDeskId || '')) + '">'
-                            +   '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
-                            +   '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
-                            +   '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
-                            +     fileDropzoneHtml('cp-comment-files', 'attachment',
-                                'Файлы прикрепятся к комментарию.')
-                            +   '</div>'
-                            +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
-                            +   '<div id="cp-comment-status"></div>'
-                            + '</form>';
-                        loadLayout(function () {
+                        loadComments(issueKey, function (comments) {
                             if (!isCurrentRoute(seq, 'request')) {
                                 return;
                             }
-                            if (!(window.PortalForm && window.PortalForm.renderRequest)) {
-                                fail('UI портала не загружен');
-                                return;
+                            var commentsHtml = '';
+                            var c;
+                            for (c = 0; c < comments.length; c++) {
+                                var author = comments[c].author || {};
+                                var authorName = author.displayName || author.name || 'Участник';
+                                commentsHtml += ''
+                                    + '<div class="cp-comment">'
+                                    +   '<div class="cp-comment-head">'
+                                    +     avatarHtml(authorAvatarUrl(author), authorName, 'cp-avatar-comment')
+                                    +     '<div class="cp-comment-meta">' + escapeHtml(authorName)
+                                    +     (comments[c].created && comments[c].created.friendly
+                                        ? ' · ' + escapeHtml(comments[c].created.friendly) : '')
+                                    +     '</div>'
+                                    +   '</div>'
+                                    +   '<div class="cp-comment-body">' + formatCommentBody(comments[c].body || '', attachmentIndex)
+                                    +     renderCommentAttachments(comments[c], attachmentIndex) + '</div>'
+                                    + '</div>';
                             }
-                            var bodyHtml = ''
-                                + '<div class="pf-panel cp-panel cp-detail"><dl>' + details + '</dl></div>'
-                                + '<div class="pf-comments">'
-                                +   '<h2 class="pf-section-title">Комментарии</h2>'
-                                +   commentsHtml
-                                +   formHtml
-                                + '</div>';
-                            paintHtml(window.PortalForm.renderRequest({
-                                portal: portalConfig(),
-                                layout: layoutDoc,
-                                userName: userName,
-                                issueKey: item.issueKey || issueKey,
-                                summary: title,
-                                bodyHtml: bodyHtml
-                            }));
-                            var form = document.getElementById('cp-comment-form');
-                            if (form) {
-                                wireDropzones(form);
-                                form.addEventListener('submit', onCommentSubmit);
+                            if (!commentsHtml) {
+                                commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
                             }
-                            loadRequestSla(issueKey, false);
+                            var formHtml = ''
+                                + '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
+                                +   escapeHtml(issueKey) + '" data-desk="'
+                                +   escapeHtml(String(item.serviceDeskId || '')) + '">'
+                                +   '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
+                                +   '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                                +   '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
+                                +     fileDropzoneHtml('cp-comment-files', 'attachment',
+                                    'Файлы прикрепятся к комментарию.')
+                                +   '</div>'
+                                +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
+                                +   '<div id="cp-comment-status"></div>'
+                                + '</form>';
+                            loadLayout(function () {
+                                if (!isCurrentRoute(seq, 'request')) {
+                                    return;
+                                }
+                                if (!(window.PortalForm && window.PortalForm.renderRequest)) {
+                                    fail('UI портала не загружен');
+                                    return;
+                                }
+                                var bodyHtml = ''
+                                    + '<div class="cp-detail">' + details + '</div>'
+                                    + '<div class="pf-comments">'
+                                    +   '<h2 class="pf-section-title">Комментарии</h2>'
+                                    +   commentsHtml
+                                    +   formHtml
+                                    + '</div>';
+                                paintHtml(window.PortalForm.renderRequest({
+                                    portal: portalConfig(),
+                                    layout: layoutDoc,
+                                    userName: userName,
+                                    issueKey: item.issueKey || issueKey,
+                                    summary: title,
+                                    bodyHtml: bodyHtml
+                                }));
+                                var form = document.getElementById('cp-comment-form');
+                                if (form) {
+                                    wireDropzones(form);
+                                    form.addEventListener('submit', onCommentSubmit);
+                                }
+                                paintRequestAssets(issueKey, item, assetIds);
+                                loadRequestSla(issueKey, false);
+                            });
                         });
                     });
                 });
             });
+        });
+    }
+
+    function extractAssetHubId(value) {
+        if (value == null || value === '') {
+            return '';
+        }
+        if (typeof value === 'number' && isFinite(value)) {
+            return String(Math.floor(value));
+        }
+        if (typeof value === 'string' && /^\d+$/.test(trim(value))) {
+            return trim(value);
+        }
+        if (typeof value === 'object') {
+            if (value.id != null && /^\d+$/.test(String(value.id))) {
+                return String(value.id);
+            }
+            if (value.value != null && /^\d+$/.test(String(value.value))) {
+                return String(value.value);
+            }
+        }
+        return '';
+    }
+
+    function renderAssetHubCardHtml(asset) {
+        if (!asset) {
+            return '';
+        }
+        var meta = [];
+        if (asset.typeName || asset.typeLabel) meta.push(asset.typeName || asset.typeLabel);
+        if (asset.statusLabel || asset.status) meta.push(asset.statusLabel || asset.status);
+        if (asset.place || asset.location) meta.push(asset.place || asset.location);
+        return '<div class="cp-ah-card cp-ah-card-static">'
+            + '<div class="cp-ah-card-title"><span>' + escapeHtml(asset.name || 'Актив') + '</span>'
+            + (asset.objectKey || asset.key
+                ? '<span class="cp-ah-card-key">' + escapeHtml(asset.objectKey || asset.key) + '</span>'
+                : '')
+            + '</div>'
+            + (meta.length ? '<p class="cp-ah-card-meta">' + escapeHtml(meta.join(' · ')) + '</p>' : '')
+            + '</div>';
+    }
+
+    function paintRequestAssets(issueKey, item, assetIds) {
+        var host = document.getElementById('cp-ah-request');
+        if (!host) {
+            return;
+        }
+        ensureAssetHubCss();
+        var ids = [];
+        var seen = {};
+        var i;
+        for (i = 0; i < (assetIds || []).length; i++) {
+            var id = String(assetIds[i] || '');
+            if (/^\d+$/.test(id) && !seen[id]) {
+                seen[id] = true;
+                ids.push(id);
+            }
+        }
+
+        function finish(cards) {
+            if (!cards.length) {
+                host.hidden = true;
+                host.innerHTML = '';
+                return;
+            }
+            host.hidden = false;
+            host.innerHTML = '<div class="cp-ah-request-head">Актив</div>'
+                + '<div class="cp-ah-request-grid">' + cards.join('') + '</div>';
+        }
+
+        function loadByIds(done) {
+            if (!ids.length) {
+                done([]);
+                return;
+            }
+            var pending = ids.length;
+            var cards = [];
+            var j;
+            for (j = 0; j < ids.length; j++) {
+                (function (assetId) {
+                    getJson(assetHubApi('/portal/assets/' + encodeURIComponent(assetId) + '?view=pick'),
+                        function (st, tx) {
+                            if (st >= 200 && st < 300) {
+                                try {
+                                    cards.push(renderAssetHubCardHtml(JSON.parse(tx)));
+                                } catch (e) {
+                                    cards.push(renderAssetHubCardHtml({ id: assetId, name: 'Актив #' + assetId }));
+                                }
+                            }
+                            pending -= 1;
+                            if (pending <= 0) {
+                                done(cards);
+                            }
+                        });
+                })(ids[j]);
+            }
+        }
+
+        function loadByIssue(done) {
+            var issueId = item && (item.issueId || item.id);
+            if (!issueId) {
+                getJson(api('/rest/api/2/issue/' + encodeURIComponent(issueKey) + '?fields=id'),
+                    function (st, tx) {
+                        if (st >= 200 && st < 300) {
+                            try {
+                                var body = JSON.parse(tx) || {};
+                                issueId = body.id;
+                            } catch (e) {}
+                        }
+                        if (!issueId) {
+                            done([]);
+                            return;
+                        }
+                        getJson(assetHubApi('/issues/' + encodeURIComponent(issueId) + '/assets'),
+                            function (st2, tx2) {
+                                var cards = [];
+                                if (st2 >= 200 && st2 < 300) {
+                                    try {
+                                        var list = JSON.parse(tx2) || [];
+                                        if (!Array.isArray(list)) {
+                                            list = list.values || list.assets || [];
+                                        }
+                                        var k;
+                                        for (k = 0; k < list.length; k++) {
+                                            cards.push(renderAssetHubCardHtml(list[k]));
+                                        }
+                                    } catch (e2) {}
+                                }
+                                done(cards);
+                            });
+                    });
+                return;
+            }
+            getJson(assetHubApi('/issues/' + encodeURIComponent(issueId) + '/assets'),
+                function (st, tx) {
+                    var cards = [];
+                    if (st >= 200 && st < 300) {
+                        try {
+                            var list = JSON.parse(tx) || [];
+                            if (!Array.isArray(list)) {
+                                list = list.values || list.assets || [];
+                            }
+                            var k;
+                            for (k = 0; k < list.length; k++) {
+                                cards.push(renderAssetHubCardHtml(list[k]));
+                            }
+                        } catch (e) {}
+                    }
+                    done(cards);
+                });
+        }
+
+        loadByIds(function (cards) {
+            if (cards.length) {
+                finish(cards);
+                return;
+            }
+            loadByIssue(finish);
         });
     }
 

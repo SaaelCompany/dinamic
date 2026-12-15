@@ -14,11 +14,15 @@ import java.io.IOException;
 /**
  * Portal layout document. Supports html-form mode (HTML mockup constructor)
  * and legacy artboard pages.
+ * <p>
+ * Persists a backup copy so a plugin upgrade / Bandana glitch does not wipe
+ * the constructor design.
  */
 @Named
 public class PortalLayoutService {
 
     static final String SETTINGS_KEY = "portal-layout";
+    static final String BACKUP_KEY = "portal-layout-backup";
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final int MAX_JSON = 2000000;
 
@@ -30,14 +34,37 @@ public class PortalLayoutService {
     }
 
     public String getJson() {
-        PluginSettings settings = pluginSettingsFactory.createSettingsForKey(PortalBrandingService.PLUGIN_KEY);
+        PluginSettings settings = pluginSettings();
         Object raw = settings.get(SETTINGS_KEY);
+        if (raw == null || String.valueOf(raw).trim().isEmpty()) {
+            Object legacy = pluginSettingsFactory.createGlobalSettings().get(SETTINGS_KEY);
+            if (legacy != null && String.valueOf(legacy).trim().length() > 0) {
+                settings.put(SETTINGS_KEY, String.valueOf(legacy));
+                raw = legacy;
+            }
+        }
+        if (raw == null || String.valueOf(raw).trim().isEmpty() || isEmptyLayout(String.valueOf(raw))) {
+            Object backup = settings.get(BACKUP_KEY);
+            if (backup != null && !String.valueOf(backup).trim().isEmpty()
+                    && !isEmptyLayout(String.valueOf(backup))) {
+                settings.put(SETTINGS_KEY, String.valueOf(backup));
+                raw = backup;
+            }
+        }
         if (raw == null || String.valueOf(raw).trim().isEmpty() || isEmptyLayout(String.valueOf(raw))) {
             return defaultJson();
         }
         try {
             return ensureShape(String.valueOf(raw));
         } catch (IOException e) {
+            Object backup = settings.get(BACKUP_KEY);
+            if (backup != null && !String.valueOf(backup).trim().isEmpty()) {
+                try {
+                    return ensureShape(String.valueOf(backup));
+                } catch (IOException ignored) {
+                    // fall through
+                }
+            }
             return String.valueOf(raw);
         }
     }
@@ -53,6 +80,9 @@ public class PortalLayoutService {
                 }
             }
             root.put("mode", "html-portal");
+            if (hasAnyPageElements(root)) {
+                root.put("freeform", true);
+            }
             return MAPPER.writeValueAsString(root);
         }
         if (root.get("pages") == null || !root.get("pages").isObject()) {
@@ -75,12 +105,31 @@ public class PortalLayoutService {
                 && page.get("elements").size() > 0;
     }
 
+    private static boolean hasAnyPageElements(ObjectNode root) {
+        if (root == null || root.get("pages") == null || !root.get("pages").isObject()) {
+            return false;
+        }
+        ObjectNode pages = (ObjectNode) root.get("pages");
+        java.util.Iterator<String> names = pages.getFieldNames();
+        while (names.hasNext()) {
+            if (hasElements(pages.get(names.next()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isEmptyLayout(String json) {
         try {
             ObjectNode root = (ObjectNode) MAPPER.readTree(json);
             if (isHtmlPortalMode(root)) {
-                return (root.get("portal") == null || !root.get("portal").isObject())
+                boolean noPortal = (root.get("portal") == null || !root.get("portal").isObject())
                         && (root.get("form") == null || !root.get("form").isObject());
+                if (!noPortal) {
+                    return false;
+                }
+                // Freeform-only docs (pages without portal) are still valid.
+                return !hasAnyPageElements(root);
             }
             if (root.get("pages") == null || !root.get("pages").isObject()) {
                 return true;
@@ -102,8 +151,20 @@ public class PortalLayoutService {
 
     public String saveJson(String body) throws IOException {
         String cleaned = normalize(body);
-        pluginSettingsFactory.createSettingsForKey(PortalBrandingService.PLUGIN_KEY)
-                .put(SETTINGS_KEY, cleaned);
+        PluginSettings settings = pluginSettings();
+        Object previous = settings.get(SETTINGS_KEY);
+        if (previous != null && !String.valueOf(previous).trim().isEmpty()
+                && !isEmptyLayout(String.valueOf(previous))) {
+            settings.put(BACKUP_KEY, String.valueOf(previous));
+        }
+        settings.put(SETTINGS_KEY, cleaned);
+        settings.put(BACKUP_KEY, cleaned);
+        // Mirror into global settings so a key-namespace change after upgrade can recover.
+        try {
+            pluginSettingsFactory.createGlobalSettings().put(SETTINGS_KEY, cleaned);
+        } catch (RuntimeException ignored) {
+            // Best-effort mirror.
+        }
         return cleaned;
     }
 
@@ -129,6 +190,8 @@ public class PortalLayoutService {
             root.put("version", Math.max(5, ver));
             root.put("mode", "html-portal");
             if (root.get("freeform") != null && root.get("freeform").getBooleanValue()) {
+                root.put("freeform", true);
+            } else if (hasAnyPageElements(root)) {
                 root.put("freeform", true);
             }
             if (!root.has("artboardWidth")) {
@@ -173,6 +236,10 @@ public class PortalLayoutService {
         } catch (IOException e) {
             return "{\"version\":4,\"mode\":\"html-portal\",\"portal\":{}}";
         }
+    }
+
+    private PluginSettings pluginSettings() {
+        return pluginSettingsFactory.createSettingsForKey(PortalBrandingService.PLUGIN_KEY);
     }
 
     private static boolean isHtmlPortalMode(ObjectNode root) {

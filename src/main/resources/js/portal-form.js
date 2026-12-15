@@ -634,7 +634,26 @@
     }
 
     function hasFreeform(layout) {
-        return !!(layout && layout.freeform);
+        if (!layout) {
+            return false;
+        }
+        if (layout.freeform) {
+            return true;
+        }
+        // Upgrades sometimes drop the flag while pages stay — keep freeform UI.
+        if (layout.pages && typeof layout.pages === 'object') {
+            var name;
+            for (name in layout.pages) {
+                if (!layout.pages.hasOwnProperty(name)) {
+                    continue;
+                }
+                var page = layout.pages[name];
+                if (page && page.elements && page.elements.length) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     function tileClass(layoutMode) {
