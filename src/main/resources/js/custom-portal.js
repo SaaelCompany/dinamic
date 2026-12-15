@@ -2469,6 +2469,9 @@
         if (isGroupField(field)) {
             return isMultiGroupField(field) ? 'groups' : 'group';
         }
+        if (isInsightField(field)) {
+            return 'insight';
+        }
         if (isLabelsField(field)) {
             return 'labels';
         }
@@ -2523,9 +2526,6 @@
         }
         if (schemaType(field) === 'datetime' || customEndsWith(field, ':datetime')) {
             return 'datetime';
-        }
-        if (isInsightField(field)) {
-            return 'insight';
         }
         // True free-text string / textfield / summary
         if (schemaType(field) === 'string' || schemaType(field) === 'any'
@@ -2613,9 +2613,15 @@
             }
             html += '</div>';
         } else if (kind === 'multi') {
-            // Флажки — только для multicheckboxes; components/versions/multiselect — список.
-            if (isMultiCheckboxesField(field)) {
-                html += '<div class="cp-choices" role="group" aria-label="' + escapeHtml(name) + '">';
+            // Выпадающий мультивыбор: кнопка + чекбоксы (без native <select multiple>).
+            if (valid.length) {
+                html += '<div class="cp-msel" data-msel="1">'
+                    + '<button type="button" class="cp-msel-toggle" id="cp-f-'
+                    + escapeHtml(id) + '" aria-expanded="false">'
+                    + '<span class="cp-msel-label">Выберите…</span>'
+                    + '<span class="cp-msel-caret" aria-hidden="true">▾</span></button>'
+                    + '<div class="cp-msel-panel cp-choices" role="group" hidden aria-label="'
+                    + escapeHtml(name) + '">';
                 var mi;
                 for (mi = 0; mi < valid.length; mi++) {
                     var mv = optionValue(valid[mi]);
@@ -2624,15 +2630,18 @@
                         + escapeHtml(id) + '" value="' + escapeHtml(mv) + '" data-label="'
                         + escapeHtml(ml) + '"/><span>' + escapeHtml(ml) + '</span></label>';
                 }
-                html += '</div>';
+                html += '</div></div>';
             } else {
-                html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
-                    + '" multiple size="' + Math.min(8, Math.max(3, valid.length || 3)) + '">'
-                    + renderSelectOptions(valid, true, '') + '</select>')
-                    + '<p class="cp-help">Удерживайте Ctrl/Cmd для выбора нескольких значений.</p>';
+                html += '<div class="cp-picker" data-picker="labels-multi">'
+                    + wrapInput('<input id="cp-f-' + escapeHtml(id)
+                    + '" class="cp-picker-input" type="text" autocomplete="off"'
+                    + ' placeholder="Введите значение и Enter…"/>')
+                    + '<div class="cp-picker-results" hidden></div>'
+                    + '<div class="cp-picker-chips"></div></div>';
             }
         } else if (kind === 'select') {
-            html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '">'
+            html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" class="cp-select-single">'
                 + renderSelectOptions(valid, field.required, def) + '</select>');
         } else if (kind === 'boolean') {
             html += '<label class="cp-choice"><input type="checkbox" id="cp-f-' + escapeHtml(id)
@@ -2678,10 +2687,18 @@
                 + '" type="url" placeholder="https://…"'
                 + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>');
         } else if (kind === 'insight') {
-            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
-                + '" type="text" placeholder="Ключ или имя объекта Assets/Insight"'
-                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>')
-                + '<p class="cp-help">Поле Assets/Insight: укажите ключ объекта (как в Jira).</p>';
+            var insightMulti = schemaType(field) === 'array'
+                || (schemaCustom(field) && schemaCustom(field).indexOf('multi') >= 0);
+            html += '<div class="cp-picker cp-insight-picker" data-picker="'
+                + (insightMulti ? 'insight-multi' : 'insight') + '" data-field-id="'
+                + escapeHtml(id) + '">'
+                + wrapInput('<input id="cp-f-' + escapeHtml(id)
+                + '" class="cp-picker-input" type="text" autocomplete="off"'
+                + ' placeholder="Начните вводить имя или ключ объекта…"/>')
+                + '<div class="cp-picker-results" hidden></div>'
+                + '<div class="cp-picker-chips"></div>'
+                + '</div>'
+                + '<p class="cp-help">Начните ввод и выберите объект из списка (или Enter — по ключу объекта).</p>';
         } else {
             // string / textfield / summary — однострочная строка
             html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
@@ -2741,7 +2758,7 @@
         });
     }
 
-    function addPickerChip(chips, value, label, multi) {
+    function addPickerChip(chips, value, label, multi, meta) {
         if (!multi) {
             chips.innerHTML = '';
         } else {
@@ -2757,6 +2774,12 @@
         chip.className = 'cp-picker-chip';
         chip.setAttribute('data-value', value);
         chip.setAttribute('data-label', label || value);
+        if (meta && meta.key) {
+            chip.setAttribute('data-key', meta.key);
+        }
+        if (meta && meta.id != null && meta.id !== '') {
+            chip.setAttribute('data-obj-id', String(meta.id));
+        }
         chip.appendChild(document.createTextNode(label || value));
         var remove = document.createElement('button');
         remove.type = 'button';
@@ -2772,6 +2795,61 @@
         chips.appendChild(chip);
     }
 
+    function wireMultiSelect(host) {
+        var root = host.querySelector('.cp-msel') || (host.classList && host.classList.contains('cp-msel') ? host : null);
+        if (!root) {
+            return;
+        }
+        var toggle = root.querySelector('.cp-msel-toggle');
+        var panel = root.querySelector('.cp-msel-panel');
+        var label = root.querySelector('.cp-msel-label');
+        if (!toggle || !panel || !label) {
+            return;
+        }
+
+        function syncLabel() {
+            var checked = panel.querySelectorAll('input[type="checkbox"]:checked');
+            if (!checked.length) {
+                label.textContent = 'Выберите…';
+                label.classList.add('cp-msel-placeholder');
+                return;
+            }
+            label.classList.remove('cp-msel-placeholder');
+            if (checked.length === 1) {
+                label.textContent = checked[0].getAttribute('data-label') || checked[0].value;
+                return;
+            }
+            var names = [];
+            var i;
+            for (i = 0; i < checked.length && i < 2; i++) {
+                names.push(checked[i].getAttribute('data-label') || checked[i].value);
+            }
+            if (checked.length > 2) {
+                label.textContent = names.join(', ') + ' +' + (checked.length - 2);
+            } else {
+                label.textContent = names.join(', ');
+            }
+        }
+
+        function setOpen(open) {
+            panel.hidden = !open;
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            root.classList.toggle('is-open', !!open);
+        }
+
+        toggle.addEventListener('click', function (evt) {
+            evt.preventDefault();
+            setOpen(panel.hidden);
+        });
+        panel.addEventListener('change', syncLabel);
+        document.addEventListener('click', function (evt) {
+            if (!root.contains(evt.target)) {
+                setOpen(false);
+            }
+        });
+        syncLabel();
+    }
+
     function wirePicker(host) {
         var mode = host.getAttribute('data-picker') || 'user';
         var input = host.querySelector('.cp-picker-input');
@@ -2780,7 +2858,11 @@
         if (!input || !results || !chips) {
             return;
         }
-        var multi = mode === 'users' || mode === 'groups';
+        var multi = mode === 'users' || mode === 'groups'
+            || mode === 'insight-multi' || mode === 'labels-multi';
+        var insightMode = mode === 'insight' || mode === 'insight-multi';
+        var labelsMode = mode === 'labels-multi';
+        var fieldId = host.getAttribute('data-field-id') || '';
         var timer = null;
         var seq = 0;
 
@@ -2795,6 +2877,25 @@
                     value: u.name || u.key || '',
                     label: (u.displayName || u.name || '')
                         + (u.emailAddress ? ' (' + u.emailAddress + ')' : '')
+                };
+            }).filter(function (x) { return x.value; });
+        }
+
+        function mapInsightObjects(list) {
+            return (list || []).map(function (o) {
+                var key = o.objectKey || o.key || '';
+                var id = o.id != null ? o.id : (o.objectId != null ? o.objectId : '');
+                var name = o.label || o.name || o.objectAttributeValues
+                    || key || String(id);
+                if (typeof name !== 'string') {
+                    name = key || String(id);
+                }
+                var value = key || String(id);
+                return {
+                    value: value,
+                    label: name + (key && name !== key ? ' (' + key + ')' : ''),
+                    key: key,
+                    id: id
                 };
             }).filter(function (x) { return x.value; });
         }
@@ -2847,36 +2948,129 @@
                 });
         }
 
+        function parseInsightResponse(text) {
+            var body = {};
+            try {
+                body = JSON.parse(text) || {};
+            } catch (e) {
+                return [];
+            }
+            if (Array.isArray(body)) {
+                return mapInsightObjects(body);
+            }
+            if (body.objects) {
+                return mapInsightObjects(body.objects);
+            }
+            if (body.objectEntries) {
+                return mapInsightObjects(body.objectEntries);
+            }
+            if (body.values) {
+                return mapInsightObjects(body.values);
+            }
+            return [];
+        }
+
+        function showInsight(query, done) {
+            var cfMatch = String(fieldId || '').match(/(\d+)/);
+            var cfId = cfMatch ? cfMatch[1] : '';
+            var safe = String(query).replace(/"/g, '');
+            var urls = [];
+            if (cfId) {
+                urls.push('/rest/insight/1.0/customfield/' + cfId + '/objects?query='
+                    + encodeURIComponent(query) + '&maxResults=12');
+                urls.push('/rest/assets/1.0/customfield/' + cfId + '/objects?query='
+                    + encodeURIComponent(query) + '&maxResults=12');
+                urls.push('/rest/insight/1.0/customfield/' + cfId + '/object?query='
+                    + encodeURIComponent(query));
+            }
+            urls.push('/rest/insight/1.0/object/picker?query=' + encodeURIComponent(query)
+                + '&maxObjects=12');
+            urls.push('/rest/assets/1.0/object/picker?query=' + encodeURIComponent(query)
+                + '&maxObjects=12');
+            urls.push('/rest/insight/1.0/aql/objects?aql='
+                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                    + '" OR Key = "' + safe + '"')
+                + '&resultPerPage=12&includeAttributes=false');
+            urls.push('/rest/insight/1.0/iql/objects?iql='
+                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                    + '" OR Key = "' + safe + '" OR objectKey = "' + safe + '"')
+                + '&resultPerPage=12&includeAttributes=false');
+            urls.push('/rest/assets/1.0/aql/objects?aql='
+                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                    + '" OR Key = "' + safe + '"')
+                + '&resultPerPage=12&includeAttributes=false');
+            urls.push('/rest/assets/1.0/iql/objects?iql='
+                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                    + '" OR Key = "' + safe + '" OR objectKey = "' + safe + '"')
+                + '&resultPerPage=12&includeAttributes=false');
+
+            function tryNext(idx) {
+                if (idx >= urls.length) {
+                    done([]);
+                    return;
+                }
+                getJson(api(urls[idx]), function (status, text) {
+                    if (status >= 200 && status < 300) {
+                        var items = parseInsightResponse(text);
+                        if (items.length) {
+                            done(items);
+                            return;
+                        }
+                    }
+                    tryNext(idx + 1);
+                });
+            }
+            tryNext(0);
+        }
+
+        function renderItems(items) {
+            results.innerHTML = '';
+            if (!items.length) {
+                results.innerHTML = '<div class="cp-picker-empty">'
+                    + (insightMode
+                        ? 'Ничего не найдено — Enter, чтобы выбрать введённый ключ'
+                        : 'Ничего не найдено')
+                    + '</div>';
+                results.hidden = false;
+                return;
+            }
+            var i;
+            for (i = 0; i < items.length; i++) {
+                (function (item) {
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'cp-picker-option';
+                    btn.appendChild(document.createTextNode(item.label));
+                    btn.addEventListener('click', function () {
+                        addPickerChip(chips, item.value, item.label, multi, {
+                            key: item.key || '',
+                            id: item.id
+                        });
+                        input.value = '';
+                        hideResults();
+                        input.focus();
+                    });
+                    results.appendChild(btn);
+                })(items[i]);
+            }
+            results.hidden = false;
+        }
+
         function search(query) {
             var my = ++seq;
-            var runner = (mode === 'group' || mode === 'groups') ? showGroups : showUsers;
+            var runner;
+            if (insightMode) {
+                runner = showInsight;
+            } else if (mode === 'group' || mode === 'groups') {
+                runner = showGroups;
+            } else {
+                runner = showUsers;
+            }
             runner(query, function (items) {
                 if (my !== seq) {
                     return;
                 }
-                results.innerHTML = '';
-                if (!items.length) {
-                    results.innerHTML = '<div class="cp-picker-empty">Ничего не найдено</div>';
-                    results.hidden = false;
-                    return;
-                }
-                var i;
-                for (i = 0; i < items.length; i++) {
-                    (function (item) {
-                        var btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'cp-picker-option';
-                        btn.appendChild(document.createTextNode(item.label));
-                        btn.addEventListener('click', function () {
-                            addPickerChip(chips, item.value, item.label, multi);
-                            input.value = '';
-                            hideResults();
-                            input.focus();
-                        });
-                        results.appendChild(btn);
-                    })(items[i]);
-                }
-                results.hidden = false;
+                renderItems(items);
             });
         }
 
@@ -2885,7 +3079,15 @@
             if (timer) {
                 clearTimeout(timer);
             }
-            if (q.length < 2) {
+            if (labelsMode) {
+                hideResults();
+                return;
+            }
+            if (q.length < 1 && insightMode) {
+                hideResults();
+                return;
+            }
+            if (q.length < 2 && !insightMode) {
                 hideResults();
                 return;
             }
@@ -2895,6 +3097,26 @@
         });
         input.addEventListener('keydown', function (evt) {
             if (evt.key === 'Escape') {
+                hideResults();
+                return;
+            }
+            if (labelsMode && (evt.key === 'Enter' || evt.key === ',')) {
+                evt.preventDefault();
+                var raw = trim(input.value).replace(/,$/, '');
+                if (raw) {
+                    addPickerChip(chips, raw, raw, true);
+                    input.value = '';
+                }
+                hideResults();
+                return;
+            }
+            if (insightMode && evt.key === 'Enter') {
+                evt.preventDefault();
+                var typed = trim(input.value);
+                if (typed) {
+                    addPickerChip(chips, typed, typed, multi, { key: typed });
+                    input.value = '';
+                }
                 hideResults();
             }
         });
@@ -2914,6 +3136,10 @@
         for (i = 0; i < cascadeFields.length; i++) {
             wireCascade(cascadeFields[i]);
         }
+        var msels = formEl.querySelectorAll('.cp-msel');
+        for (i = 0; i < msels.length; i++) {
+            wireMultiSelect(msels[i]);
+        }
         var pickers = formEl.querySelectorAll('.cp-picker');
         for (i = 0; i < pickers.length; i++) {
             wirePicker(pickers[i]);
@@ -2931,6 +3157,46 @@
             return null;
         }
         return multi ? out : out[0];
+    }
+
+    function readInsightValues(host, multi) {
+        var chips = host.querySelectorAll('.cp-picker-chip[data-value]');
+        var out = [];
+        var i;
+        for (i = 0; i < chips.length; i++) {
+            var chip = chips[i];
+            var key = chip.getAttribute('data-key') || chip.getAttribute('data-value');
+            var objId = chip.getAttribute('data-obj-id');
+            var item = {};
+            if (key) {
+                item.key = key;
+            }
+            if (objId) {
+                item.id = objId;
+            }
+            if (!item.key && !item.id) {
+                continue;
+            }
+            out.push(item);
+        }
+        if (!out.length) {
+            return null;
+        }
+        // Insight CF accepts array for both single and multi object fields.
+        return multi ? out : out;
+    }
+
+    function readChipOptionValues(host) {
+        var chips = host.querySelectorAll('.cp-picker-chip[data-value]');
+        var out = [];
+        var i;
+        for (i = 0; i < chips.length; i++) {
+            out.push({
+                id: chips[i].getAttribute('data-value'),
+                value: chips[i].getAttribute('data-label') || chips[i].getAttribute('data-value')
+            });
+        }
+        return out;
     }
 
     function readJiraValues(formEl) {
@@ -2986,29 +3252,34 @@
                 continue;
             }
 
-            if (kind === 'multi') {
-                var multiSelect = host.querySelector('select[multiple]');
-                var list = [];
-                if (multiSelect) {
-                    var oi;
-                    for (oi = 0; oi < multiSelect.options.length; oi++) {
-                        if (multiSelect.options[oi].selected && multiSelect.options[oi].value) {
-                            list.push({
-                                id: multiSelect.options[oi].value,
-                                value: multiSelect.options[oi].text || multiSelect.options[oi].value
-                            });
-                        }
+            if (kind === 'insight') {
+                var insightPicker = host.querySelector('.cp-picker');
+                if (insightPicker) {
+                    var insightMulti = (insightPicker.getAttribute('data-picker') || '') === 'insight-multi';
+                    var insightVal = readInsightValues(insightPicker, insightMulti);
+                    if (insightVal) {
+                        values[id] = insightVal;
                     }
-                } else {
-                    var checks = host.querySelectorAll('.cp-choices input[type="checkbox"]');
-                    var c;
-                    for (c = 0; c < checks.length; c++) {
-                        if (checks[c].checked && checks[c].value) {
-                            list.push({
-                                id: checks[c].value,
-                                value: checks[c].getAttribute('data-label') || checks[c].value
-                            });
-                        }
+                }
+                continue;
+            }
+
+            if (kind === 'multi') {
+                var list = [];
+                var checks = host.querySelectorAll('.cp-msel .cp-choices input[type="checkbox"], .cp-choices input[type="checkbox"]');
+                var c;
+                for (c = 0; c < checks.length; c++) {
+                    if (checks[c].checked && checks[c].value) {
+                        list.push({
+                            id: checks[c].value,
+                            value: checks[c].getAttribute('data-label') || checks[c].value
+                        });
+                    }
+                }
+                if (!list.length) {
+                    var chipPicker = host.querySelector('.cp-picker');
+                    if (chipPicker) {
+                        list = readChipOptionValues(chipPicker);
                     }
                 }
                 if (list.length) {
