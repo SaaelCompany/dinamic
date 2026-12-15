@@ -37,7 +37,7 @@
             version: 5,
             mode: 'html-portal',
             freeform: true,
-            artboardWidth: 720,
+            artboardWidth: 960,
             artboardHeight: 900,
             portal: portal,
             pages: {}
@@ -138,17 +138,21 @@
                     layout.pages[names[i]] = {
                         elements: window.PortalForm.defaultPageElements(names[i], portal)
                     };
+                } else {
+                    layout.pages[names[i]].elements = window.PortalForm.migrateNavElements(
+                        layout.pages[names[i]].elements, names[i], portal);
                 }
             }
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;
             if (!layout.artboardWidth) {
-                layout.artboardWidth = Number(portal.cardMaxWidth || 720) || 720;
+                layout.artboardWidth = Number(portal.cardMaxWidth || 960) || 960;
             }
             if (!layout.artboardHeight) {
                 layout.artboardHeight = 900;
             }
+            if (layout.autoBoardHeight == null) layout.autoBoardHeight = true;
         }
 
         function elements() {
@@ -243,9 +247,9 @@
                 { t: 'text', label: 'Текст' },
                 { t: 'image', label: 'Картинка' },
                 { t: 'button', label: 'Кнопка' },
-                { t: 'panel', label: 'Панель' },
-                { t: 'brand', label: 'Бренд' },
-                { t: 'nav', label: 'Навигация' }
+                { t: 'navButton', label: 'Кнопка меню' },
+                { t: 'panel', label: 'Панель / подложка' },
+                { t: 'brand', label: 'Бренд' }
             ];
             var html = '';
             var i;
@@ -270,24 +274,37 @@
                 type: type,
                 x: 80,
                 y: 80 + els.length * 12,
-                w: type === 'image' ? 240 : 320,
-                h: type === 'heading' ? 48 : (type === 'nav' ? 44 : 80),
+                h: type === 'heading' ? 48 : (type === 'navButton' || type === 'button' ? 40 : 80),
+                w: type === 'image' ? 240 : (type === 'navButton' ? 140 : (type === 'button' ? 180 : 320)),
                 z: 100 + els.length,
                 locked: false,
                 hidden: false,
                 name: type,
                 props: {
                     text: type === 'heading' ? 'Новый заголовок'
-                        : (type === 'text' ? 'Новый текст' : (type === 'button' ? 'Кнопка' : '')),
-                    fontSize: type === 'heading' ? 28 : 16,
-                    fontWeight: type === 'heading' ? 700 : 500,
-                    color: '#0f172a',
-                    align: 'left',
-                    background: type === 'panel' ? '#ffffff' : 'transparent',
-                    borderRadius: type === 'button' ? 999 : 12,
+                        : (type === 'text' ? 'Новый текст'
+                            : (type === 'button' || type === 'navButton' ? 'Кнопка' : '')),
+                    fontSize: type === 'heading' ? 28 : 14,
+                    fontWeight: type === 'heading' ? 700 : 600,
+                    color: type === 'navButton' || type === 'button' ? '#ffffff' : '#0f172a',
+                    align: type === 'navButton' || type === 'button' ? 'center' : 'left',
+                    background: type === 'panel' ? '#ffffff' : (type === 'navButton' ? '#0047BB' : 'transparent'),
+                    useGradient: type === 'button' || type === 'navButton',
+                    gradientFrom: portal.accentFrom || '#0047BB',
+                    gradientTo: portal.accentTo || '#0097D2',
+                    gradientAngle: 90,
+                    borderRadius: (type === 'button' || type === 'navButton') ? 999 : 12,
                     padding: 8,
                     src: '',
-                    href: '#/'
+                    href: type === 'navButton' ? '#/' : '#/',
+                    navKey: type === 'navButton' ? 'home' : '',
+                    layout: 'list',
+                    autoHeight: true,
+                    tileRadius: 16,
+                    tileGap: 10,
+                    tileBg: '#ffffff',
+                    tileBorder: '1px solid #e2e8f0',
+                    columns: 2
                 }
             };
             els.push(el);
@@ -314,26 +331,48 @@
                     + esc(els[i].name || els[i].type) + '</button>';
             }
             host.innerHTML = ''
+                + '<h3>Холст</h3>'
+                + '<div class="pd-presets" id="pf-presets">'
+                +   '<button type="button" class="aui-button" data-w="720">720</button>'
+                +   '<button type="button" class="aui-button" data-w="960">960</button>'
+                +   '<button type="button" class="aui-button" data-w="1200">1200</button>'
+                +   '<button type="button" class="aui-button" data-w="1440">1440</button>'
+                + '</div>'
+                + field('Ширина (px)', '<input class="pd-input" type="number" id="pf-board-w" min="420" max="2000" value="'
+                    + esc(layout.artboardWidth || 720) + '"/>')
+                + field('Мин. высота (px)', '<input class="pd-input" type="number" id="pf-board-h" min="400" max="4000" value="'
+                    + esc(layout.artboardHeight || 900) + '"/>')
+                + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
+                    + (layout.autoBoardHeight === false ? '' : ' checked') + '/> Авто-высота под контент</label>'
+                + field('Скругление подложки', '<input class="pd-input" type="number" id="pf-board-radius" value="'
+                    + esc(layout.boardRadius != null ? layout.boardRadius : 28) + '"/>')
+                + field('Фон подложки', '<input class="pd-input" id="pf-board-bg" value="'
+                    + esc(layout.boardBackground || portal.cardBg || '#ffffff') + '"/>')
+                + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
+                    + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент подложки</label>'
+                + field('Градиент от', '<input class="pd-input" type="color" id="pf-board-gfrom" value="'
+                    + esc(layout.boardGradientFrom || '#ffffff') + '"/>')
+                + field('Градиент до', '<input class="pd-input" type="color" id="pf-board-gto" value="'
+                    + esc(layout.boardGradientTo || '#f0f5fc') + '"/>')
+                + field('Угол градиента', '<input class="pd-input" type="number" id="pf-board-gangle" value="'
+                    + esc(layout.boardGradientAngle != null ? layout.boardGradientAngle : 160) + '"/>')
                 + '<h3>Бренд / тема</h3>'
                 + field('Текст логотипа', '<input class="pd-input" id="pf-logo-text" value="'
                     + esc(portal.logoText || '') + '"/>')
                 + field('Акцент', '<input class="pd-input" id="pf-logo-accent" value="'
                     + esc(portal.logoAccent || '') + '"/>')
-                + field('URL логотипа', '<input class="pd-input" id="pf-logo-url" value="'
+                + field('URL / data логотипа', '<input class="pd-input" id="pf-logo-url" value="'
                     + esc(portal.logoUrl || '') + '"/>')
+                + field('Загрузить логотип', '<input class="pd-input" type="file" id="pf-logo-file" accept="image/*"/>')
                 + field('Цвет 1', '<input class="pd-input" type="color" id="pf-accent-from" value="'
                     + esc(portal.accentFrom || '#0047BB') + '"/>')
                 + field('Цвет 2', '<input class="pd-input" type="color" id="pf-accent-to" value="'
                     + esc(portal.accentTo || '#0097D2') + '"/>')
-                + field('Фон страницы', '<input class="pd-input" id="pf-page-bg" value="'
+                + field('Фон страницы (CSS)', '<input class="pd-input" id="pf-page-bg" value="'
                     + esc(portal.pageBg || '') + '"/>')
-                + field('Ширина холста', '<input class="pd-input" type="number" id="pf-board-w" value="'
-                    + esc(layout.artboardWidth || 720) + '"/>')
-                + field('Высота холста', '<input class="pd-input" type="number" id="pf-board-h" value="'
-                    + esc(layout.artboardHeight || 900) + '"/>')
                 + field('Шрифт темы', '<input class="pd-input" id="pf-font-family" value="'
                     + esc(portal.fontFamily || 'Montserrat') + '"/>')
-                + field('Свой CSS', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="5">'
+                + field('Свой CSS', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="4">'
                     + esc(portal.customCss || '') + '</textarea>')
                 + '<h3>Слои страницы</h3>'
                 + '<div class="pd-layer-list">' + layers + '</div>'
@@ -357,12 +396,52 @@
             if (refresh) {
                 refresh.addEventListener('click', loadJsmData);
             }
+            var presets = document.getElementById('pf-presets');
+            if (presets) {
+                presets.onclick = function (evt) {
+                    var b = evt.target.closest ? evt.target.closest('[data-w]') : null;
+                    if (!b) return;
+                    document.getElementById('pf-board-w').value = b.getAttribute('data-w');
+                    onThemeEdit();
+                };
+            }
+            var logoFile = document.getElementById('pf-logo-file');
+            if (logoFile) {
+                logoFile.addEventListener('change', function () {
+                    readImageFile(logoFile.files && logoFile.files[0], function (dataUrl) {
+                        portal.logoUrl = dataUrl;
+                        document.getElementById('pf-logo-url').value = dataUrl.slice(0, 64) + '…';
+                        dirty = true;
+                        setStatus('Логотип загружен (data URL). Сохраните.');
+                        renderCanvas();
+                    });
+                });
+            }
+        }
+
+        function readImageFile(file, done) {
+            if (!file) return;
+            if (file.size > 450000) {
+                setStatus('Файл слишком большой (макс ~450 КБ). Сожмите изображение.');
+                return;
+            }
+            var reader = new FileReader();
+            reader.onload = function () {
+                done(String(reader.result || ''));
+            };
+            reader.onerror = function () {
+                setStatus('Не удалось прочитать файл');
+            };
+            reader.readAsDataURL(file);
         }
 
         function onThemeEdit() {
             portal.logoText = document.getElementById('pf-logo-text').value;
             portal.logoAccent = document.getElementById('pf-logo-accent').value;
-            portal.logoUrl = document.getElementById('pf-logo-url').value;
+            var logoUrlVal = document.getElementById('pf-logo-url').value;
+            if (logoUrlVal && logoUrlVal.indexOf('…') < 0) {
+                portal.logoUrl = logoUrlVal;
+            }
             portal.accentFrom = document.getElementById('pf-accent-from').value;
             portal.accentTo = document.getElementById('pf-accent-to').value;
             portal.pageBg = document.getElementById('pf-page-bg').value;
@@ -370,7 +449,16 @@
             portal.customCss = document.getElementById('pf-custom-css').value;
             layout.artboardWidth = Number(document.getElementById('pf-board-w').value) || 720;
             layout.artboardHeight = Number(document.getElementById('pf-board-h').value) || 900;
+            layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
+            layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
+            layout.boardBackground = document.getElementById('pf-board-bg').value;
+            layout.boardUseGradient = document.getElementById('pf-board-grad').checked;
+            layout.boardGradientFrom = document.getElementById('pf-board-gfrom').value;
+            layout.boardGradientTo = document.getElementById('pf-board-gto').value;
+            layout.boardGradientAngle = Number(document.getElementById('pf-board-gangle').value) || 160;
             portal.cardMaxWidth = String(layout.artboardWidth);
+            portal.cardRadius = String(layout.boardRadius);
+            portal.cardBg = layout.boardBackground || portal.cardBg;
             layout.portal = portal;
             dirty = true;
             setStatus('Есть несохранённые изменения');
@@ -487,6 +575,31 @@
                         + '</div>';
                 }
             }
+            fitBoardToContent();
+        }
+
+        function fitBoardToContent() {
+            if (layout.autoBoardHeight === false) return;
+            var board = document.querySelector('#pd-canvas .pf-free-board');
+            if (!board) return;
+            var layers = board.querySelectorAll('.pf-layer');
+            var max = 0;
+            var i;
+            for (i = 0; i < layers.length; i++) {
+                var top = layers[i].offsetTop || 0;
+                var h = layers[i].offsetHeight || 0;
+                max = Math.max(max, top + h);
+            }
+            var need = Math.max(Number(layout.artboardHeight || 900), max + 40);
+            board.style.minHeight = need + 'px';
+            // grow board panel layer if any
+            var els = elements();
+            for (i = 0; i < els.length; i++) {
+                if (els[i].props && els[i].props.isBoard) {
+                    els[i].h = need;
+                    els[i].w = Number(layout.artboardWidth || 720);
+                }
+            }
         }
 
         function bindCanvas() {
@@ -600,10 +713,12 @@
         function onPointerUp() {
             if (drag) {
                 setStatus('Есть несохранённые изменения');
+                fitBoardToContent();
                 renderInspector();
             }
             drag = null;
         }
+
 
         function renderInspector() {
             var host = document.getElementById('pd-inspector');
@@ -613,49 +728,122 @@
                 return;
             }
             var p = el.props || (el.props = {});
-            host.innerHTML = ''
+            var isList = el.type === 'projectList' || el.type === 'typeList' || el.type === 'requestList';
+            var isBtn = el.type === 'button' || el.type === 'navButton';
+            var html = ''
                 + '<h3>' + esc(el.name || el.type) + '</h3>'
                 + field('Имя слоя', '<input class="pd-input" id="el-name" value="' + esc(el.name || '') + '"/>')
                 + field('X', '<input class="pd-input" type="number" id="el-x" value="' + esc(el.x) + '"/>')
                 + field('Y', '<input class="pd-input" type="number" id="el-y" value="' + esc(el.y) + '"/>')
                 + field('Ширина', '<input class="pd-input" type="number" id="el-w" value="' + esc(el.w) + '"/>')
-                + field('Высота', '<input class="pd-input" type="number" id="el-h" value="' + esc(el.h) + '"/>')
-                + field('Текст', '<textarea class="pd-input pd-textarea" id="el-text" rows="3">'
+                + field('Высота / мин. высота', '<input class="pd-input" type="number" id="el-h" value="' + esc(el.h) + '"/>')
+                + field('Текст', '<textarea class="pd-input pd-textarea" id="el-text" rows="2">'
                     + esc(p.text || '') + '</textarea>')
                 + field('Размер шрифта', '<input class="pd-input" type="number" id="el-fs" value="'
                     + esc(p.fontSize != null ? p.fontSize : 16) + '"/>')
                 + field('Начертание', '<select class="pd-input" id="el-fw">'
-                    + '<option value="400"' + (String(p.fontWeight) === '400' ? ' selected' : '') + '>Regular</option>'
-                    + '<option value="500"' + (String(p.fontWeight) === '500' ? ' selected' : '') + '>Medium</option>'
-                    + '<option value="600"' + (String(p.fontWeight) === '600' ? ' selected' : '') + '>Semibold</option>'
-                    + '<option value="700"' + (String(p.fontWeight || 700) === '700' ? ' selected' : '') + '>Bold</option>'
+                    + opt(400, p.fontWeight, 'Regular') + opt(500, p.fontWeight, 'Medium')
+                    + opt(600, p.fontWeight, 'Semibold') + opt(700, p.fontWeight || 700, 'Bold')
                     + '</select>')
                 + field('Шрифт', '<input class="pd-input" id="el-ff" value="'
                     + esc(p.fontFamily || portal.fontFamily || 'Montserrat') + '"/>')
                 + field('Цвет текста', '<input class="pd-input" type="color" id="el-color" value="'
-                    + esc((p.color || '#0f172a').indexOf('#') === 0 ? p.color : '#0f172a') + '"/>')
+                    + esc(colorOr(p.color, '#0f172a')) + '"/>')
                 + field('Выравнивание', '<select class="pd-input" id="el-align">'
-                    + '<option value="left"' + (p.align === 'left' ? ' selected' : '') + '>Слева</option>'
-                    + '<option value="center"' + (p.align === 'center' ? ' selected' : '') + '>По центру</option>'
-                    + '<option value="right"' + (p.align === 'right' ? ' selected' : '') + '>Справа</option>'
+                    + '<option value="left"' + sel(p.align, 'left') + '>Слева</option>'
+                    + '<option value="center"' + sel(p.align, 'center') + '>По центру</option>'
+                    + '<option value="right"' + sel(p.align, 'right') + '>Справа</option>'
                     + '</select>')
-                + field('Фон', '<input class="pd-input" id="el-bg" value="' + esc(p.background || '') + '"/>')
-                + field('Скругление', '<input class="pd-input" type="number" id="el-radius" value="'
+                + field('Скругление (px)', '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
                     + esc(p.borderRadius != null ? p.borderRadius : 0) + '"/>')
-                + field('URL картинки', '<input class="pd-input" id="el-src" value="' + esc(p.src || '') + '"/>')
-                + field('Ссылка кнопки', '<input class="pd-input" id="el-href" value="' + esc(p.href || '') + '"/>')
-                + '<div class="pd-insp-actions">'
+                + field('Фон (CSS / #hex)', '<input class="pd-input" id="el-bg" value="' + esc(p.background || '') + '"/>')
+                + '<label class="pd-check"><input type="checkbox" id="el-grad"'
+                    + (p.useGradient ? ' checked' : '') + '/> Градиент фона</label>'
+                + field('Градиент от', '<input class="pd-input" type="color" id="el-gfrom" value="'
+                    + esc(colorOr(p.gradientFrom, portal.accentFrom || '#0047BB')) + '"/>')
+                + field('Градиент до', '<input class="pd-input" type="color" id="el-gto" value="'
+                    + esc(colorOr(p.gradientTo, portal.accentTo || '#0097D2')) + '"/>')
+                + field('Угол градиента', '<input class="pd-input" type="number" id="el-gangle" value="'
+                    + esc(p.gradientAngle != null ? p.gradientAngle : 135) + '"/>')
+                + field('Ссылка', '<input class="pd-input" id="el-href" value="' + esc(p.href || '') + '"/>');
+
+            if (el.type === 'navButton') {
+                html += field('Ключ nav (home/requests/profile)', '<input class="pd-input" id="el-navkey" value="'
+                    + esc(p.navKey || '') + '"/>')
+                    + field('Фон неактивной', '<input class="pd-input" id="el-inact-bg" value="'
+                        + esc(p.inactiveBackground || '#eef2f7') + '"/>')
+                    + field('Цвет неактивной', '<input class="pd-input" type="color" id="el-inact-color" value="'
+                        + esc(colorOr(p.inactiveColor, '#334155')) + '"/>');
+            }
+            if (el.type === 'image' || el.type === 'brand') {
+                html += field('URL / data картинки', '<input class="pd-input" id="el-src" value="'
+                    + esc(p.src || portal.logoUrl || '') + '"/>')
+                    + field('Загрузить изображение', '<input class="pd-input" type="file" id="el-file" accept="image/*"/>');
+            } else {
+                html += field('URL картинки (если нужна)', '<input class="pd-input" id="el-src" value="'
+                    + esc(p.src || '') + '"/>')
+                    + field('Загрузить файл', '<input class="pd-input" type="file" id="el-file" accept="image/*"/>');
+            }
+            if (isList) {
+                html += '<h3>Дизайн списка</h3>'
+                    + field('Вид', '<select class="pd-input" id="el-layout">'
+                        + '<option value="list"' + sel(p.layout || 'list', 'list') + '>Список</option>'
+                        + '<option value="grid"' + sel(p.layout, 'grid') + '>Сетка</option>'
+                        + '<option value="cards"' + sel(p.layout, 'cards') + '>Карточки</option>'
+                        + '</select>')
+                    + field('Колонки (сетка/карточки)', '<input class="pd-input" type="number" id="el-cols" min="1" max="4" value="'
+                        + esc(p.columns || 2) + '"/>')
+                    + field('Отступ между плитками', '<input class="pd-input" type="number" id="el-gap" value="'
+                        + esc(p.tileGap != null ? p.tileGap : 10) + '"/>')
+                    + field('Скругление плитки', '<input class="pd-input" type="number" id="el-tile-radius" value="'
+                        + esc(p.tileRadius != null ? p.tileRadius : 16) + '"/>')
+                    + field('Фон плитки', '<input class="pd-input" id="el-tile-bg" value="'
+                        + esc(p.tileBg || '#ffffff') + '"/>')
+                    + field('Рамка плитки', '<input class="pd-input" id="el-tile-border" value="'
+                        + esc(p.tileBorder || '1px solid #e2e8f0') + '"/>')
+                    + '<label class="pd-check"><input type="checkbox" id="el-auto"'
+                        + (p.autoHeight === false ? '' : ' checked') + '/> Авто-высота под элементы</label>';
+            } else {
+                html += '<input type="hidden" id="el-layout" value="' + esc(p.layout || 'list') + '"/>'
+                    + '<input type="hidden" id="el-cols" value="' + esc(p.columns || 2) + '"/>'
+                    + '<input type="hidden" id="el-gap" value="' + esc(p.tileGap != null ? p.tileGap : 10) + '"/>'
+                    + '<input type="hidden" id="el-tile-radius" value="' + esc(p.tileRadius != null ? p.tileRadius : 16) + '"/>'
+                    + '<input type="hidden" id="el-tile-bg" value="' + esc(p.tileBg || '#ffffff') + '"/>'
+                    + '<input type="hidden" id="el-tile-border" value="' + esc(p.tileBorder || '') + '"/>'
+                    + '<input type="hidden" id="el-auto" value="1"/>';
+            }
+            if (!document.getElementById) { /* noop */ }
+            html += '<div class="pd-insp-actions">'
                 +   '<button type="button" class="aui-button" id="el-front">На передний план</button>'
                 +   '<button type="button" class="aui-button" id="el-hide">'
                 +     (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
                 +   '<button type="button" class="aui-button" id="el-del">Удалить</button>'
                 + '</div>';
+            host.innerHTML = html;
 
             var nodes = host.querySelectorAll('input, textarea, select');
             var i;
             for (i = 0; i < nodes.length; i++) {
+                if (nodes[i].type === 'file') continue;
                 nodes[i].addEventListener('input', applyInspector);
                 nodes[i].addEventListener('change', applyInspector);
+            }
+            var file = document.getElementById('el-file');
+            if (file) {
+                file.addEventListener('change', function () {
+                    readImageFile(file.files && file.files[0], function (dataUrl) {
+                        el.props = el.props || {};
+                        el.props.src = dataUrl;
+                        if (el.type === 'brand') {
+                            portal.logoUrl = dataUrl;
+                        }
+                        var src = document.getElementById('el-src');
+                        if (src) src.value = dataUrl.slice(0, 48) + '…';
+                        dirty = true;
+                        setStatus('Изображение загружено. Сохраните.');
+                        renderCanvas();
+                    });
+                });
             }
             document.getElementById('el-front').onclick = function () {
                 el.z = maxZ() + 1;
@@ -669,8 +857,7 @@
                 renderInspector();
             };
             document.getElementById('el-del').onclick = function () {
-                var els = elements();
-                layout.pages[pageId].elements = els.filter(function (item) {
+                layout.pages[pageId].elements = elements().filter(function (item) {
                     return item.id !== el.id;
                 });
                 selectedId = null;
@@ -679,6 +866,18 @@
                 renderCanvas();
                 renderInspector();
             };
+        }
+
+        function opt(val, current, label) {
+            return '<option value="' + val + '"' + (String(current) === String(val) ? ' selected' : '') + '>'
+                + label + '</option>';
+        }
+        function sel(current, val) {
+            return String(current) === String(val) ? ' selected' : '';
+        }
+        function colorOr(value, fallback) {
+            var v = value || fallback || '#000000';
+            return v.indexOf('#') === 0 ? v : fallback;
         }
 
         function maxZ() {
@@ -691,11 +890,10 @@
             return z;
         }
 
+
         function applyInspector() {
             var el = findEl(selectedId);
-            if (!el) {
-                return;
-            }
+            if (!el) return;
             el.name = document.getElementById('el-name').value;
             el.x = Number(document.getElementById('el-x').value) || 0;
             el.y = Number(document.getElementById('el-y').value) || 0;
@@ -708,17 +906,44 @@
             el.props.fontFamily = document.getElementById('el-ff').value;
             el.props.color = document.getElementById('el-color').value;
             el.props.align = document.getElementById('el-align').value;
+            el.props.borderRadius = Number(document.getElementById('el-radius').value);
+            if (isNaN(el.props.borderRadius)) el.props.borderRadius = 0;
             el.props.background = document.getElementById('el-bg').value;
-            el.props.borderRadius = Number(document.getElementById('el-radius').value) || 0;
-            el.props.src = document.getElementById('el-src').value;
+            el.props.useGradient = document.getElementById('el-grad').checked;
+            el.props.gradientFrom = document.getElementById('el-gfrom').value;
+            el.props.gradientTo = document.getElementById('el-gto').value;
+            el.props.gradientAngle = Number(document.getElementById('el-gangle').value) || 135;
             el.props.href = document.getElementById('el-href').value;
-            // sync portal text fields from key layers
-            if (el.type === 'heading' && pageId === 'home') {
-                portal.homeTitle = el.props.text;
+            var srcEl = document.getElementById('el-src');
+            if (srcEl && srcEl.value.indexOf('…') < 0) {
+                el.props.src = srcEl.value;
             }
-            if (el.type === 'text' && pageId === 'home') {
-                portal.homeSubtitle = el.props.text;
+            var navKey = document.getElementById('el-navkey');
+            if (navKey) el.props.navKey = navKey.value;
+            var inactBg = document.getElementById('el-inact-bg');
+            if (inactBg) el.props.inactiveBackground = inactBg.value;
+            var inactColor = document.getElementById('el-inact-color');
+            if (inactColor) el.props.inactiveColor = inactColor.value;
+            var layoutEl = document.getElementById('el-layout');
+            if (layoutEl) el.props.layout = layoutEl.value || 'list';
+            var cols = document.getElementById('el-cols');
+            if (cols) el.props.columns = Number(cols.value) || 2;
+            var gap = document.getElementById('el-gap');
+            if (gap) el.props.tileGap = Number(gap.value) || 0;
+            var tr = document.getElementById('el-tile-radius');
+            if (tr) el.props.tileRadius = Number(tr.value) || 0;
+            var tb = document.getElementById('el-tile-bg');
+            if (tb) el.props.tileBg = tb.value;
+            var tborder = document.getElementById('el-tile-border');
+            if (tborder) el.props.tileBorder = tborder.value;
+            var auto = document.getElementById('el-auto');
+            if (auto && auto.type === 'checkbox') {
+                el.props.autoHeight = auto.checked;
             }
+            if (el.type === 'heading' && pageId === 'home') portal.homeTitle = el.props.text;
+            if (el.type === 'text' && pageId === 'home') portal.homeSubtitle = el.props.text;
+            if (el.type === 'navButton' && el.props.navKey === 'home') portal.navProjects = el.props.text;
+            if (el.type === 'navButton' && el.props.navKey === 'requests') portal.navRequests = el.props.text;
             dirty = true;
             setStatus('Есть несохранённые изменения');
             renderCanvas();
@@ -841,8 +1066,16 @@
                 }
             }
             ensurePages();
-            // enable freeform by default for constructor
             layout.freeform = true;
+            if (layout.autoBoardHeight == null) layout.autoBoardHeight = true;
+            if (layout.boardRadius == null) layout.boardRadius = 28;
+            // migrate legacy single nav → separate buttons
+            var pn;
+            for (pn in layout.pages) {
+                if (!layout.pages.hasOwnProperty(pn)) continue;
+                layout.pages[pn].elements = window.PortalForm.migrateNavElements(
+                    layout.pages[pn].elements || [], pn, portal);
+            }
             buildUi();
             loadJsmData();
             setStatus(dirty ? 'Новый макет — сохраните после правок' : 'Готово к редактированию');

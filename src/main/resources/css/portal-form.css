@@ -785,3 +785,24 @@
 .pf-free-btn {
     max-width: 100%;
 }
+
+
+.pf-layer[data-auto-height="1"] {
+    overflow: visible;
+}
+.pf-nav-btn {
+    font-family: inherit;
+}
+.pf-tile-card {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 120px;
+}
+.pf-tile-card .pf-tile-icon {
+    margin-bottom: 0.5rem;
+}
+.pf-stage.pf-freeform {
+    padding: 1.5rem 1rem 2rem;
+    min-height: 100vh;
+    box-sizing: border-box;
+}

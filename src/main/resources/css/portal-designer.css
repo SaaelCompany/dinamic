@@ -270,3 +270,14 @@
         max-height: none;
     }
 }
+
+.pd-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.65rem;
+}
+.pd-presets .aui-button {
+    min-width: 0;
+    padding: 0.25rem 0.55rem;
+}

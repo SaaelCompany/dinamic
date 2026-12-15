@@ -244,10 +244,6 @@
         opts = opts || {};
         var p = mergePortal(opts.portal);
         var projects = opts.projects || [];
-        var tiles = buildTilesHtml(projects);
-        if (!tiles) {
-            tiles = '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>';
-        }
         if (hasFreeform(opts.layout)) {
             return freeformShell({
                 portal: p,
@@ -256,8 +252,12 @@
                 active: 'home',
                 userName: opts.userName,
                 heading: p.homeTitle,
-                tilesHtml: tiles
+                projects: projects
             });
+        }
+        var tiles = buildTilesHtml(projects);
+        if (!tiles) {
+            tiles = '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>';
         }
         return shell({
             portal: p,
@@ -298,7 +298,8 @@
                 active: 'home',
                 userName: opts.userName,
                 heading: deskTitle,
-                tilesHtml: tiles
+                types: types,
+                deskId: deskId
             });
         }
         return shell({
@@ -462,6 +463,18 @@
     }
 
 
+
+    function resolveBackground(props) {
+        props = props || {};
+        if (props.useGradient) {
+            var angle = props.gradientAngle != null ? props.gradientAngle : 135;
+            var from = props.gradientFrom || props.background || '#0047BB';
+            var to = props.gradientTo || '#0097D2';
+            return 'linear-gradient(' + angle + 'deg, ' + from + ', ' + to + ')';
+        }
+        return props.background || '';
+    }
+
     function styleFromProps(props, extra) {
         props = props || {};
         var parts = [];
@@ -470,102 +483,234 @@
         if (props.fontFamily) parts.push('font-family:' + props.fontFamily);
         if (props.color) parts.push('color:' + props.color);
         if (props.align) parts.push('text-align:' + props.align);
-        if (props.background) parts.push('background:' + props.background);
+        var bg = resolveBackground(props);
+        if (bg) parts.push('background:' + bg);
         if (props.borderRadius != null) parts.push('border-radius:' + Number(props.borderRadius) + 'px');
         if (props.padding != null) parts.push('padding:' + Number(props.padding) + 'px');
         if (props.opacity != null && props.opacity !== 1) parts.push('opacity:' + props.opacity);
         if (props.lineHeight) parts.push('line-height:' + props.lineHeight);
+        if (props.border) parts.push('border:' + props.border);
         if (extra) parts.push(extra);
         return parts.join(';');
+    }
+
+    function navButtonDefaults(pageName, p) {
+        p = mergePortal(p);
+        var y = 100;
+        var h = 40;
+        return [
+            { id: pageName + '-nav-projects', type: 'navButton', x: 40, y: y, w: 120, h: h, z: 20,
+                locked: false, hidden: false, name: 'Кнопка: Проекты',
+                props: { text: p.navProjects || 'Проекты', href: '#/', navKey: 'home',
+                    fontSize: 14, fontWeight: 600, color: '#ffffff', align: 'center',
+                    useGradient: true, gradientFrom: p.accentFrom || '#0047BB',
+                    gradientTo: p.accentTo || '#0097D2', gradientAngle: 90,
+                    borderRadius: 999, padding: 8 } },
+            { id: pageName + '-nav-requests', type: 'navButton', x: 172, y: y, w: 140, h: h, z: 21,
+                locked: false, hidden: false, name: 'Кнопка: Мои заявки',
+                props: { text: p.navRequests || 'Мои заявки', href: '#/requests', navKey: 'requests',
+                    fontSize: 14, fontWeight: 600, color: '#334155', align: 'center',
+                    background: '#eef2f7', useGradient: false, borderRadius: 999, padding: 8 } },
+            { id: pageName + '-nav-profile', type: 'navButton', x: 324, y: y, w: 100, h: h, z: 22,
+                locked: false, hidden: false, name: 'Кнопка: Профиль',
+                props: { text: 'admin', href: '#/profile', navKey: 'profile',
+                    fontSize: 14, fontWeight: 600, color: '#334155', align: 'center',
+                    background: '#eef2f7', useGradient: false, borderRadius: 999, padding: 8 } }
+        ];
+    }
+
+    function chromeDefaults(pageName, p) {
+        p = mergePortal(p);
+        var W = 640;
+        var x = 40;
+        return [
+            { id: pageName + '-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10,
+                locked: false, hidden: false, name: 'Бренд',
+                props: { fontSize: 18, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } }
+        ].concat(navButtonDefaults(pageName, p));
     }
 
     function defaultPageElements(pageName, p) {
         p = mergePortal(p);
         var W = 640;
         var x = 40;
+        var base = chromeDefaults(pageName, p);
         if (pageName === 'home') {
-            return [
-                { id: 'home-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10, locked: false, hidden: false, name: 'Бренд',
-                    props: { fontSize: 18, fontWeight: 700, color: '#0f172a', align: 'left' } },
-                { id: 'home-nav', type: 'nav', x: x, y: 100, w: W, h: 44, z: 20, locked: false, hidden: false, name: 'Навигация',
-                    props: {} },
+            return base.concat([
                 { id: 'home-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
-                    props: { text: p.homeTitle, fontSize: 30, fontWeight: 700, color: '#0f172a', align: 'left' } },
+                    props: { text: p.homeTitle, fontSize: 30, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'home-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
                     props: { text: p.homeSubtitle, fontSize: 15, fontWeight: 500, color: '#475569', align: 'left',
-                        background: 'transparent', accentBar: true } },
-                { id: 'home-tiles', type: 'projectList', x: x, y: 280, w: W, h: 280, z: 50, locked: false, hidden: false, name: 'Список проектов',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 8 } }
-            ];
+                        background: 'transparent', accentBar: true, borderRadius: 0 } },
+                { id: 'home-tiles', type: 'projectList', x: x, y: 280, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Проекты',
+                    props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 10, tileBg: '#ffffff',
+                        tileBorder: '1px solid #e2e8f0', columns: 2, background: 'transparent',
+                        borderRadius: 0, padding: 0 } }
+            ]);
         }
         if (pageName === 'desk') {
-            return [
-                { id: 'desk-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10, locked: false, hidden: false, name: 'Бренд', props: {} },
-                { id: 'desk-nav', type: 'nav', x: x, y: 100, w: W, h: 44, z: 20, locked: false, hidden: false, name: 'Навигация', props: {} },
+            return base.concat([
                 { id: 'desk-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
-                    props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left' } },
+                    props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'desk-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
-                    props: { text: p.deskSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true } },
-                { id: 'desk-tiles', type: 'typeList', x: x, y: 280, w: W, h: 320, z: 50, locked: false, hidden: false, name: 'Типы запросов',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 8 } }
-            ];
+                    props: { text: p.deskSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true, borderRadius: 0 } },
+                { id: 'desk-tiles', type: 'typeList', x: x, y: 280, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Типы запросов',
+                    props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 10, tileBg: '#ffffff',
+                        tileBorder: '1px solid #e2e8f0', columns: 2, background: 'transparent',
+                        borderRadius: 0, padding: 0 } }
+            ]);
         }
         if (pageName === 'create') {
-            return [
-                { id: 'create-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10, locked: false, hidden: false, name: 'Бренд', props: {} },
-                { id: 'create-nav', type: 'nav', x: x, y: 100, w: W, h: 44, z: 20, locked: false, hidden: false, name: 'Навигация', props: {} },
+            return base.concat([
                 { id: 'create-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
-                    props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left' } },
+                    props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'create-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
-                    props: { text: p.createSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true } },
+                    props: { text: p.createSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true, borderRadius: 0 } },
                 { id: 'create-form', type: 'createForm', x: x, y: 280, w: W, h: 480, z: 50, locked: false, hidden: false, name: 'Форма',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 16 } }
-            ];
+                    props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
+            ]);
         }
         if (pageName === 'requests') {
-            return [
-                { id: 'req-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10, locked: false, hidden: false, name: 'Бренд', props: {} },
-                { id: 'req-nav', type: 'nav', x: x, y: 100, w: W, h: 44, z: 20, locked: false, hidden: false, name: 'Навигация', props: {} },
+            return base.concat([
                 { id: 'req-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
-                    props: { text: p.requestsTitle, fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left' } },
+                    props: { text: p.requestsTitle, fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'req-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
-                    props: { text: p.requestsSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true } },
-                { id: 'req-list', type: 'requestList', x: x, y: 280, w: W, h: 360, z: 50, locked: false, hidden: false, name: 'Список заявок',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 8 } }
-            ];
+                    props: { text: p.requestsSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true, borderRadius: 0 } },
+                { id: 'req-list', type: 'requestList', x: x, y: 280, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Список заявок',
+                    props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 8, background: 'transparent',
+                        borderRadius: 0, padding: 0 } }
+            ]);
         }
         if (pageName === 'request') {
-            return [
-                { id: 'rq-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10, locked: false, hidden: false, name: 'Бренд', props: {} },
-                { id: 'rq-nav', type: 'nav', x: x, y: 100, w: W, h: 44, z: 20, locked: false, hidden: false, name: 'Навигация', props: {} },
+            return base.concat([
                 { id: 'rq-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
-                    props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left' } },
+                    props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'rq-body', type: 'requestBody', x: x, y: 230, w: W, h: 420, z: 50, locked: false, hidden: false, name: 'Тело заявки',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 16 } }
-            ];
+                    props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
+            ]);
         }
-        return [
-            { id: 'prof-brand', type: 'brand', x: x, y: 36, w: W, h: 52, z: 10, locked: false, hidden: false, name: 'Бренд', props: {} },
-            { id: 'prof-nav', type: 'nav', x: x, y: 100, w: W, h: 44, z: 20, locked: false, hidden: false, name: 'Навигация', props: {} },
+        return base.concat([
             { id: 'prof-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
-                props: { text: p.profileTitle, fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left' } },
+                props: { text: p.profileTitle, fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
             { id: 'prof-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
-                props: { text: p.profileSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true } },
+                props: { text: p.profileSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true, borderRadius: 0 } },
             { id: 'prof-card', type: 'profileCard', x: x, y: 280, w: W, h: 160, z: 50, locked: false, hidden: false, name: 'Карточка профиля',
-                props: { background: '#ffffff', borderRadius: 18, padding: 16 } }
-        ];
+                props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
+        ]);
+    }
+
+    function migrateNavElements(els, pageName, p) {
+        var out = [];
+        var i;
+        var hadNav = false;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'nav') {
+                if (!hadNav) {
+                    var btns = navButtonDefaults(pageName, p);
+                    var y = els[i].y != null ? els[i].y : 100;
+                    var x0 = els[i].x != null ? els[i].x : 40;
+                    btns[0].x = x0; btns[0].y = y;
+                    btns[1].x = x0 + 132; btns[1].y = y;
+                    btns[2].x = x0 + 284; btns[2].y = y;
+                    out = out.concat(btns);
+                    hadNav = true;
+                }
+            } else {
+                out.push(els[i]);
+            }
+        }
+        return out;
     }
 
     function pageElements(layout, pageName, p) {
+        var els;
         if (layout && layout.pages && layout.pages[pageName]
                 && layout.pages[pageName].elements && layout.pages[pageName].elements.length) {
-            return layout.pages[pageName].elements;
+            els = layout.pages[pageName].elements.slice();
+            els = migrateNavElements(els, pageName, p);
+            return els;
         }
         return defaultPageElements(pageName, p);
     }
 
     function hasFreeform(layout) {
         return !!(layout && layout.freeform);
+    }
+
+    function tileClass(layoutMode) {
+        if (layoutMode === 'grid') return 'pf-tile pf-tile-grid-item';
+        if (layoutMode === 'cards') return 'pf-tile pf-tile-card';
+        return 'pf-tile';
+    }
+
+    function styledTile(href, title, lead, iconUrl, letter, tileProps) {
+        tileProps = tileProps || {};
+        var radius = tileProps.tileRadius != null ? tileProps.tileRadius : 16;
+        var bg = tileProps.tileBg || '#ffffff';
+        var border = tileProps.tileBorder || '1px solid #e2e8f0';
+        var icon = iconUrl
+            ? '<img class="pf-tile-icon" src="' + esc(iconUrl) + '" alt=""/>'
+            : '<div class="pf-tile-icon pf-tile-fallback" aria-hidden="true">'
+                + esc((letter || title || '?').charAt(0)) + '</div>';
+        return ''
+            + '<a class="' + tileClass(tileProps.layout) + '" href="' + esc(href) + '" style="'
+            + 'border-radius:' + Number(radius) + 'px;background:' + bg + ';border:' + border + '">'
+            +   icon
+            +   '<div class="pf-tile-copy">'
+            +     '<strong>' + esc(title || '') + '</strong>'
+            +     (lead ? '<span>' + esc(lead) + '</span>' : '')
+            +   '</div>'
+            + '</a>';
+    }
+
+    function buildTilesHtml(projects, tileProps) {
+        tileProps = tileProps || {};
+        var tiles = '';
+        var i;
+        for (i = 0; i < (projects || []).length; i++) {
+            var d = projects[i] || {};
+            var title = d.projectName || d.name || ('Проект ' + d.id);
+            var lead = d.description || d.projectKey || 'Открыть типы запросов';
+            tiles += styledTile('#/desk/' + encodeURIComponent(d.id), title, lead, d.iconUrl, title, tileProps);
+        }
+        return tiles;
+    }
+
+    function buildTypeTilesHtml(types, deskId, tileProps) {
+        tileProps = tileProps || {};
+        var tiles = '';
+        var i;
+        for (i = 0; i < (types || []).length; i++) {
+            var t = types[i] || {};
+            var title = t.name || ('Тип ' + t.id);
+            var lead = t.description || t.helpText || 'Создать заявку';
+            var icon = (t.icon && t.icon._links && t.icon._links.iconUrls
+                && (t.icon._links.iconUrls['48x48'] || t.icon._links.iconUrls['32x32'])) || t.iconUrl || '';
+            tiles += styledTile(
+                '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(t.id),
+                title, lead, icon, title, tileProps
+            );
+        }
+        return tiles;
+    }
+
+    function listHostStyle(props) {
+        props = props || {};
+        var layoutMode = props.layout || 'list';
+        var gap = props.tileGap != null ? props.tileGap : 10;
+        var cols = Number(props.columns || 2) || 2;
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        if (props.autoHeight !== false) {
+            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+        } else {
+            extra += 'height:100%;overflow:auto;';
+        }
+        if (layoutMode === 'grid' || layoutMode === 'cards') {
+            extra += 'display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));gap:' + gap + 'px;';
+        } else {
+            extra += 'display:flex;flex-direction:column;gap:' + gap + 'px;';
+        }
+        return styleFromProps(props, extra);
     }
 
     function renderElement(el, ctx) {
@@ -576,10 +721,57 @@
         var props = el.props || {};
         var inner = '';
         var type = el.type;
+        var autoH = props.autoHeight !== false && (type === 'projectList' || type === 'typeList'
+            || type === 'requestList' || type === 'createForm' || type === 'requestBody' || type === 'profileCard');
+
         if (type === 'brand') {
             inner = brandRow(p);
         } else if (type === 'nav') {
             inner = nav(ctx.active || 'home', ctx.userName, p);
+        } else if (type === 'navButton') {
+            var isActive = props.navKey && props.navKey === (ctx.active || 'home');
+            // profile button uses username label when empty text? keep props.text
+            var label = props.text || '';
+            if (props.navKey === 'profile' && ctx.userName && (!label || label === 'admin' || label === (p.navProfile || 'Профиль'))) {
+                label = ctx.userName;
+            }
+            var btnProps = {};
+            var key;
+            for (key in props) {
+                if (props.hasOwnProperty(key)) btnProps[key] = props[key];
+            }
+            if (!isActive && props.inactiveBackground) {
+                btnProps.background = props.inactiveBackground;
+                btnProps.useGradient = false;
+                if (props.inactiveColor) btnProps.color = props.inactiveColor;
+            }
+            if (isActive && props.activeBackground) {
+                btnProps.background = props.activeBackground;
+            }
+            if (isActive && props.activeColor) {
+                btnProps.color = props.activeColor;
+            }
+            if (isActive && props.activeUseGradient != null) {
+                btnProps.useGradient = props.activeUseGradient;
+            }
+            // default: active uses gradient if configured
+            if (isActive && btnProps.useGradient == null && props.useGradient) {
+                btnProps.useGradient = true;
+            }
+            if (!isActive) {
+                btnProps.useGradient = false;
+                if (!btnProps.background || btnProps.background === 'transparent') {
+                    btnProps.background = props.inactiveBackground || '#eef2f7';
+                }
+                if (!props.inactiveColor && props.color === '#ffffff') {
+                    btnProps.color = '#334155';
+                }
+            }
+            inner = '<a class="pf-nav-btn' + (isActive ? ' is-active' : '') + '" href="' + esc(props.href || '#/')
+                + '" style="' + styleFromProps(btnProps,
+                    'display:flex;align-items:center;justify-content:center;width:100%;height:100%;'
+                    + 'text-decoration:none;box-sizing:border-box;white-space:nowrap;')
+                + '">' + esc(label) + '</a>';
         } else if (type === 'heading') {
             var title = props.text != null && props.text !== '' ? props.text : (ctx.heading || '');
             inner = '<h1 class="pf-title pf-free-heading" style="' + styleFromProps(props) + '">' + esc(title) + '</h1>';
@@ -593,44 +785,77 @@
                     + ' style="width:100%;height:100%;object-fit:' + esc(props.objectFit || 'contain') + ';border-radius:'
                     + Number(props.borderRadius || 0) + 'px"/>';
             } else {
-                inner = '<div class="pf-free-image-ph">Картинка</div>';
+                inner = '<div class="pf-free-image-ph" style="border-radius:' + Number(props.borderRadius || 12) + 'px">Картинка</div>';
             }
         } else if (type === 'button') {
+            var bprops = {};
+            for (key in props) {
+                if (props.hasOwnProperty(key)) bprops[key] = props[key];
+            }
+            if (!bprops.background && !bprops.useGradient) {
+                bprops.useGradient = true;
+                bprops.gradientFrom = bprops.gradientFrom || p.accentFrom;
+                bprops.gradientTo = bprops.gradientTo || p.accentTo;
+                bprops.color = bprops.color || '#ffffff';
+            }
+            if (bprops.borderRadius == null) bprops.borderRadius = 999;
             inner = '<a class="pf-free-btn" href="' + esc(props.href || '#/') + '" style="'
-                + styleFromProps(props, 'display:inline-flex;align-items:center;justify-content:center;'
-                    + 'text-decoration:none;background:linear-gradient(135deg,var(--pf-accent-from),var(--pf-accent-to));'
-                    + 'color:#fff;border-radius:' + Number(props.borderRadius != null ? props.borderRadius : 999) + 'px;'
-                    + 'padding:10px 18px;font-weight:600') + '">'
-                + esc(props.text || 'Кнопка') + '</a>';
+                + styleFromProps(bprops, 'display:flex;align-items:center;justify-content:center;width:100%;height:100%;'
+                    + 'text-decoration:none;box-sizing:border-box;font-weight:600')
+                + '">' + esc(props.text || 'Кнопка') + '</a>';
         } else if (type === 'panel') {
-            inner = '<div class="pf-free-panel" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;border:1px solid #e2e8f0') + '">'
-                + esc(props.text || '') + '</div>';
+            inner = '<div class="pf-free-panel" style="' + styleFromProps(props,
+                'width:100%;height:100%;box-sizing:border-box;') + '">' + esc(props.text || '') + '</div>';
         } else if (type === 'projectList') {
-            inner = '<div class="pf-tile-grid pf-free-host" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;overflow:auto;border:1px solid #e2e8f0') + '">'
-                + (ctx.tilesHtml || '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>') + '</div>';
+            var projHtml = ctx.tilesHtml;
+            if (!projHtml && ctx.projects) {
+                projHtml = buildTilesHtml(ctx.projects, props);
+            }
+            inner = '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
+                + (projHtml || '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>') + '</div>';
         } else if (type === 'typeList') {
-            inner = '<div class="pf-tile-grid pf-free-host" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;overflow:auto;border:1px solid #e2e8f0') + '">'
-                + (ctx.tilesHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
+            var typeHtml = ctx.tilesHtml;
+            if (!typeHtml && ctx.types) {
+                typeHtml = buildTypeTilesHtml(ctx.types, ctx.deskId || '', props);
+            }
+            inner = '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
+                + (typeHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
         } else if (type === 'requestList') {
-            inner = '<div class="pf-list pf-free-host" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;overflow:auto;border:1px solid #e2e8f0') + '">'
+            inner = '<div class="pf-list pf-free-host" style="' + listHostStyle(props) + '">'
                 + (ctx.listHtml || '<p class="pf-empty">' + esc(p.emptyRequests) + '</p>') + '</div>';
         } else if (type === 'createForm') {
-            inner = '<div class="pf-create-host pf-free-host" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;overflow:auto;border:1px solid #e2e8f0') + '">'
+            inner = '<div class="pf-create-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + (ctx.fieldsHtml || '') + '</div>';
         } else if (type === 'profileCard') {
-            inner = '<div class="pf-profile pf-free-host" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;border:1px solid #e2e8f0') + '">'
+            inner = '<div class="pf-profile pf-free-host" style="' + styleFromProps(props,
+                'width:100%;box-sizing:border-box;' + (autoH ? 'height:auto;min-height:100%;' : 'height:100%;')) + '">'
                 + (ctx.profileHtml || '') + '</div>';
         } else if (type === 'requestBody') {
-            inner = '<div class="pf-request-host pf-free-host" style="' + styleFromProps(props, 'width:100%;height:100%;box-sizing:border-box;overflow:auto;border:1px solid #e2e8f0') + '">'
+            inner = '<div class="pf-request-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + (ctx.bodyHtml || '') + '</div>';
         } else {
             inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
-        var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0)
-            + 'px;width:' + Number(el.w || 100) + 'px;height:' + Number(el.h || 40)
-            + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
+
+        var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
+            + Number(el.w || 100) + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
+        if (autoH) {
+            box += 'height:auto;min-height:' + Number(el.h || 40) + 'px;';
+        } else {
+            box += 'height:' + Number(el.h || 40) + 'px;';
+        }
         return '<div class="pf-layer" data-el-id="' + esc(el.id) + '" data-el-type="' + esc(type)
-            + '" style="' + box + '">' + inner + '</div>';
+            + '" data-auto-height="' + (autoH ? '1' : '0') + '" style="' + box + '">' + inner + '</div>';
+    }
+
+    function contentBottom(els) {
+        var max = 0;
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (!els[i] || els[i].hidden) continue;
+            max = Math.max(max, Number(els[i].y || 0) + Number(els[i].h || 0));
+        }
+        return max;
     }
 
     function freeformShell(opts) {
@@ -639,54 +864,50 @@
         var layout = opts.layout || null;
         var pageName = opts.pageName || 'home';
         var els = pageElements(layout, pageName, p);
+        // keep migrated nav in layout memory for designer/runtime consistency
+        if (layout && layout.pages && layout.pages[pageName]) {
+            layout.pages[pageName].elements = els;
+        }
         var boardW = (layout && layout.artboardWidth) || Number(p.cardMaxWidth || 720) || 720;
         var boardH = (layout && layout.artboardHeight) || 900;
+        var autoBoard = !layout || layout.autoBoardHeight !== false;
+        var bottom = contentBottom(els) + 40;
+        if (autoBoard) {
+            boardH = Math.max(boardH, bottom);
+        }
+        var boardBg = (layout && layout.boardBackground) || p.cardBg || '#ffffff';
+        if (layout && layout.boardUseGradient) {
+            boardBg = 'linear-gradient(' + (layout.boardGradientAngle || 160) + 'deg, '
+                + (layout.boardGradientFrom || '#ffffff') + ', ' + (layout.boardGradientTo || '#f0f5fc') + ')';
+        }
+        var boardRadius = (layout && layout.boardRadius != null) ? layout.boardRadius : (p.cardRadius || 28);
         ensureCustomCss(p);
-        var html = '<div class="pf-stage pf-freeform' + (p.tileLayout === 'grid' ? ' pf-tiles-grid' : ' pf-tiles-list')
-            + '" style="' + portalStyleVars(p) + '">'
-            + '<div class="pf-container pf-free-board" style="position:relative;width:' + boardW
-            + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:var(--pf-card-bg);'
-            + 'border-radius:var(--pf-card-radius);box-shadow:0 18px 50px rgba(15,23,42,0.08);'
-            + 'overflow:visible;">';
+        var stageStyle = portalStyleVars(p);
+        if (p.pageBg) {
+            stageStyle += ';background:' + p.pageBg;
+        }
+        var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
+            + '<div class="pf-container pf-free-board" data-pf-board="1" style="position:relative;width:' + boardW
+            + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
+            + 'border-radius:' + Number(boardRadius) + 'px;box-shadow:0 18px 50px rgba(15,23,42,0.08);'
+            + 'overflow:visible;padding-bottom:24px;">';
         var i;
         var sorted = els.slice().sort(function (a, b) {
             return Number(a.z || 0) - Number(b.z || 0);
         });
+        // sync board panel size if present
         for (i = 0; i < sorted.length; i++) {
+            if (sorted[i].props && sorted[i].props.isBoard) {
+                sorted[i].w = boardW;
+                sorted[i].h = boardH;
+                sorted[i].x = 0;
+                sorted[i].y = 0;
+            }
             html += renderElement(sorted[i], opts);
         }
-        return html + '</div></div>';
+        html += '</div></div>';
+        return html;
     }
-
-    function buildTilesHtml(projects) {
-        var tiles = '';
-        var i;
-        for (i = 0; i < (projects || []).length; i++) {
-            var d = projects[i] || {};
-            var title = d.projectName || d.name || ('Проект ' + d.id);
-            var lead = d.description || d.projectKey || 'Открыть типы запросов';
-            tiles += tile('#/desk/' + encodeURIComponent(d.id), title, lead, d.iconUrl, title);
-        }
-        return tiles;
-    }
-
-    function buildTypeTilesHtml(types, deskId) {
-        var tiles = '';
-        var i;
-        for (i = 0; i < (types || []).length; i++) {
-            var t = types[i] || {};
-            var title = t.name || ('Тип ' + t.id);
-            var lead = t.description || t.helpText || 'Создать заявку';
-            var icon = (t.icon && t.icon._links && t.icon._links.iconUrls
-                && (t.icon._links.iconUrls['48x48'] || t.icon._links.iconUrls['32x32'])) || t.iconUrl || '';
-            tiles += tile(
-                '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(t.id),
-                title, lead, icon, title
-            );
-        }
-        return tiles;
-    }
-
 
     // Back-compat alias used by older bits
     function defaultForm() {
@@ -712,8 +933,11 @@
         },
         defaultPageElements: defaultPageElements,
         pageElements: pageElements,
+        migrateNavElements: migrateNavElements,
         hasFreeform: hasFreeform,
         freeformShell: freeformShell,
+        buildTilesHtml: buildTilesHtml,
+        buildTypeTilesHtml: buildTypeTilesHtml,
         shell: shell,
         renderHome: renderHome,
         renderDesk: renderDesk,
