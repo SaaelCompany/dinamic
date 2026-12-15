@@ -643,10 +643,28 @@
             }
             return [
                 {
+                    issueKey: 'STP-3',
+                    summary: 'Тест',
+                    currentStatus: { status: 'Ожидание поддержки', statusCategory: 'NEW' },
+                    requestType: { id: '10', name: 'Инцидент' },
+                    serviceDeskName: 'Служба технической поддержки',
+                    reporter: { displayName: 'admin' }
+                },
+                {
                     issueKey: 'STP-1',
-                    summary: 'Пример',
-                    currentStatus: { status: 'Открыто' },
-                    requestType: { name: 'Инцидент' }
+                    summary: 'Что я просматриваю?',
+                    currentStatus: { status: 'В процессе', statusCategory: 'INDETERMINATE' },
+                    requestType: { id: '10', name: 'Инцидент' },
+                    serviceDeskName: 'Служба технической поддержки',
+                    reporter: { displayName: 'admin' }
+                },
+                {
+                    issueKey: 'STP-2',
+                    summary: 'Что я просматриваю?',
+                    currentStatus: { status: 'В процессе', statusCategory: 'INDETERMINATE' },
+                    requestType: { id: '10', name: 'Инцидент' },
+                    serviceDeskName: 'Служба технической поддержки',
+                    reporter: { displayName: 'admin' }
                 }
             ];
         }

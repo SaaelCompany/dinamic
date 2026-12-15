@@ -5230,6 +5230,85 @@
         return '';
     }
 
+    function wireRequestsTable() {
+        var panel = document.querySelector('.pf-req-panel');
+        if (!panel || panel.getAttribute('data-wired') === '1') {
+            return;
+        }
+        panel.setAttribute('data-wired', '1');
+        var statusSel = panel.querySelector('[data-req-filter="status"]');
+        var typeSel = panel.querySelector('[data-req-filter="type"]');
+        var search = panel.querySelector('.pf-req-search');
+        var footer = panel.querySelector('.pf-req-footer');
+        var empty = panel.querySelector('.pf-req-empty-filter');
+        var total = Number(panel.getAttribute('data-req-total') || 0);
+
+        function apply() {
+            var statusMode = (statusSel && statusSel.value) || 'open';
+            var typeId = (typeSel && typeSel.value) || '';
+            var query = String((search && search.value) || '').toLowerCase().replace(/\s+/g, ' ').trim();
+            var rows = panel.querySelectorAll('.pf-req-row');
+            var shown = 0;
+            var i;
+            for (i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                var open = row.getAttribute('data-open') === '1';
+                var statusOk = statusMode === 'all'
+                    || (statusMode === 'open' && open)
+                    || (statusMode === 'closed' && !open);
+                var typeOk = !typeId || row.getAttribute('data-type') === typeId;
+                var hay = row.getAttribute('data-hay') || '';
+                var searchOk = !query || hay.indexOf(query) >= 0;
+                var hit = statusOk && typeOk && searchOk;
+                row.classList.toggle('is-hidden', !hit);
+                if (hit) {
+                    shown += 1;
+                }
+            }
+            if (empty) {
+                empty.hidden = shown > 0 || total === 0;
+            }
+            if (footer) {
+                if (!shown) {
+                    footer.textContent = '0 из ' + total;
+                } else {
+                    footer.textContent = '1–' + shown + ' из ' + total;
+                }
+            }
+            refitPortalBoard();
+        }
+
+        if (statusSel) {
+            statusSel.addEventListener('change', apply);
+        }
+        if (typeSel) {
+            typeSel.addEventListener('change', apply);
+        }
+        if (search) {
+            search.addEventListener('input', apply);
+            search.addEventListener('keydown', function (evt) {
+                if (evt.key === 'Enter' || evt.keyCode === 13) {
+                    evt.preventDefault();
+                }
+            });
+        }
+        panel.addEventListener('click', function (evt) {
+            var keyLink = evt.target.closest ? evt.target.closest('a.pf-req-key') : null;
+            if (keyLink) {
+                return;
+            }
+            var row = evt.target.closest ? evt.target.closest('.pf-req-row') : null;
+            if (!row || row.classList.contains('is-hidden')) {
+                return;
+            }
+            var href = row.getAttribute('data-href');
+            if (href) {
+                window.location.hash = href;
+            }
+        });
+        apply();
+    }
+
     function renderRequests(seq) {
         loading('Загрузка заявок…');
         getJson(api('/rest/servicedeskapi/request?limit=50'), function (status, text) {
@@ -5247,52 +5326,44 @@
                 fail('Некорректный ответ списка заявок');
                 return;
             }
-            var rows = '';
-            var i;
             var slaKeys = [];
+            var i;
             clearSlaTimers();
             for (i = 0; i < values.length; i++) {
-                var item = values[i];
-                var issueKey = item.issueKey || item.key;
+                var issueKey = values[i] && (values[i].issueKey || values[i].key);
                 if (issueKey) {
                     slaKeys.push(String(issueKey).toUpperCase());
                 }
-                var reporter = item.reporter || item.reporterAccount || null;
-                var reporterName = (reporter && (reporter.displayName || reporter.name)) || userName || '';
-                var reporterAvatar = authorAvatarUrl(reporter) || userAvatarUrl;
-                rows += ''
-                    + '<a class="cp-request-row" href="#/request/'
-                    +   encodeURIComponent(issueKey) + '">'
-                    +   avatarHtml(reporterAvatar, reporterName, 'cp-avatar-request')
-                    +   '<span class="cp-request-row-body">'
-                    +     '<strong>' + escapeHtml(issueKey) + '</strong> — '
-                    +     escapeHtml(requestTitle(item, issueKey))
-                    +     '<div class="cp-meta">'
-                    +       escapeHtml((item.currentStatus && item.currentStatus.status) || '')
-                    +       (reporterName ? ' · ' + escapeHtml(reporterName) : '')
-                    +     '</div>'
-                    +     '<div class="cp-sla-inline" data-issue-key="'
-                    +       escapeHtml(String(issueKey || '').toUpperCase()) + '"></div>'
-                    +   '</span>'
-                    + '</a>';
             }
-            if (!rows) {
-                rows = '<p class="cp-empty">Заявок пока нет.</p>';
-            }
-            loadLayout(function () {
+            loadDesks(function (deskErr, desks) {
                 if (!isCurrentRoute(seq, 'requests')) {
                     return;
                 }
-                if (window.PortalForm && window.PortalForm.renderRequests) {
-                    paintHtml(window.PortalForm.renderRequests({
-                        portal: portalConfig(),
-                        layout: layoutDoc,
-                        userName: userName,
-                        items: values
-                    }));
-                    return;
+                var deskNames = {};
+                var d;
+                for (d = 0; d < (desks || []).length; d++) {
+                    if (!desks[d] || desks[d].id == null) {
+                        continue;
+                    }
+                    deskNames[String(desks[d].id)] = desks[d].projectName || desks[d].name || '';
                 }
-                fail('UI портала не загружен');
+                loadLayout(function () {
+                    if (!isCurrentRoute(seq, 'requests')) {
+                        return;
+                    }
+                    if (window.PortalForm && window.PortalForm.renderRequests) {
+                        paintHtml(window.PortalForm.renderRequests({
+                            portal: portalConfig(),
+                            layout: layoutDoc,
+                            userName: userName,
+                            items: values,
+                            deskNames: deskNames
+                        }));
+                        wireRequestsTable();
+                        return;
+                    }
+                    fail('UI портала не загружен');
+                });
             });
         });
     }

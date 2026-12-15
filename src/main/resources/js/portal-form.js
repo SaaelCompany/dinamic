@@ -327,6 +327,156 @@
             + '</a>';
     }
 
+    function requestSummaryOf(item) {
+        item = item || {};
+        return item.summary
+            || (item.requestFieldValues && findSummary(item))
+            || 'Заявка';
+    }
+
+    function requestReporterOf(item) {
+        var reporter = (item && (item.reporter || item.reporterAccount)) || {};
+        return reporter.displayName || reporter.name || '';
+    }
+
+    function requestDeskNameOf(item, deskNames) {
+        item = item || {};
+        if (item.serviceDesk && (item.serviceDesk.projectName || item.serviceDesk.name)) {
+            return item.serviceDesk.projectName || item.serviceDesk.name;
+        }
+        var id = item.serviceDeskId != null ? String(item.serviceDeskId) : '';
+        if (deskNames && id && deskNames[id]) {
+            return deskNames[id];
+        }
+        return item.serviceDeskName || item.projectName || '';
+    }
+
+    function requestIsOpen(item) {
+        var cat = String((item && item.currentStatus && item.currentStatus.statusCategory) || '').toUpperCase();
+        if (cat === 'COMPLETE' || cat === 'DONE' || cat === 'CLOSED') {
+            return false;
+        }
+        var status = String((item && item.currentStatus && item.currentStatus.status) || item.status || '');
+        if (/закрыт|реш[её]н|выполнен|отмен|done|closed|resolved|cancelled|canceled/i.test(status)) {
+            return false;
+        }
+        return true;
+    }
+
+    function uniqueRequestTypes(items) {
+        var seen = {};
+        var out = [];
+        var i;
+        for (i = 0; i < (items || []).length; i++) {
+            var rt = (items[i] && items[i].requestType) || {};
+            var id = rt.id != null ? String(rt.id) : '';
+            var name = rt.name || '';
+            var key = id || name;
+            if (!key || seen[key]) {
+                continue;
+            }
+            seen[key] = true;
+            out.push({ id: id || key, name: name || key });
+        }
+        out.sort(function (a, b) {
+            return String(a.name).localeCompare(String(b.name), 'ru', { sensitivity: 'base' });
+        });
+        return out;
+    }
+
+    function buildRequestsTableHtml(items, opts) {
+        opts = opts || {};
+        var deskNames = opts.deskNames || {};
+        var emptyLabel = opts.emptyLabel || 'Заявок пока нет';
+        var types = uniqueRequestTypes(items);
+        var typeOpts = '<option value="">Любой тип запроса</option>';
+        var t;
+        for (t = 0; t < types.length; t++) {
+            typeOpts += '<option value="' + esc(String(types[t].id)) + '">'
+                + esc(types[t].name) + '</option>';
+        }
+        var toolbar = ''
+            + '<div class="pf-req-toolbar">'
+            +   '<select class="pf-req-filter" data-req-filter="status" aria-label="Статус запросов">'
+            +     '<option value="open">Открытые запросы</option>'
+            +     '<option value="closed">Закрытые запросы</option>'
+            +     '<option value="all">Все запросы</option>'
+            +   '</select>'
+            +   '<select class="pf-req-filter" data-req-filter="scope" aria-label="Автор запросов">'
+            +     '<option value="mine">Созданные мной</option>'
+            +   '</select>'
+            +   '<select class="pf-req-filter" data-req-filter="type" aria-label="Тип запроса">'
+            +     typeOpts
+            +   '</select>'
+            +   '<input type="search" class="pf-req-search" placeholder="Поиск запросов"'
+            +   ' aria-label="Поиск запросов"/>'
+            + '</div>';
+
+        var head = ''
+            + '<thead><tr>'
+            +   '<th class="pf-req-col-type">Тип</th>'
+            +   '<th class="pf-req-col-key">Ссылка</th>'
+            +   '<th class="pf-req-col-summary">Сводка</th>'
+            +   '<th class="pf-req-col-desk">Проект службы поддержки</th>'
+            +   '<th class="pf-req-col-status">Статус</th>'
+            +   '<th class="pf-req-col-reporter">Инициатор запроса</th>'
+            + '</tr></thead>';
+
+        var body = '<tbody>';
+        var i;
+        var total = (items || []).length;
+        for (i = 0; i < total; i++) {
+            var it = items[i] || {};
+            var key = it.issueKey || it.key || '';
+            var summary = requestSummaryOf(it);
+            var status = (it.currentStatus && it.currentStatus.status) || it.status || '';
+            var typeName = (it.requestType && it.requestType.name) || '';
+            var typeId = (it.requestType && it.requestType.id != null)
+                ? String(it.requestType.id) : typeName;
+            var iconUrl = requestItemIcon(it);
+            var letter = typeName || summary || key || '?';
+            var icon = iconUrl
+                ? '<img class="pf-req-type-icon" src="' + esc(iconUrl) + '" alt="'
+                    + esc(typeName || 'Тип') + '" title="' + esc(typeName || '') + '"/>'
+                : '<div class="pf-req-type-icon pf-req-type-fallback" title="'
+                    + esc(typeName || '') + '" aria-hidden="true">'
+                    + esc(String(letter).charAt(0)) + '</div>';
+            var desk = requestDeskNameOf(it, deskNames);
+            var reporter = requestReporterOf(it) || opts.userName || '';
+            var open = requestIsOpen(it) ? '1' : '0';
+            var hay = [key, summary, status, typeName, desk, reporter].join(' ').toLowerCase();
+            body += '<tr class="pf-req-row" data-href="#/request/' + esc(encodeURIComponent(key))
+                + '" data-open="' + open + '" data-type="' + esc(typeId)
+                + '" data-hay="' + esc(hay) + '">'
+                +   '<td class="pf-req-col-type" data-label="Тип">' + icon + '</td>'
+                +   '<td class="pf-req-col-key" data-label="Ссылка"><a class="pf-req-key" href="#/request/'
+                +     esc(encodeURIComponent(key)) + '">' + esc(key) + '</a></td>'
+                +   '<td class="pf-req-col-summary" data-label="Сводка">' + esc(summary) + '</td>'
+                +   '<td class="pf-req-col-desk" data-label="Проект">' + esc(desk) + '</td>'
+                +   '<td class="pf-req-col-status" data-label="Статус"><span class="pf-req-status">'
+                +     esc(status) + '</span></td>'
+                +   '<td class="pf-req-col-reporter" data-label="Инициатор">' + esc(reporter) + '</td>'
+                + '</tr>';
+        }
+        body += '</tbody>';
+
+        if (!total) {
+            return toolbar
+                + '<p class="pf-empty pf-req-empty">' + esc(emptyLabel) + '</p>'
+                + '<div class="pf-req-footer" hidden></div>';
+        }
+
+        return ''
+            + '<div class="pf-req-panel" data-req-total="' + total + '">'
+            +   toolbar
+            +   '<div class="pf-req-table-wrap">'
+            +     '<table class="pf-req-table">' + head + body + '</table>'
+            +   '</div>'
+            +   '<p class="pf-empty pf-req-empty-filter" hidden>Ничего не найдено</p>'
+            +   '<div class="pf-req-footer">1–' + total + ' из ' + total + '</div>'
+            + '</div>';
+    }
+
     function shell(opts) {
         opts = opts || {};
         var p = mergePortal(opts.portal);
@@ -446,28 +596,11 @@
         opts = opts || {};
         var p = mergePortal(opts.portal);
         var items = opts.items || [];
-        var rows = '';
-        var i;
-        for (i = 0; i < items.length; i++) {
-            var it = items[i] || {};
-            var key = it.issueKey || it.key || '';
-            var summary = it.summary
-                || (it.requestFieldValues && findSummary(it))
-                || 'Заявка';
-            var status = it.currentStatus && it.currentStatus.status || it.status || '';
-            var typeName = (it.requestType && it.requestType.name) || '';
-            var letter = typeName || summary || key || '?';
-            rows += listRow(
-                '#/request/' + encodeURIComponent(key),
-                key + ' — ' + summary,
-                status,
-                requestItemIcon(it),
-                letter
-            );
-        }
-        if (!rows) {
-            rows = '<p class="pf-empty">' + esc(p.emptyRequests) + '</p>';
-        }
+        var table = buildRequestsTableHtml(items, {
+            deskNames: opts.deskNames || {},
+            userName: opts.userName,
+            emptyLabel: p.emptyRequests
+        });
         if (hasFreeform(opts.layout)) {
             return freeformShell({
                 portal: p,
@@ -476,15 +609,14 @@
                 active: 'requests',
                 userName: opts.userName,
                 heading: p.requestsTitle,
-                listHtml: rows
+                listHtml: table
             });
         }
         return shell({
             portal: p,
             active: 'requests',
             userName: opts.userName,
-            bodyHtml: heading(p.requestsTitle, p.requestsSubtitle)
-                + '<div class="pf-list">' + rows + '</div>'
+            bodyHtml: heading(p.requestsTitle, p.requestsSubtitle) + table
         });
     }
 
@@ -1006,8 +1138,9 @@
             inner = '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
                 + (typeHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
         } else if (type === 'requestList') {
-            inner = '<div class="pf-list pf-free-host" style="' + listHostStyle(props) + '">'
-                + (ctx.listHtml || '<p class="pf-empty">' + esc(p.emptyRequests) + '</p>') + '</div>';
+            inner = '<div class="pf-req-host pf-free-host" style="' + listHostStyle(props) + '">'
+                + (ctx.listHtml || buildRequestsTableHtml([], { emptyLabel: p.emptyRequests }))
+                + '</div>';
         } else if (type === 'createForm') {
             inner = '<div class="pf-create-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + (ctx.fieldsHtml || '') + '</div>';
@@ -1299,6 +1432,7 @@
         ensureFreeformAutoFit: ensureFreeformAutoFit,
         buildTilesHtml: buildTilesHtml,
         buildTypeTilesHtml: buildTypeTilesHtml,
+        buildRequestsTableHtml: buildRequestsTableHtml,
         requestItemIcon: requestItemIcon,
         shell: shell,
         renderHome: renderHome,
