@@ -502,6 +502,287 @@
             reader.readAsDataURL(file);
         }
 
+        function onThemeEdit() {
+            portal.logoText = document.getElementById('pf-logo-text').value;
+            portal.logoAccent = document.getElementById('pf-logo-accent').value;
+            var logoUrlVal = document.getElementById('pf-logo-url').value;
+            if (logoUrlVal && logoUrlVal.indexOf('…') < 0) {
+                portal.logoUrl = logoUrlVal;
+            }
+            portal.accentFrom = document.getElementById('pf-accent-from').value;
+            portal.accentTo = document.getElementById('pf-accent-to').value;
+            portal.pageBg = document.getElementById('pf-page-bg').value;
+            portal.fontFamily = document.getElementById('pf-font-family').value;
+            portal.customCss = document.getElementById('pf-custom-css').value;
+            layout.artboardWidth = Number(document.getElementById('pf-board-w').value) || 720;
+            layout.artboardHeight = Number(document.getElementById('pf-board-h').value) || 900;
+            layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
+            layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
+            layout.boardBackground = document.getElementById('pf-board-bg').value;
+            layout.boardUseGradient = document.getElementById('pf-board-grad').checked;
+            layout.boardGradientFrom = document.getElementById('pf-board-gfrom').value;
+            layout.boardGradientTo = document.getElementById('pf-board-gto').value;
+            layout.boardGradientAngle = Number(document.getElementById('pf-board-gangle').value) || 160;
+            portal.cardMaxWidth = String(layout.artboardWidth);
+            portal.cardRadius = String(layout.boardRadius);
+            portal.cardBg = layout.boardBackground || portal.cardBg;
+            layout.portal = portal;
+            dirty = true;
+            setStatus('Есть несохранённые изменения');
+            renderCanvas();
+        }
+
+        function sampleProjects() {
+            if (desks.length) {
+                return desks.map(function (d) {
+                    return {
+                        id: d.id,
+                        name: d.name,
+                        projectName: d.projectName || d.name,
+                        projectKey: d.projectKey,
+                        description: d.description,
+                        iconUrl: ''
+                    };
+                });
+            }
+            return [{
+                id: '1',
+                projectName: 'Служба технической поддержки',
+                projectKey: 'STP',
+                description: 'STP'
+            }];
+        }
+
+        function sampleTypes() {
+            if (types.length) {
+                return types;
+            }
+            return [
+                { id: '10', name: 'Инцидент', description: 'Что-то сломалось' },
+                { id: '11', name: 'Запрос', description: 'Нужна помощь' }
+            ];
+        }
+
+        function sampleRequests() {
+            if (requests.length) {
+                return requests;
+            }
+            return [
+                { issueKey: 'STP-1', summary: 'Пример', currentStatus: { status: 'Открыто' } }
+            ];
+        }
+
+        function previewHtml() {
+            var p = window.PortalForm.mergePortal(portal);
+            var userName = me.displayName || 'admin';
+            var projects = sampleProjects();
+            var typeList = sampleTypes();
+            var desk = projects[0] || { id: '1', projectName: 'Проект' };
+            layout.portal = p;
+            layout.freeform = true;
+            if (pageId === 'desk') {
+                return window.PortalForm.renderDesk({
+                    portal: p, layout: layout, userName: userName,
+                    deskId: String(desk.id), deskTitle: desk.projectName || desk.name,
+                    types: typeList
+                });
+            }
+            if (pageId === 'create') {
+                return window.PortalForm.renderCreate({
+                    portal: p, layout: layout, userName: userName,
+                    deskId: String(desk.id), deskTitle: desk.projectName || 'Проект',
+                    typeTitle: (typeList[0] && typeList[0].name) || 'Заявка',
+                    fieldsHtml: '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
+                        + '<input value="Пример" disabled/></div></div>'
+                });
+            }
+            if (pageId === 'requests') {
+                return window.PortalForm.renderRequests({
+                    portal: p, layout: layout, userName: userName, items: sampleRequests()
+                });
+            }
+            if (pageId === 'profile') {
+                return window.PortalForm.renderProfile({
+                    portal: p, layout: layout, userName: userName,
+                    name: me.displayName || userName,
+                    email: me.emailAddress || '',
+                    key: me.name || '',
+                    avatarUrl: ''
+                });
+            }
+            if (pageId === 'request') {
+                return window.PortalForm.renderRequest({
+                    portal: p, layout: layout, userName: userName,
+                    issueKey: 'STP-1', summary: 'Пример заявки',
+                    bodyHtml: '<div class="pf-panel"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'
+                });
+            }
+            return window.PortalForm.renderHome({
+                portal: p, layout: layout, userName: userName, projects: projects
+            });
+        }
+
+        function renderCanvas() {
+            var host = document.getElementById('pd-canvas');
+            if (!host) {
+                return;
+            }
+            host.innerHTML = previewHtml();
+            var layers = host.querySelectorAll('.pf-layer');
+            var i;
+            for (i = 0; i < layers.length; i++) {
+                var id = layers[i].getAttribute('data-el-id');
+                layers[i].classList.add('pd-selectable');
+                if (id === selectedId) {
+                    layers[i].classList.add('is-selected');
+                    layers[i].innerHTML += ''
+                        + '<div class="pd-handles" data-handles="' + esc(id) + '">'
+                        +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
+                        +   '<i data-handle="sw"></i><i data-handle="se"></i>'
+                        + '</div>';
+                }
+            }
+            setTimeout(fitBoardToContent, 0);
+            setTimeout(fitBoardToContent, 50);
+        }
+
+        function fitBoardToContent() {
+            if (layout.autoBoardHeight === false) return;
+            if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+                window.PortalForm.fitFreeformBoard(document.getElementById('pd-canvas'));
+            }
+            var board = document.querySelector('#pd-canvas .pf-free-board');
+            if (!board) return;
+            var need = parseInt(board.style.minHeight, 10) || 0;
+            var els = elements();
+            var i;
+            for (i = 0; i < els.length; i++) {
+                if (els[i].props && els[i].props.isBoard) {
+                    els[i].h = need;
+                    els[i].w = Number(layout.artboardWidth || 720);
+                }
+            }
+        }
+
+        function bindCanvas() {
+            var wrap = document.getElementById('pd-canvas-wrap');
+            wrap.addEventListener('mousedown', onPointerDown);
+            window.addEventListener('mousemove', onPointerMove);
+            window.addEventListener('mouseup', onPointerUp);
+        }
+
+        function boardPoint(evt) {
+            var board = document.querySelector('#pd-canvas .pf-free-board');
+            if (!board) {
+                return { x: 0, y: 0 };
+            }
+            var rect = board.getBoundingClientRect();
+            return {
+                x: (evt.clientX - rect.left) * (board.offsetWidth / Math.max(rect.width, 1)),
+                y: (evt.clientY - rect.top) * (board.offsetHeight / Math.max(rect.height, 1))
+            };
+        }
+
+        function onPointerDown(evt) {
+            var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
+            var layer = evt.target.closest ? evt.target.closest('.pf-layer') : null;
+            if (!layer) {
+                selectedId = null;
+                renderCanvas();
+                renderInspector();
+                renderSide();
+                return;
+            }
+            var id = layer.getAttribute('data-el-id');
+            var el = findEl(id);
+            if (!el || el.locked) {
+                return;
+            }
+            evt.preventDefault();
+            selectedId = id;
+            var pt = boardPoint(evt);
+            drag = {
+                id: id,
+                mode: handle ? 'resize' : 'move',
+                handle: handle || '',
+                startX: pt.x,
+                startY: pt.y,
+                origX: el.x,
+                origY: el.y,
+                origW: el.w,
+                origH: el.h
+            };
+            renderCanvas();
+            renderInspector();
+            renderSide();
+        }
+
+        function onPointerMove(evt) {
+            if (!drag) {
+                return;
+            }
+            var el = findEl(drag.id);
+            if (!el) {
+                return;
+            }
+            var pt = boardPoint(evt);
+            var dx = pt.x - drag.startX;
+            var dy = pt.y - drag.startY;
+            if (drag.mode === 'move') {
+                el.x = Math.round(Math.max(0, drag.origX + dx));
+                el.y = Math.round(Math.max(0, drag.origY + dy));
+            } else {
+                var w = drag.origW;
+                var h = drag.origH;
+                var x = drag.origX;
+                var y = drag.origY;
+                if (drag.handle.indexOf('e') >= 0) {
+                    w = Math.max(40, drag.origW + dx);
+                }
+                if (drag.handle.indexOf('s') >= 0) {
+                    h = Math.max(24, drag.origH + dy);
+                }
+                if (drag.handle.indexOf('w') >= 0) {
+                    w = Math.max(40, drag.origW - dx);
+                    x = drag.origX + (drag.origW - w);
+                }
+                if (drag.handle.indexOf('n') >= 0) {
+                    h = Math.max(24, drag.origH - dy);
+                    y = drag.origY + (drag.origH - h);
+                }
+                el.x = Math.round(Math.max(0, x));
+                el.y = Math.round(Math.max(0, y));
+                el.w = Math.round(w);
+                el.h = Math.round(h);
+            }
+            dirty = true;
+            var node = document.querySelector('.pf-layer[data-el-id="' + drag.id + '"]');
+            if (node) {
+                node.style.left = el.x + 'px';
+                node.style.top = el.y + 'px';
+                node.style.width = el.w + 'px';
+                node.style.height = el.h + 'px';
+            }
+            var ix = document.getElementById('el-x');
+            if (ix) {
+                document.getElementById('el-x').value = el.x;
+                document.getElementById('el-y').value = el.y;
+                document.getElementById('el-w').value = el.w;
+                document.getElementById('el-h').value = el.h;
+            }
+        }
+
+        function onPointerUp() {
+            if (drag) {
+                setStatus('Есть несохранённые изменения');
+                fitBoardToContent();
+                renderInspector();
+            }
+            drag = null;
+        }
+
+
+
         function renderInspector() {
             var host = document.getElementById('pd-inspector');
             var el = selectedId ? findEl(selectedId) : null;
@@ -650,10 +931,11 @@
             };
 
             var nodes = host.querySelectorAll('input, textarea, select');
-            for (i = 0; i < nodes.length; i++) {
-                if (nodes[i].type === 'file') continue;
-                nodes[i].addEventListener('input', applyInspector);
-                nodes[i].addEventListener('change', applyInspector);
+            var ni;
+            for (ni = 0; ni < nodes.length; ni++) {
+                if (nodes[ni].type === 'file') continue;
+                nodes[ni].addEventListener('input', applyInspector);
+                nodes[ni].addEventListener('change', applyInspector);
             }
             var file = document.getElementById('el-file');
             if (file) {

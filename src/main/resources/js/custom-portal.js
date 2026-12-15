@@ -2620,7 +2620,7 @@
                     + escapeHtml(id) + '" aria-expanded="false">'
                     + '<span class="cp-msel-label">Выберите…</span>'
                     + '<span class="cp-msel-caret" aria-hidden="true">▾</span></button>'
-                    + '<div class="cp-msel-panel cp-choices" role="group" hidden aria-label="'
+                    + '<div class="cp-msel-panel" role="listbox" hidden aria-label="'
                     + escapeHtml(name) + '">';
                 var mi;
                 for (mi = 0; mi < valid.length; mi++) {
@@ -2975,6 +2975,10 @@
             var cfId = cfMatch ? cfMatch[1] : '';
             var safe = String(query).replace(/"/g, '');
             var urls = [];
+            urls.push('/rest/dynamic-fields/1.0/insight/search?query='
+                + encodeURIComponent(query)
+                + (cfId ? '&fieldId=' + encodeURIComponent(cfId) : '')
+                + '&max=12');
             if (cfId) {
                 urls.push('/rest/insight/1.0/customfield/' + cfId + '/objects?query='
                     + encodeURIComponent(query) + '&maxResults=12');
@@ -3257,6 +3261,13 @@
                 if (insightPicker) {
                     var insightMulti = (insightPicker.getAttribute('data-picker') || '') === 'insight-multi';
                     var insightVal = readInsightValues(insightPicker, insightMulti);
+                    if (!insightVal) {
+                        var typedInsight = insightPicker.querySelector('.cp-picker-input');
+                        var typedVal = typedInsight ? trim(typedInsight.value) : '';
+                        if (typedVal) {
+                            insightVal = [{ key: typedVal }];
+                        }
+                    }
                     if (insightVal) {
                         values[id] = insightVal;
                     }

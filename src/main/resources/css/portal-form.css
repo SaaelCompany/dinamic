@@ -556,9 +556,11 @@
     right: 0;
     top: calc(100% + 6px);
     z-index: 30;
+    display: grid;
+    gap: 0.15rem;
     max-height: 16rem;
     overflow: auto;
-    padding: 0.55rem;
+    padding: 0.45rem;
     border-radius: 14px;
     border: 2px solid #e2e8f0;
     background: #fff;
@@ -567,6 +569,27 @@
 
 .pf-create-host .cp-msel-panel .cp-choice {
     margin: 0;
+    padding: 0.45rem 0.55rem;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.pf-create-host .cp-msel-panel .cp-choice:hover {
+    background: #f1f5f9;
+}
+.pf-create-host .cp-msel-panel .cp-choice:has(input:checked) {
+    background: rgba(0, 151, 210, 0.12);
+}
+.pf-create-host .cp-picker {
+    position: relative;
+    z-index: 2;
+}
+.pf-create-host .cp-picker-results {
+    z-index: 40;
+}
+.pf-create-host .cp-field {
+    overflow: visible;
 }
 
 .pf-create-host .cp-choice {
@@ -870,4 +893,13 @@
     padding: 1.5rem 1rem 2rem;
     min-height: 100vh;
     box-sizing: border-box;
+}
+
+
+/* [hidden] must override .cp-choices { display:grid } */
+.cp-msel-panel[hidden],
+.pf-create-host .cp-msel-panel[hidden],
+.cp-picker-results[hidden],
+.pf-create-host .cp-picker-results[hidden] {
+    display: none !important;
 }

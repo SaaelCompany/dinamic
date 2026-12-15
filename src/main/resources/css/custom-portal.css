@@ -1027,6 +1027,8 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     right: 0;
     top: calc(100% + 6px);
     z-index: 20;
+    display: grid;
+    gap: 0.15rem;
     max-height: 16rem;
     overflow: auto;
     padding: 0.55rem;
@@ -1616,4 +1618,13 @@ body.cp-simple .cp-dyn-field textarea:focus {
     body.cp-simple .cp-simple-grid {
         grid-template-columns: 1fr;
     }
+}
+
+
+/* [hidden] must override .cp-choices { display:grid } */
+.cp-msel-panel[hidden],
+.pf-create-host .cp-msel-panel[hidden],
+.cp-picker-results[hidden],
+.pf-create-host .cp-picker-results[hidden] {
+    display: none !important;
 }
