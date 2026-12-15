@@ -914,3 +914,224 @@
 .pf-create-host .cp-picker-results[hidden] {
     display: none !important;
 }
+
+
+/* Custom dropdown in portal design (not native OS menu) */
+.pf-create-host .cp-dd {
+    position: relative;
+}
+.pf-create-host .cp-dd-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.7rem 0.95rem;
+    border: 2px solid #e2e8f0;
+    border-radius: clamp(12px, 2vw, 14px);
+    background: #f8fafc;
+    font: inherit;
+    color: #0f172a;
+    cursor: pointer;
+    text-align: left;
+    box-sizing: border-box;
+}
+.pf-create-host .cp-dd.is-open .cp-dd-toggle,
+.pf-create-host .cp-dd-toggle:focus {
+    outline: none;
+    border-color: var(--pf-accent-to, #0097D2);
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(0, 151, 210, 0.12);
+}
+.pf-create-host .cp-dd-label {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pf-create-host .cp-dd-label.is-placeholder {
+    color: #94a3b8;
+}
+.pf-create-host .cp-dd-caret {
+    flex: 0 0 auto;
+    color: #64748b;
+    font-size: 0.85rem;
+}
+.pf-create-host .cp-dd-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    display: grid;
+    gap: 0.15rem;
+    max-height: 16rem;
+    overflow: auto;
+    padding: 0.45rem;
+    border-radius: 14px;
+    border: 2px solid #e2e8f0;
+    background: #fff;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+}
+.pf-create-host .cp-dd-panel[hidden] {
+    display: none !important;
+}
+.pf-create-host .cp-dd-option {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    border-radius: 10px;
+    padding: 0.65rem 0.8rem;
+    font: inherit;
+    color: #0f172a;
+    cursor: pointer;
+}
+.pf-create-host .cp-dd-option:hover {
+    background: rgba(0, 151, 210, 0.08);
+}
+.pf-create-host .cp-dd-option.is-selected {
+    background: linear-gradient(90deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2));
+    color: #fff;
+}
+
+/* AssetsHub create field + profile cards */
+.pf-create-host .cp-ah-picker {
+    display: grid;
+    gap: 0.65rem;
+}
+.pf-create-host .cp-ah-find {
+    width: 100%;
+}
+.pf-create-host .cp-ah-list {
+    display: grid;
+    gap: 0.35rem;
+    max-height: 220px;
+    overflow: auto;
+    padding: 0.35rem;
+    border: 2px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+.pf-create-host .cp-ah-list[hidden] {
+    display: none !important;
+}
+.pf-create-host .cp-ah-item {
+    display: grid;
+    gap: 0.15rem;
+    text-align: left;
+    border: 0;
+    background: #f8fafc;
+    border-radius: 10px;
+    padding: 0.65rem 0.8rem;
+    font: inherit;
+    cursor: pointer;
+    color: #0f172a;
+}
+.pf-create-host .cp-ah-item:hover,
+.pf-create-host .cp-ah-item.is-selected {
+    background: rgba(0, 151, 210, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(0, 151, 210, 0.35);
+}
+.pf-create-host .cp-ah-item-name {
+    font-weight: 600;
+}
+.pf-create-host .cp-ah-item-meta {
+    font-size: 0.82rem;
+    color: #64748b;
+}
+.pf-create-host .cp-ah-card {
+    border: 2px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 0.85rem 1rem;
+    background: linear-gradient(180deg, #fff, #f8fafc);
+}
+.pf-create-host .cp-ah-card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+.pf-create-host .cp-ah-card-key {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #64748b;
+}
+.pf-create-host .cp-ah-card-meta {
+    margin: 0.35rem 0 0;
+    font-size: 0.88rem;
+    color: #475569;
+}
+.pf-create-host .cp-ah-clear {
+    margin-top: 0.55rem;
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    font: inherit;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+}
+
+.cp-ah-mine {
+    margin-top: 1.25rem;
+}
+.cp-ah-mine-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+.cp-ah-mine-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    color: #0f172a;
+}
+.cp-ah-mine-count {
+    color: #64748b;
+    font-size: 0.9rem;
+}
+.cp-ah-mine-grid {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.cp-ah-mine-card {
+    border: 2px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 0.9rem 1rem;
+    background: #fff;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cp-ah-mine-card:hover {
+    border-color: rgba(0, 151, 210, 0.45);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+.cp-ah-mine-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: baseline;
+    font-weight: 700;
+}
+.cp-ah-mine-key {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #64748b;
+}
+.cp-ah-mine-meta {
+    margin: 0.4rem 0 0;
+    font-size: 0.85rem;
+    color: #475569;
+}
+.cp-ah-mine-empty {
+    color: #64748b;
+}

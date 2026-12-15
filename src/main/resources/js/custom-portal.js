@@ -1796,13 +1796,21 @@
         xhr.send();
     }
 
-    function sendJson(method, url, body, cb) {
+    function sendJson(method, url, body, cb, headers) {
         var xhr = new XMLHttpRequest();
         xhr.open(method, url, true);
         xhr.setRequestHeader('Content-Type', 'application/json');
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Atlassian-Token', 'no-check');
         xhr.setRequestHeader('X-ExperimentalApi', 'opt-in');
+        if (headers) {
+            var hk;
+            for (hk in headers) {
+                if (headers.hasOwnProperty(hk) && headers[hk] != null && headers[hk] !== '') {
+                    xhr.setRequestHeader(hk, String(headers[hk]));
+                }
+            }
+        }
         xhr.onreadystatechange = function () {
             if (xhr.readyState === 4) {
                 cb(xhr.status, xhr.responseText || '');
@@ -2435,10 +2443,21 @@
                 && !isMultiCheckboxesField(field));
     }
 
+    function isAssetHubField(field) {
+        var custom = schemaCustom(field);
+        return custom.indexOf('asset-cf') >= 0
+            || custom.indexOf('asset-tree') >= 0
+            || custom.indexOf('assetstree') >= 0
+            || custom.indexOf('asset-tree:asset-cf') >= 0;
+    }
+
     function isInsightField(field) {
         var custom = schemaCustom(field);
+        if (isAssetHubField(field)) {
+            return false;
+        }
         return custom.indexOf('insight') >= 0
-            || custom.indexOf('assets') >= 0
+            || custom.indexOf(':assets') >= 0
             || custom.indexOf('rlabs-customfield') >= 0;
     }
 
@@ -2468,6 +2487,9 @@
         }
         if (isGroupField(field)) {
             return isMultiGroupField(field) ? 'groups' : 'group';
+        }
+        if (isAssetHubField(field)) {
+            return 'assethub';
         }
         if (isInsightField(field)) {
             return 'insight';
@@ -2533,6 +2555,43 @@
             return 'text';
         }
         return 'text';
+    }
+
+
+    function renderDesignSelect(id, name, valid, required, def, multiSubmit) {
+        var selectedLabel = 'Не выбрано';
+        var selectedValue = '';
+        var i;
+        var opts = '';
+        if (!required) {
+            opts += '<button type="button" class="cp-dd-option' + (!def ? ' is-selected' : '')
+                + '" data-value="" data-label="Не выбрано">Не выбрано</button>';
+        }
+        for (i = 0; i < (valid || []).length; i++) {
+            var ov = optionValue(valid[i]);
+            var ol = optionLabel(valid[i]);
+            var sel = def && String(def) === String(ov);
+            if (sel) {
+                selectedValue = ov;
+                selectedLabel = ol;
+            }
+            opts += '<button type="button" class="cp-dd-option' + (sel ? ' is-selected' : '')
+                + '" data-value="' + escapeHtml(ov) + '" data-label="' + escapeHtml(ol) + '">'
+                + escapeHtml(ol) + '</button>';
+        }
+        if (required && !selectedValue && valid && valid.length) {
+            // keep placeholder until user picks
+        }
+        return '<div class="cp-dd" data-dd="1" data-multi-submit="' + (multiSubmit ? '1' : '0') + '">'
+            + '<button type="button" class="cp-dd-toggle" id="cp-f-' + escapeHtml(id)
+            + '" aria-expanded="false" aria-haspopup="listbox">'
+            + '<span class="cp-dd-label' + (selectedValue ? '' : ' is-placeholder') + '">'
+            + escapeHtml(selectedLabel) + '</span>'
+            + '<span class="cp-dd-caret" aria-hidden="true">▾</span></button>'
+            + '<div class="cp-dd-panel" role="listbox" hidden aria-label="' + escapeHtml(name) + '">'
+            + opts + '</div>'
+            + '<input type="hidden" name="' + escapeHtml(id) + '" value="' + escapeHtml(selectedValue)
+            + '" data-dd-value="1"/></div>';
     }
 
     function wrapInput(innerHtml) {
@@ -2624,11 +2683,8 @@
             }
             html += '</div>';
         } else if (kind === 'multi') {
-            // Обычный выпадающий список (как в Jira), без чекбоксов.
             if (valid.length) {
-                html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="'
-                    + escapeHtml(id) + '" class="cp-select-single" data-multi-select="1">'
-                    + renderSelectOptions(valid, field.required, def) + '</select>');
+                html += renderDesignSelect(id, name, valid, field.required, def, true);
             } else {
                 html += '<div class="cp-picker" data-picker="labels-multi">'
                     + wrapInput('<input id="cp-f-' + escapeHtml(id)
@@ -2638,9 +2694,17 @@
                     + '<div class="cp-picker-chips"></div></div>';
             }
         } else if (kind === 'select') {
-            html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
-                + '" class="cp-select-single">'
-                + renderSelectOptions(valid, field.required, def) + '</select>');
+            html += renderDesignSelect(id, name, valid, field.required, def, false);
+        } else if (kind === 'assethub') {
+            html += '<div class="cp-ah-picker" data-ah="1" data-field-id="' + escapeHtml(id) + '">'
+                + wrapInput('<input id="cp-f-' + escapeHtml(id)
+                + '" class="cp-ah-find" type="text" autocomplete="off"'
+                + ' placeholder="Начните вводить название актива…"/>')
+                + '<input type="hidden" name="' + escapeHtml(id) + '" value="" data-ah-value="1"/>'
+                + '<div class="cp-ah-list" hidden></div>'
+                + '<div class="cp-ah-card" hidden></div>'
+                + '</div>'
+                + '<p class="cp-help">Выберите актив из AssetsHub — появится карточка оборудования.</p>';
         } else if (kind === 'boolean') {
             html += '<label class="cp-choice"><input type="checkbox" id="cp-f-' + escapeHtml(id)
                 + '" name="' + escapeHtml(id) + '" value="true"'
@@ -2846,6 +2910,355 @@
             }
         });
         syncLabel();
+    }
+
+
+    function wireDesignSelect(host) {
+        var root = host.querySelector('.cp-dd') || (host.classList && host.classList.contains('cp-dd') ? host : null);
+        if (!root || root.getAttribute('data-wired') === '1') {
+            return;
+        }
+        root.setAttribute('data-wired', '1');
+        var toggle = root.querySelector('.cp-dd-toggle');
+        var panel = root.querySelector('.cp-dd-panel');
+        var label = root.querySelector('.cp-dd-label');
+        var hidden = root.querySelector('input[data-dd-value="1"]');
+        if (!toggle || !panel || !label || !hidden) {
+            return;
+        }
+        function setOpen(open) {
+            panel.hidden = !open;
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            root.classList.toggle('is-open', !!open);
+        }
+        function pick(btn) {
+            var value = btn.getAttribute('data-value') || '';
+            var text = btn.getAttribute('data-label') || btn.textContent || '';
+            hidden.value = value;
+            label.textContent = text || 'Не выбрано';
+            label.classList.toggle('is-placeholder', !value);
+            var opts = panel.querySelectorAll('.cp-dd-option');
+            var i;
+            for (i = 0; i < opts.length; i++) {
+                opts[i].classList.toggle('is-selected', opts[i] === btn);
+            }
+            setOpen(false);
+        }
+        toggle.addEventListener('click', function (evt) {
+            evt.preventDefault();
+            setOpen(panel.hidden);
+        });
+        panel.addEventListener('click', function (evt) {
+            var btn = evt.target.closest ? evt.target.closest('.cp-dd-option') : null;
+            if (!btn) return;
+            evt.preventDefault();
+            pick(btn);
+        });
+        document.addEventListener('click', function (evt) {
+            if (!root.contains(evt.target)) {
+                setOpen(false);
+            }
+        });
+    }
+
+    function assetHubApi(path) {
+        return api('/rest/asset-tree/1.0' + path);
+    }
+
+    function rememberAssetHubId(id) {
+        if (!/^\d+$/.test(String(id || ''))) {
+            return;
+        }
+        document.cookie = 'assethub-portal-asset=' + encodeURIComponent(id)
+            + '; path=/; max-age=7200; SameSite=Lax';
+        try {
+            sessionStorage.setItem('asset-tree-portal-asset', JSON.stringify({ id: String(id) }));
+        } catch (e) {}
+    }
+
+    function ensureAssetHubCss() {
+        if (document.getElementById('cp-assethub-css')) {
+            return;
+        }
+        var link = document.createElement('link');
+        link.id = 'cp-assethub-css';
+        link.rel = 'stylesheet';
+        link.href = api('/download/resources/com.assetstree.jira.asset-tree:asset-tree-field/asset-field.css');
+        document.head.appendChild(link);
+    }
+
+    function wireAssetHubPicker(host, projectKey) {
+        var root = host.querySelector('.cp-ah-picker');
+        if (!root || root.getAttribute('data-wired') === '1') {
+            return;
+        }
+        root.setAttribute('data-wired', '1');
+        var find = root.querySelector('.cp-ah-find');
+        var list = root.querySelector('.cp-ah-list');
+        var card = root.querySelector('.cp-ah-card');
+        var hidden = root.querySelector('input[data-ah-value="1"]');
+        if (!find || !list || !card || !hidden) {
+            return;
+        }
+        ensureAssetHubCss();
+        var nodes = [];
+        var timer = null;
+        var pk = projectKey || root.getAttribute('data-project') || '';
+
+        function showCard(asset) {
+            if (!asset) {
+                card.hidden = true;
+                card.innerHTML = '';
+                return;
+            }
+            var meta = [];
+            if (asset.typeName || asset.typeLabel) meta.push(asset.typeName || asset.typeLabel);
+            if (asset.statusLabel || asset.status) meta.push(asset.statusLabel || asset.status);
+            if (asset.place || asset.location) meta.push(asset.place || asset.location);
+            card.innerHTML = ''
+                + '<div class="cp-ah-card-title"><span>' + escapeHtml(asset.name || 'Актив') + '</span>'
+                + (asset.objectKey || asset.key
+                    ? '<span class="cp-ah-card-key">' + escapeHtml(asset.objectKey || asset.key) + '</span>'
+                    : '')
+                + '</div>'
+                + (meta.length ? '<p class="cp-ah-card-meta">' + escapeHtml(meta.join(' · ')) + '</p>' : '')
+                + '<button type="button" class="cp-ah-clear">Сбросить</button>';
+            card.hidden = false;
+            var clearBtn = card.querySelector('.cp-ah-clear');
+            if (clearBtn) {
+                clearBtn.addEventListener('click', function () {
+                    hidden.value = '';
+                    find.value = '';
+                    showCard(null);
+                    list.hidden = true;
+                });
+            }
+        }
+
+        function selectAsset(node) {
+            if (!node || node.group) {
+                return;
+            }
+            hidden.value = String(node.id);
+            find.value = node.name || '';
+            rememberAssetHubId(node.id);
+            list.hidden = true;
+            // enrich card
+            getJson(assetHubApi('/portal/assets/' + encodeURIComponent(node.id) + '?view=pick'),
+                function (st, tx) {
+                    if (st >= 200 && st < 300) {
+                        try {
+                            showCard(JSON.parse(tx) || node);
+                            return;
+                        } catch (e) {}
+                    }
+                    showCard(node);
+                });
+        }
+
+        function renderList(query) {
+            var q = String(query || '').toLowerCase();
+            list.innerHTML = '';
+            var shown = 0;
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                var n = nodes[i];
+                if (n.group) continue;
+                var blob = ((n.search || '') + ' ' + (n.name || '') + ' ' + (n.objectKey || '')
+                    + ' ' + (n.typeLabel || '')).toLowerCase();
+                if (q && blob.indexOf(q) < 0) continue;
+                shown++;
+                if (shown > 40) break;
+                (function (node) {
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'cp-ah-item' + (String(hidden.value) === String(node.id) ? ' is-selected' : '');
+                    btn.innerHTML = '<span class="cp-ah-item-name">' + escapeHtml(node.name || '') + '</span>'
+                        + '<span class="cp-ah-item-meta">' + escapeHtml(
+                            [node.objectKey, node.typeLabel, node.status].filter(Boolean).join(' · ')
+                        ) + '</span>';
+                    btn.addEventListener('click', function () {
+                        selectAsset(node);
+                    });
+                    list.appendChild(btn);
+                })(n);
+            }
+            if (!shown) {
+                list.innerHTML = '<div class="cp-picker-empty">Ничего не найдено</div>';
+            }
+            list.hidden = false;
+        }
+
+        function loadPicker() {
+            if (!pk) {
+                list.innerHTML = '<div class="cp-picker-empty">Не удалось определить проект AssetsHub</div>';
+                list.hidden = false;
+                return;
+            }
+            getJson(assetHubApi('/projects/' + encodeURIComponent(pk) + '/picker'), function (st, tx) {
+                if (st < 200 || st >= 300) {
+                    list.innerHTML = '<div class="cp-picker-empty">AssetsHub недоступен (' + st + ')</div>';
+                    list.hidden = false;
+                    return;
+                }
+                try {
+                    var body = JSON.parse(tx);
+                    nodes = Array.isArray(body) ? body : (body.values || body.nodes || []);
+                } catch (e) {
+                    nodes = [];
+                }
+                renderList(find.value);
+            });
+        }
+
+        find.addEventListener('focus', function () {
+            if (!nodes.length) {
+                loadPicker();
+            } else {
+                renderList(find.value);
+            }
+        });
+        find.addEventListener('input', function () {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(function () {
+                if (!nodes.length) loadPicker();
+                else renderList(find.value);
+            }, 160);
+        });
+        document.addEventListener('click', function (evt) {
+            if (!root.contains(evt.target)) {
+                list.hidden = true;
+            }
+        });
+
+        // Deep-link / cookie preset
+        var preset = '';
+        try {
+            var raw = sessionStorage.getItem('asset-tree-portal-asset');
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                if (parsed && parsed.id) preset = String(parsed.id);
+            }
+        } catch (e2) {}
+        if (!preset) {
+            var parts = (document.cookie || '').split(';');
+            var i;
+            for (i = 0; i < parts.length; i++) {
+                var piece = parts[i].replace(/^\s+/, '');
+                if (piece.indexOf('assethub-portal-asset=') === 0) {
+                    preset = decodeURIComponent(piece.substring('assethub-portal-asset='.length));
+                    break;
+                }
+            }
+        }
+        var match = /(?:\?|&)asset=(\d+)/.exec(window.location.search || '');
+        if (match) preset = match[1];
+        if (/^\d+$/.test(preset)) {
+            hidden.value = preset;
+            getJson(assetHubApi('/portal/assets/' + encodeURIComponent(preset) + '?view=pick'),
+                function (st, tx) {
+                    if (st >= 200 && st < 300) {
+                        try {
+                            var a = JSON.parse(tx);
+                            find.value = a.name || preset;
+                            showCard(a);
+                            return;
+                        } catch (e3) {}
+                    }
+                    find.value = preset;
+                    showCard({ id: preset, name: 'Актив #' + preset });
+                });
+        }
+    }
+
+    function paintAssetHubMine() {
+        var host = document.querySelector('.pf-profile, .cp-profile, .pf-free-host, #cp-app main, #cp-root');
+        if (!host) {
+            return;
+        }
+        var existing = document.getElementById('cp-ah-mine');
+        ensureAssetHubCss();
+        getJson(assetHubApi('/portal/mine'), function (st, tx) {
+            if (st < 200 || st >= 300) {
+                if (existing && existing.parentNode) {
+                    existing.parentNode.removeChild(existing);
+                }
+                return;
+            }
+            var data = {};
+            try {
+                data = JSON.parse(tx) || {};
+            } catch (e) {
+                data = {};
+            }
+            var projects = data.projects || [];
+            var total = data.total || 0;
+            if (!total && !projects.length) {
+                if (existing && existing.parentNode) {
+                    existing.parentNode.removeChild(existing);
+                }
+                return;
+            }
+            if (!existing) {
+                existing = document.createElement('section');
+                existing.id = 'cp-ah-mine';
+                existing.className = 'cp-ah-mine';
+                host.appendChild(existing);
+            }
+            var html = '<div class="cp-ah-mine-head"><h2>'
+                + escapeHtml(data.title || 'Моё оборудование') + '</h2>'
+                + '<span class="cp-ah-mine-count">' + escapeHtml(String(data.totalLabel || (total + ' шт.')))
+                + '</span></div>';
+            html += '<div class="cp-ah-mine-grid">';
+            var p;
+            for (p = 0; p < projects.length; p++) {
+                var assets = projects[p].assets || [];
+                var a;
+                for (a = 0; a < assets.length; a++) {
+                    var card = assets[a];
+                    var meta = [];
+                    if (card.typeName) meta.push(card.typeName);
+                    if (card.statusLabel) meta.push(card.statusLabel);
+                    if (card.place) meta.push(card.place);
+                    if (card.role) meta.push(card.role);
+                    html += '<button type="button" class="cp-ah-mine-card" data-asset-id="'
+                        + escapeHtml(String(card.id)) + '" data-project="'
+                        + escapeHtml(projects[p].key || '') + '">'
+                        + '<div class="cp-ah-mine-title"><span>' + escapeHtml(card.name || 'Актив')
+                        + '</span>'
+                        + (card.objectKey ? '<span class="cp-ah-mine-key">' + escapeHtml(card.objectKey)
+                            + '</span>' : '')
+                        + '</div>'
+                        + (meta.length ? '<p class="cp-ah-mine-meta">' + escapeHtml(meta.join(' · '))
+                            + '</p>' : '')
+                        + '</button>';
+                }
+            }
+            html += '</div>';
+            if (!total) {
+                html += '<p class="cp-ah-mine-empty">Нет оборудования для отображения</p>';
+            }
+            existing.innerHTML = html;
+            existing.onclick = function (evt) {
+                var btn = evt.target.closest ? evt.target.closest('.cp-ah-mine-card') : null;
+                if (!btn) return;
+                var id = btn.getAttribute('data-asset-id');
+                var project = btn.getAttribute('data-project') || '';
+                rememberAssetHubId(id);
+                // Prefer create flow via AssetsHub intent, then open projects
+                sendJson('POST', assetHubApi('/portal/assets/' + encodeURIComponent(id) + '/intent'),
+                    {}, function () {
+                        window.location.hash = '#/';
+                    });
+                // Also keep cookie for next create
+                if (project) {
+                    try {
+                        sessionStorage.setItem('asset-tree-portal-asset',
+                            JSON.stringify({ id: String(id), projectKey: project }));
+                    } catch (e4) {}
+                }
+            };
+        });
     }
 
     function wirePicker(host) {
@@ -3140,14 +3553,19 @@
         });
     }
 
-    function wireJiraFields(formEl) {
+    function wireJiraFields(formEl, opts) {
         if (!formEl) {
             return;
         }
+        opts = opts || {};
         var cascadeFields = formEl.querySelectorAll('.cp-field[data-field-kind="cascade"]');
         var i;
         for (i = 0; i < cascadeFields.length; i++) {
             wireCascade(cascadeFields[i]);
+        }
+        var dds = formEl.querySelectorAll('.cp-dd');
+        for (i = 0; i < dds.length; i++) {
+            wireDesignSelect(dds[i]);
         }
         var msels = formEl.querySelectorAll('.cp-msel');
         for (i = 0; i < msels.length; i++) {
@@ -3156,6 +3574,13 @@
         var pickers = formEl.querySelectorAll('.cp-picker');
         for (i = 0; i < pickers.length; i++) {
             wirePicker(pickers[i]);
+        }
+        var ahs = formEl.querySelectorAll('.cp-ah-picker');
+        for (i = 0; i < ahs.length; i++) {
+            if (opts.projectKey) {
+                ahs[i].setAttribute('data-project', opts.projectKey);
+            }
+            wireAssetHubPicker(ahs[i], opts.projectKey || ahs[i].getAttribute('data-project') || '');
         }
     }
 
@@ -3302,14 +3727,22 @@
                 continue;
             }
 
+            if (kind === 'assethub') {
+                var ahHidden = host.querySelector('input[data-ah-value="1"]');
+                if (ahHidden && /^\d+$/.test(ahHidden.value || '')) {
+                    values[id] = ahHidden.value;
+                    rememberAssetHubId(ahHidden.value);
+                }
+                continue;
+            }
+
             if (kind === 'multi') {
-                var multiNative = host.querySelector('select[data-multi-select="1"]');
-                if (multiNative && multiNative.value) {
+                var ddMulti = host.querySelector('.cp-dd input[data-dd-value="1"]');
+                if (ddMulti && ddMulti.value) {
+                    var ddLabel = host.querySelector('.cp-dd-label');
                     values[id] = [{
-                        id: multiNative.value,
-                        value: multiNative.options[multiNative.selectedIndex]
-                            ? multiNative.options[multiNative.selectedIndex].text
-                            : multiNative.value
+                        id: ddMulti.value,
+                        value: ddLabel ? trim(ddLabel.textContent || '') : ddMulti.value
                     }];
                 } else {
                     var chipPicker = host.querySelector('.cp-picker');
@@ -3324,14 +3757,23 @@
             }
 
             if (kind === 'select') {
-                var select = host.querySelector('select');
-                if (select && select.value) {
+                var dd = host.querySelector('.cp-dd input[data-dd-value="1"]');
+                if (dd && dd.value) {
+                    var ddl = host.querySelector('.cp-dd-label');
                     values[id] = {
-                        id: select.value,
-                        value: select.options[select.selectedIndex]
-                            ? select.options[select.selectedIndex].text
-                            : select.value
+                        id: dd.value,
+                        value: ddl ? trim(ddl.textContent || '') : dd.value
                     };
+                } else {
+                    var select = host.querySelector('select');
+                    if (select && select.value) {
+                        values[id] = {
+                            id: select.value,
+                            value: select.options[select.selectedIndex]
+                                ? select.options[select.selectedIndex].text
+                                : select.value
+                        };
+                    }
                 }
                 continue;
             }
@@ -3661,9 +4103,11 @@
                                 fail('UI портала не загружен');
                                 return;
                             }
+                            var projectKey = desk ? (desk.projectKey || '') : '';
                             var formInner = ''
                                 + '<form id="cp-create-form" class="cp-form cp-create-form pf-form" data-desk="'
-                                +   escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId) + '">'
+                                +   escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId)
+                                + '" data-project="' + escapeHtml(projectKey) + '">'
                                 +   fieldsHtml
                                 +   '<div class="cp-actions pf-actions">'
                                 +     '<button type="submit" class="cp-btn cp-btn-primary">'
@@ -3685,7 +4129,7 @@
                             var formEl = document.getElementById('cp-create-form');
                             if (formEl) {
                                 mountDynamic(formEl, fields);
-                                wireJiraFields(formEl);
+                                wireJiraFields(formEl, { projectKey: projectKey || formEl.getAttribute('data-project') || '' });
                                 wireDropzones(formEl);
                                 formEl.addEventListener('submit', onCreateSubmit);
                             }
@@ -3749,6 +4193,13 @@
                 status.className = 'cp-status';
                 status.textContent = 'Отправка…';
             }
+            var assetId = '';
+            var ahField = formEl.querySelector('input[data-ah-value="1"]');
+            if (ahField && /^\d+$/.test(ahField.value || '')) {
+                assetId = ahField.value;
+                rememberAssetHubId(assetId);
+            }
+            var createHeaders = assetId ? { 'X-AssetHub-Asset': assetId } : null;
             sendJson('POST', api('/rest/servicedeskapi/request'), {
                 serviceDeskId: String(deskId),
                 requestTypeId: String(requestTypeId),
@@ -3770,6 +4221,13 @@
                     return;
                 }
                 function afterAnswers() {
+                    if (assetId && issueKey) {
+                        sendJson('POST',
+                            assetHubApi('/portal/assets/' + encodeURIComponent(assetId)
+                                + '/requests/' + encodeURIComponent(issueKey)),
+                            {}, function () { go('/request/' + issueKey); });
+                        return;
+                    }
                     go('/request/' + issueKey);
                 }
                 // If create accepted the request but ignored attachment field, attach after create.
@@ -3784,7 +4242,7 @@
                 } else {
                     saveAnswers(issueKey, dynBlocks, afterAnswers);
                 }
-            });
+            }, createHeaders);
         }
 
         uploadTemporaryAttachments(deskId, files, function (err, ids) {
@@ -4334,6 +4792,7 @@
                     key: key,
                     avatarUrl: avatar
                 }));
+                paintAssetHubMine();
             });
         });
     }
