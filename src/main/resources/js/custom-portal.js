@@ -94,14 +94,24 @@
         document.body.classList.remove('cp-artboard');
         clearSoftLoading();
         render(html);
-        if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
-            // After layout: absolute auto-height layers need measured board height.
+        // Continuous auto-height for every freeform page (forms, lists, dropdowns).
+        if (window.PortalForm && window.PortalForm.ensureFreeformAutoFit) {
+            window.PortalForm.ensureFreeformAutoFit(document);
+        } else if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
             setTimeout(function () {
                 window.PortalForm.fitFreeformBoard(document);
             }, 0);
             setTimeout(function () {
                 window.PortalForm.fitFreeformBoard(document);
             }, 50);
+        }
+    }
+
+    function refitPortalBoard() {
+        if (window.PortalForm && window.PortalForm.scheduleFitFreeformBoard) {
+            window.PortalForm.scheduleFitFreeformBoard(document);
+        } else if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+            window.PortalForm.fitFreeformBoard(document);
         }
     }
 
@@ -2983,6 +2993,7 @@
             panel.hidden = !open;
             toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
             root.classList.toggle('is-open', !!open);
+            refitPortalBoard();
         }
 
         toggle.addEventListener('click', function (evt) {
@@ -3016,6 +3027,7 @@
             panel.hidden = !open;
             toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
             root.classList.toggle('is-open', !!open);
+            refitPortalBoard();
         }
         function pick(btn) {
             var value = btn.getAttribute('data-value') || '';
@@ -3105,6 +3117,7 @@
             if (!asset) {
                 card.hidden = true;
                 card.innerHTML = '';
+                refitPortalBoard();
                 return;
             }
             var meta = [];
@@ -3120,6 +3133,7 @@
                 + (meta.length ? '<p class="cp-ah-card-meta">' + escapeHtml(meta.join(' · ')) + '</p>' : '')
                 + '<button type="button" class="cp-ah-clear">Сбросить</button>';
             card.hidden = false;
+            refitPortalBoard();
             var clearBtn = card.querySelector('.cp-ah-clear');
             if (clearBtn) {
                 clearBtn.addEventListener('click', function () {
@@ -3127,6 +3141,7 @@
                     find.value = '';
                     showCard(null);
                     list.hidden = true;
+                    refitPortalBoard();
                 });
             }
         }
@@ -3183,18 +3198,21 @@
                 list.innerHTML = '<div class="cp-picker-empty">Ничего не найдено</div>';
             }
             list.hidden = false;
+            refitPortalBoard();
         }
 
         function loadPicker() {
             if (!pk) {
                 list.innerHTML = '<div class="cp-picker-empty">Не удалось определить проект AssetsHub</div>';
                 list.hidden = false;
+                refitPortalBoard();
                 return;
             }
             getJson(assetHubApi('/projects/' + encodeURIComponent(pk) + '/picker'), function (st, tx) {
                 if (st < 200 || st >= 300) {
                     list.innerHTML = '<div class="cp-picker-empty">AssetsHub недоступен (' + st + ')</div>';
                     list.hidden = false;
+                    refitPortalBoard();
                     return;
                 }
                 try {
@@ -3223,7 +3241,10 @@
         });
         document.addEventListener('click', function (evt) {
             if (!root.contains(evt.target)) {
-                list.hidden = true;
+                if (!list.hidden) {
+                    list.hidden = true;
+                    refitPortalBoard();
+                }
             }
         });
 
@@ -3678,6 +3699,7 @@
             }
             wireAssetHubPicker(ahs[i], opts.projectKey || ahs[i].getAttribute('data-project') || '');
         }
+        refitPortalBoard();
     }
 
     function readPickerValues(host, multi) {
@@ -5022,9 +5044,7 @@
             status.className = 'cp-status';
             status.textContent = files.length ? 'Загрузка вложений…' : 'Отправка…';
         }
-        if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
-            window.PortalForm.fitFreeformBoard(document);
-        }
+        refitPortalBoard();
 
         function failComment(message) {
             if (button) {
@@ -5035,9 +5055,7 @@
                 status.className = 'cp-status cp-error';
                 status.textContent = message || 'Не удалось отправить комментарий';
             }
-            if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
-                window.PortalForm.fitFreeformBoard(document);
-            }
+            refitPortalBoard();
         }
 
         function postTextComment(done) {

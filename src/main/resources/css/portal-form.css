@@ -957,9 +957,22 @@
 /* Freeform layout layers */
 .pf-freeform .pf-free-board {
     position: relative;
+    box-sizing: border-box;
+    /* Height is driven by JS ensureFreeformAutoFit — never clip page content. */
+    overflow: visible;
 }
 .pf-layer {
     overflow: hidden;
+    box-sizing: border-box;
+}
+.pf-layer[data-el-type="createForm"],
+.pf-layer[data-el-type="requestBody"],
+.pf-layer[data-el-type="profileCard"],
+.pf-layer[data-el-type="projectList"],
+.pf-layer[data-el-type="typeList"],
+.pf-layer[data-el-type="requestList"] {
+    overflow: visible !important;
+    height: auto !important;
 }
 .pf-layer .pf-logo,
 .pf-layer .pf-nav {

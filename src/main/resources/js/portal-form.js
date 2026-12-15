@@ -740,8 +740,14 @@
         var props = el.props || {};
         var inner = '';
         var type = el.type;
+        // Content hosts always auto-height on live pages — fixed designer h is only a min.
         var autoH = props.autoHeight !== false && (type === 'projectList' || type === 'typeList'
-            || type === 'requestList' || type === 'createForm' || type === 'requestBody' || type === 'profileCard');
+            || type === 'requestList' || type === 'createForm' || type === 'requestBody'
+            || type === 'profileCard' || type === 'heading' || type === 'text');
+        if (type === 'createForm' || type === 'requestBody' || type === 'profileCard'
+                || type === 'projectList' || type === 'typeList' || type === 'requestList') {
+            autoH = true;
+        }
 
         if (type === 'brand') {
             inner = brandRow(p);
@@ -928,8 +934,112 @@
         return html;
     }
 
-    /** Grow white board to cover absolutely-positioned auto-height content. */
+    var fitBoardTimer = null;
+    var fitBoardListening = false;
+    var fitBoardBusy = false;
+
+    function boardContentBottom(board) {
+        if (!board || !board.getBoundingClientRect) {
+            return 0;
+        }
+        var boardRect = board.getBoundingClientRect();
+        var boardTop = boardRect.top;
+        var max = 0;
+        var i;
+
+        function consider(node) {
+            if (!node || !node.getBoundingClientRect || node === board) {
+                return;
+            }
+            if (node.hasAttribute && node.hasAttribute('hidden')) {
+                return;
+            }
+            var style = window.getComputedStyle ? window.getComputedStyle(node) : null;
+            if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+                return;
+            }
+            var rect = node.getBoundingClientRect();
+            if (!rect || (rect.height <= 0 && rect.width <= 0)) {
+                return;
+            }
+            max = Math.max(max, rect.bottom - boardTop);
+        }
+
+        var layers = board.querySelectorAll('.pf-layer');
+        for (i = 0; i < layers.length; i++) {
+            var layer = layers[i];
+            consider(layer);
+            // Prefer content size over CSS min-height when layer is auto-height.
+            if (layer.getAttribute('data-auto-height') === '1') {
+                max = Math.max(max, (layer.offsetTop || 0)
+                    + Math.max(layer.offsetHeight || 0, layer.scrollHeight || 0));
+            } else {
+                max = Math.max(max, (layer.offsetTop || 0) + (layer.offsetHeight || 0));
+            }
+        }
+
+        // Dropdowns / status / actions that may sit in overflow:visible
+        var extra = board.querySelectorAll(
+            '.pf-free-host, .cp-form, .cp-actions, .cp-status,'
+            + '.cp-ah-list, .cp-ah-card, .cp-dd-panel, .cp-picker-results,'
+            + '.cp-ah-mine, .pf-comments, .cp-detail, .cp-attrs'
+        );
+        for (i = 0; i < extra.length; i++) {
+            consider(extra[i]);
+        }
+        return max;
+    }
+
+    /** Grow white board so every page's content stays inside the card. */
     function fitFreeformBoard(root) {
+        if (fitBoardBusy) {
+            return;
+        }
+        fitBoardBusy = true;
+        try {
+            var scope = root && root.querySelector ? root : document;
+            var boards = scope.querySelectorAll
+                ? scope.querySelectorAll('.pf-free-board[data-pf-board="1"]')
+                : [];
+            var b;
+            for (b = 0; b < boards.length; b++) {
+                var board = boards[b];
+                // Live portal always auto-fits; designer can set data-auto-fit="0".
+                if (board.getAttribute('data-auto-fit') === '0'
+                        && board.getAttribute('data-force-fit') !== '1') {
+                    continue;
+                }
+                var max = boardContentBottom(board);
+                if (max <= 0) {
+                    continue;
+                }
+                var need = Math.ceil(max + 48);
+                var cur = parseInt(board.style.minHeight, 10) || 0;
+                if (Math.abs(need - cur) > 1) {
+                    board.style.minHeight = need + 'px';
+                }
+            }
+        } finally {
+            fitBoardBusy = false;
+        }
+    }
+
+    function scheduleFitFreeformBoard(root) {
+        var scope = root || document;
+        if (fitBoardTimer) {
+            clearTimeout(fitBoardTimer);
+        }
+        fitBoardTimer = setTimeout(function () {
+            fitBoardTimer = null;
+            fitFreeformBoard(scope);
+        }, 40);
+    }
+
+    /**
+     * Keep board height in sync when forms grow (AssetsHub list, comments,
+     * dynamic fields, dropdowns). Call after every paintHtml.
+     */
+    function ensureFreeformAutoFit(root) {
         var scope = root && root.querySelector ? root : document;
         var boards = scope.querySelectorAll
             ? scope.querySelectorAll('.pf-free-board[data-pf-board="1"]')
@@ -937,26 +1047,58 @@
         var b;
         for (b = 0; b < boards.length; b++) {
             var board = boards[b];
-            if (board.getAttribute('data-auto-fit') === '0') {
+            board.setAttribute('data-force-fit', '1');
+            board.setAttribute('data-auto-fit', '1');
+            if (board.getAttribute('data-pf-fit-watch') === '1') {
                 continue;
             }
-            var layers = board.querySelectorAll('.pf-layer');
-            var max = 0;
-            var i;
-            for (i = 0; i < layers.length; i++) {
-                var top = layers[i].offsetTop || 0;
-                var h = layers[i].offsetHeight || 0;
-                max = Math.max(max, top + h);
+            board.setAttribute('data-pf-fit-watch', '1');
+            if (typeof ResizeObserver !== 'undefined') {
+                try {
+                    var ro = new ResizeObserver(function () {
+                        scheduleFitFreeformBoard(document);
+                    });
+                    ro.observe(board);
+                    var watch = board.querySelectorAll('.pf-layer, .pf-free-host, .cp-form');
+                    var w;
+                    for (w = 0; w < watch.length; w++) {
+                        ro.observe(watch[w]);
+                    }
+                } catch (eRo) {}
             }
-            if (max <= 0) {
-                continue;
-            }
-            var need = max + 48;
-            var cur = parseInt(board.style.minHeight, 10) || 0;
-            if (need > cur) {
-                board.style.minHeight = need + 'px';
+            if (typeof MutationObserver !== 'undefined') {
+                try {
+                    var mo = new MutationObserver(function () {
+                        scheduleFitFreeformBoard(document);
+                    });
+                    mo.observe(board, {
+                        childList: true,
+                        subtree: true,
+                        attributes: true,
+                        attributeFilter: ['hidden', 'style', 'class', 'open']
+                    });
+                } catch (eMo) {}
             }
         }
+        if (!fitBoardListening && typeof window !== 'undefined') {
+            fitBoardListening = true;
+            window.addEventListener('resize', function () {
+                scheduleFitFreeformBoard(document);
+            });
+            if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+                document.fonts.ready.then(function () {
+                    scheduleFitFreeformBoard(document);
+                });
+            }
+        }
+        fitFreeformBoard(scope);
+        scheduleFitFreeformBoard(scope);
+        setTimeout(function () {
+            fitFreeformBoard(document);
+        }, 120);
+        setTimeout(function () {
+            fitFreeformBoard(document);
+        }, 400);
     }
 
     // Back-compat alias used by older bits
@@ -987,6 +1129,8 @@
         hasFreeform: hasFreeform,
         freeformShell: freeformShell,
         fitFreeformBoard: fitFreeformBoard,
+        scheduleFitFreeformBoard: scheduleFitFreeformBoard,
+        ensureFreeformAutoFit: ensureFreeformAutoFit,
         buildTilesHtml: buildTilesHtml,
         buildTypeTilesHtml: buildTypeTilesHtml,
         shell: shell,

@@ -648,8 +648,11 @@
 
         function fitBoardToContent() {
             if (layout.autoBoardHeight === false) return;
-            if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
-                window.PortalForm.fitFreeformBoard(document.getElementById('pd-canvas'));
+            var canvas = document.getElementById('pd-canvas');
+            if (window.PortalForm && window.PortalForm.ensureFreeformAutoFit) {
+                window.PortalForm.ensureFreeformAutoFit(canvas || document);
+            } else if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+                window.PortalForm.fitFreeformBoard(canvas || document);
             }
             var board = document.querySelector('#pd-canvas .pf-free-board');
             if (!board) return;
