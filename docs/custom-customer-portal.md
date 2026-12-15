@@ -1,5 +1,9 @@
 # Отдельный пользовательский портал JSM через плагин
 
+## Статус (2.62.2)
+
+С 2.62.2 форма создания корректно рисует типы полей Jira/JSM по `jiraSchema`: select/radio/multi, cascading, user/group picker, labels, date/datetime, number, url, boolean, priority/components/versions, textarea, вложения; значения уходят в формате `servicedeskapi/request`.
+
 ## Статус (2.62.1)
 
 С 2.62.1 фикс конструктора (скрипт ждал `#pd-app` до DOM → вечное «Загрузка…») и антимерцание навигации HTML-портала (layout `html-portal` кэшируется; soft-load вместо полной перерисовки).

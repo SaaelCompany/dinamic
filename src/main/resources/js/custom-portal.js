@@ -2282,6 +2282,9 @@
         if (opt.name != null) {
             return String(opt.name);
         }
+        if (opt.key != null) {
+            return String(opt.key);
+        }
         return '';
     }
 
@@ -2292,7 +2295,7 @@
         if (typeof opt === 'string' || typeof opt === 'number') {
             return String(opt);
         }
-        return String(opt.label || opt.value || opt.name || opt.id || '');
+        return String(opt.label || opt.displayName || opt.value || opt.name || opt.id || opt.key || '');
     }
 
     function schemaType(field) {
@@ -2303,66 +2306,555 @@
         return field.jiraSchema && field.jiraSchema.items;
     }
 
-    function renderJiraField(field) {
-        if (!field || field.displayed !== true && field.displayed !== undefined && !field.required && field.displayed === false) {
-            // still show when displayed is true or undefined with name
+    function schemaCustom(field) {
+        return (field.jiraSchema && field.jiraSchema.custom) || '';
+    }
+
+    function schemaSystem(field) {
+        return (field.jiraSchema && field.jiraSchema.system) || '';
+    }
+
+    function customEndsWith(field, suffix) {
+        var custom = schemaCustom(field);
+        return custom && custom.indexOf(suffix) === custom.length - suffix.length;
+    }
+
+    function isTextAreaField(field) {
+        var system = schemaSystem(field);
+        if (system === 'description' || system === 'environment' || field.fieldId === 'description') {
+            return true;
         }
-        if (field.displayed === false) {
+        return customEndsWith(field, ':textarea')
+            || customEndsWith(field, ':readonlyfield');
+    }
+
+    function isUrlField(field) {
+        return schemaType(field) === 'url' || customEndsWith(field, ':url');
+    }
+
+    function isBooleanField(field) {
+        return schemaType(field) === 'boolean'
+            || (customEndsWith(field, ':checkbox') && !(field.validValues && field.validValues.length));
+    }
+
+    function isCascadingField(field) {
+        return schemaType(field) === 'option-with-child'
+            || customEndsWith(field, ':cascadingselect');
+    }
+
+    function isRadioField(field) {
+        return customEndsWith(field, ':radiobuttons');
+    }
+
+    function isUserField(field) {
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        return type === 'user' || type === 'userpicker'
+            || customEndsWith(field, ':userpicker')
+            || customEndsWith(field, ':multiuserpicker')
+            || (type === 'array' && (items === 'user' || items === 'userpicker'));
+    }
+
+    function isMultiUserField(field) {
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        return customEndsWith(field, ':multiuserpicker')
+            || (type === 'array' && (items === 'user' || items === 'userpicker'));
+    }
+
+    function isGroupField(field) {
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        return type === 'group' || type === 'grouppicker'
+            || customEndsWith(field, ':grouppicker')
+            || customEndsWith(field, ':multigrouppicker')
+            || (type === 'array' && (items === 'group' || items === 'grouppicker'));
+    }
+
+    function isMultiGroupField(field) {
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        return customEndsWith(field, ':multigrouppicker')
+            || (type === 'array' && (items === 'group' || items === 'grouppicker'));
+    }
+
+    function isLabelsField(field) {
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        return field.fieldId === 'labels'
+            || customEndsWith(field, ':labels')
+            || (type === 'array' && items === 'string' && !schemaCustom(field));
+    }
+
+    function isNamedObjectArray(field) {
+        var type = schemaType(field);
+        var items = schemaItems(field);
+        if (type !== 'array') {
+            return false;
+        }
+        return items === 'component' || items === 'version' || items === 'issuelinks'
+            || customEndsWith(field, ':multiversion')
+            || customEndsWith(field, ':version')
+            || customEndsWith(field, ':multicheckboxes')
+            || customEndsWith(field, ':multiselect')
+            || items === 'option';
+    }
+
+    function isSingleNamedObject(field) {
+        var type = schemaType(field);
+        return type === 'priority' || type === 'status' || type === 'resolution'
+            || type === 'issuetype' || type === 'project' || type === 'securitylevel'
+            || type === 'option' || type === 'version' || type === 'component'
+            || customEndsWith(field, ':select')
+            || customEndsWith(field, ':version')
+            || customEndsWith(field, ':project');
+    }
+
+    function fieldKind(field) {
+        if (!field) {
+            return 'text';
+        }
+        if (field.fieldId === 'attachment' || (schemaType(field) === 'array' && schemaItems(field) === 'attachment')) {
+            return 'attachment';
+        }
+        if (isDynamicField(field)) {
+            return 'dynamic';
+        }
+        if (isCascadingField(field)) {
+            return 'cascade';
+        }
+        if (isUserField(field)) {
+            return isMultiUserField(field) ? 'users' : 'user';
+        }
+        if (isGroupField(field)) {
+            return isMultiGroupField(field) ? 'groups' : 'group';
+        }
+        if (isLabelsField(field)) {
+            return 'labels';
+        }
+        if (isBooleanField(field)) {
+            return 'boolean';
+        }
+        if (isRadioField(field) && (field.validValues || []).length) {
+            return 'radio';
+        }
+        if (isNamedObjectArray(field) || (schemaType(field) === 'array' && (field.validValues || []).length)) {
+            return 'multi';
+        }
+        if (isSingleNamedObject(field) || ((field.validValues || []).length && schemaType(field) !== 'string')) {
+            return 'select';
+        }
+        if ((field.validValues || []).length) {
+            return 'select';
+        }
+        if (isTextAreaField(field)) {
+            return 'textarea';
+        }
+        if (isUrlField(field)) {
+            return 'url';
+        }
+        if (schemaType(field) === 'number' || customEndsWith(field, ':float')) {
+            return 'number';
+        }
+        if (schemaType(field) === 'date' || customEndsWith(field, ':datepicker')) {
+            return 'date';
+        }
+        if (schemaType(field) === 'datetime' || customEndsWith(field, ':datetime')) {
+            return 'datetime';
+        }
+        if (schemaType(field) === 'string' || schemaType(field) === 'any' || !schemaType(field)) {
+            return 'text';
+        }
+        // Unknown typed field with no validValues — still editable as text.
+        return 'text';
+    }
+
+    function renderSelectOptions(valid, required, selected) {
+        var html = '';
+        var i;
+        if (!required) {
+            html += '<option value="">Не выбрано</option>';
+        }
+        for (i = 0; i < (valid || []).length; i++) {
+            var ov = optionValue(valid[i]);
+            var ol = optionLabel(valid[i]);
+            html += '<option value="' + escapeHtml(ov) + '"'
+                + (selected && String(selected) === String(ov) ? ' selected' : '')
+                + '>' + escapeHtml(ol) + '</option>';
+        }
+        return html;
+    }
+
+    function defaultFieldValue(field) {
+        var defaults = field.defaultValues || field.defaults || [];
+        if (!defaults.length) {
+            return '';
+        }
+        return optionValue(defaults[0]);
+    }
+
+    function renderJiraField(field) {
+        if (!field || field.displayed === false) {
             return '';
         }
         var id = field.fieldId;
         var name = field.name || id;
-        var required = field.required ? ' <span aria-hidden="true">*</span>' : '';
+        var required = field.required ? ' <span class="pf-required" aria-hidden="true">*</span>' : '';
         var help = field.description ? '<p class="cp-help">' + escapeHtml(field.description) + '</p>' : '';
-        var type = schemaType(field);
-        var items = schemaItems(field);
+        var kind = fieldKind(field);
         var valid = field.validValues || [];
-        var multi = type === 'array' && (items === 'option' || valid.length);
-        var html = '<div class="cp-field" data-field-id="' + escapeHtml(id) + '">';
-        if (multi) {
+        var def = defaultFieldValue(field);
+        var html = '<div class="cp-field" data-field-id="' + escapeHtml(id)
+            + '" data-field-kind="' + escapeHtml(kind) + '">';
+
+        if (kind === 'multi' || kind === 'radio' || kind === 'boolean' || kind === 'users'
+                || kind === 'groups' || kind === 'cascade' || kind === 'dynamic') {
             html += '<div class="cp-field-label">' + escapeHtml(name) + required + '</div>';
         } else {
             html += '<label for="cp-f-' + escapeHtml(id) + '">' + escapeHtml(name) + required + '</label>';
         }
 
-        if (type === 'option' || (type === 'array' && items === 'option') || valid.length) {
-            var i;
-            if (multi) {
-                html += '<div class="cp-choices" role="group" aria-label="' + escapeHtml(name) + '">';
-                for (i = 0; i < valid.length; i++) {
-                    var ov = optionValue(valid[i]);
-                    var ol = optionLabel(valid[i]);
-                    html += '<label class="cp-choice">';
-                    html += '<input type="checkbox" name="' + escapeHtml(id) + '" value="' + escapeHtml(ov) + '" data-label="' + escapeHtml(ol) + '"/>';
-                    html += '<span>' + escapeHtml(ol) + '</span></label>';
-                }
-                html += '</div>';
-            } else {
-                html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '">';
-                if (!field.required) {
-                    html += '<option value="">Не выбрано</option>';
-                }
-                for (i = 0; i < valid.length; i++) {
-                    html += '<option value="' + escapeHtml(optionValue(valid[i])) + '">' + escapeHtml(optionLabel(valid[i])) + '</option>';
-                }
-                html += '</select>';
-            }
-        } else if (type === 'string' && field.jiraSchema && field.jiraSchema.system === 'description') {
-            html += '<textarea id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" rows="5"></textarea>';
-        } else if (type === 'string' || type === 'number' || type === 'date' || type === 'datetime') {
-            var inputType = type === 'number' ? 'number' : (type === 'date' ? 'date' : (type === 'datetime' ? 'datetime-local' : 'text'));
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="' + inputType + '"/>';
-        } else if (type === 'array' && items === 'string') {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text" placeholder="через запятую"/>';
-        } else if (id === 'attachment') {
+        if (kind === 'attachment') {
             html += fileDropzoneHtml('cp-f-' + id, id,
                 'Можно прикрепить несколько файлов. Они загрузятся вместе с заявкой.');
+        } else if (kind === 'dynamic') {
+            html += '<div class="cp-dyn-host" data-dyn-mount="1"></div>';
+        } else if (kind === 'cascade') {
+            html += '<div class="cp-cascade" data-cascade="1">'
+                + '<select class="cp-cascade-parent" id="cp-f-' + escapeHtml(id) + '" name="'
+                + escapeHtml(id) + '-parent">'
+                + renderSelectOptions(valid, field.required, def)
+                + '</select>'
+                + '<select class="cp-cascade-child" name="' + escapeHtml(id)
+                + '-child" disabled><option value="">Сначала выберите значение</option></select>'
+                + '</div>';
+            // store children as JSON for wiring (escape < so </script> cannot break out)
+            html += '<script type="application/json" class="cp-cascade-data">'
+                + String(JSON.stringify(valid)).replace(/</g, '\\u003c') + '</script>';
+        } else if (kind === 'radio') {
+            html += '<div class="cp-choices" role="radiogroup" aria-label="' + escapeHtml(name) + '">';
+            var ri;
+            for (ri = 0; ri < valid.length; ri++) {
+                var rv = optionValue(valid[ri]);
+                var rl = optionLabel(valid[ri]);
+                html += '<label class="cp-choice"><input type="radio" name="' + escapeHtml(id)
+                    + '" value="' + escapeHtml(rv) + '" data-label="' + escapeHtml(rl) + '"'
+                    + (def && String(def) === String(rv) ? ' checked' : '') + '/>'
+                    + '<span>' + escapeHtml(rl) + '</span></label>';
+            }
+            html += '</div>';
+        } else if (kind === 'multi') {
+            if (valid.length > 8) {
+                html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                    + '" multiple size="' + Math.min(8, valid.length) + '">'
+                    + renderSelectOptions(valid, true, '') + '</select>'
+                    + '<p class="cp-help">Удерживайте Ctrl/Cmd для выбора нескольких значений.</p>';
+            } else {
+                html += '<div class="cp-choices" role="group" aria-label="' + escapeHtml(name) + '">';
+                var mi;
+                for (mi = 0; mi < valid.length; mi++) {
+                    var mv = optionValue(valid[mi]);
+                    var ml = optionLabel(valid[mi]);
+                    html += '<label class="cp-choice"><input type="checkbox" name="'
+                        + escapeHtml(id) + '" value="' + escapeHtml(mv) + '" data-label="'
+                        + escapeHtml(ml) + '"/><span>' + escapeHtml(ml) + '</span></label>';
+                }
+                html += '</div>';
+            }
+        } else if (kind === 'select') {
+            html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '">'
+                + renderSelectOptions(valid, field.required, def) + '</select>';
+        } else if (kind === 'boolean') {
+            html += '<label class="cp-choice"><input type="checkbox" id="cp-f-' + escapeHtml(id)
+                + '" name="' + escapeHtml(id) + '" value="true"'
+                + (def === 'true' || def === true ? ' checked' : '') + '/>'
+                + '<span>Да</span></label>';
+        } else if (kind === 'user' || kind === 'users') {
+            html += '<div class="cp-picker" data-picker="' + (kind === 'users' ? 'users' : 'user') + '">'
+                + '<input id="cp-f-' + escapeHtml(id) + '" class="cp-picker-input" type="text" autocomplete="off"'
+                + ' placeholder="Начните вводить имя пользователя…"/>'
+                + '<div class="cp-picker-results" hidden></div>'
+                + '<div class="cp-picker-chips"></div>'
+                + '</div>';
+        } else if (kind === 'group' || kind === 'groups') {
+            html += '<div class="cp-picker" data-picker="' + (kind === 'groups' ? 'groups' : 'group') + '">'
+                + '<input id="cp-f-' + escapeHtml(id) + '" class="cp-picker-input" type="text" autocomplete="off"'
+                + ' placeholder="Начните вводить название группы…"/>'
+                + '<div class="cp-picker-results" hidden></div>'
+                + '<div class="cp-picker-chips"></div>'
+                + '</div>';
+        } else if (kind === 'labels') {
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="text" data-labels="1" placeholder="метки через запятую"'
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
+        } else if (kind === 'textarea') {
+            html += '<textarea id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" rows="5">' + escapeHtml(def) + '</textarea>';
+        } else if (kind === 'number') {
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="number" step="any"'
+                + (def !== '' ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
+        } else if (kind === 'date') {
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="date"'
+                + (def ? ' value="' + escapeHtml(String(def).slice(0, 10)) + '"' : '') + '/>';
+        } else if (kind === 'datetime') {
+            var dt = def ? String(def).replace(' ', 'T').slice(0, 16) : '';
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="datetime-local"'
+                + (dt ? ' value="' + escapeHtml(dt) + '"' : '') + '/>';
+        } else if (kind === 'url') {
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="url" placeholder="https://…"'
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
         } else {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '" type="text"/>';
-            html += '<p class="cp-help">Поле типа «' + escapeHtml(type) + '» передаётся как текст.</p>';
+            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="text"'
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
         }
+
         html += help + '</div>';
         return html;
+    }
+
+    function parseCascadeData(host) {
+        var node = host.querySelector('.cp-cascade-data');
+        if (!node) {
+            return [];
+        }
+        try {
+            return JSON.parse(node.textContent || '[]') || [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function fillCascadeChild(parentSelect, childSelect, tree) {
+        var parentVal = parentSelect.value;
+        var i;
+        var children = [];
+        childSelect.innerHTML = '';
+        if (!parentVal) {
+            childSelect.disabled = true;
+            childSelect.appendChild(new Option('Сначала выберите значение', ''));
+            return;
+        }
+        for (i = 0; i < tree.length; i++) {
+            if (String(optionValue(tree[i])) === String(parentVal)) {
+                children = tree[i].children || tree[i].childOptions || [];
+                break;
+            }
+        }
+        childSelect.disabled = false;
+        childSelect.appendChild(new Option('Не выбрано', ''));
+        for (i = 0; i < children.length; i++) {
+            childSelect.appendChild(new Option(optionLabel(children[i]), optionValue(children[i])));
+        }
+    }
+
+    function wireCascade(host) {
+        var parent = host.querySelector('.cp-cascade-parent');
+        var child = host.querySelector('.cp-cascade-child');
+        var tree = parseCascadeData(host);
+        if (!parent || !child) {
+            return;
+        }
+        fillCascadeChild(parent, child, tree);
+        parent.addEventListener('change', function () {
+            fillCascadeChild(parent, child, tree);
+        });
+    }
+
+    function addPickerChip(chips, value, label, multi) {
+        if (!multi) {
+            chips.innerHTML = '';
+        } else {
+            var existing = chips.querySelectorAll('[data-value]');
+            var i;
+            for (i = 0; i < existing.length; i++) {
+                if (existing[i].getAttribute('data-value') === value) {
+                    return;
+                }
+            }
+        }
+        var chip = document.createElement('span');
+        chip.className = 'cp-picker-chip';
+        chip.setAttribute('data-value', value);
+        chip.setAttribute('data-label', label || value);
+        chip.appendChild(document.createTextNode(label || value));
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'cp-picker-remove';
+        remove.setAttribute('aria-label', 'Удалить');
+        remove.appendChild(document.createTextNode('×'));
+        remove.addEventListener('click', function () {
+            if (chip.parentNode) {
+                chip.parentNode.removeChild(chip);
+            }
+        });
+        chip.appendChild(remove);
+        chips.appendChild(chip);
+    }
+
+    function wirePicker(host) {
+        var mode = host.getAttribute('data-picker') || 'user';
+        var input = host.querySelector('.cp-picker-input');
+        var results = host.querySelector('.cp-picker-results');
+        var chips = host.querySelector('.cp-picker-chips');
+        if (!input || !results || !chips) {
+            return;
+        }
+        var multi = mode === 'users' || mode === 'groups';
+        var timer = null;
+        var seq = 0;
+
+        function hideResults() {
+            results.hidden = true;
+            results.innerHTML = '';
+        }
+
+        function mapUsers(list) {
+            return (list || []).map(function (u) {
+                return {
+                    value: u.name || u.key || '',
+                    label: (u.displayName || u.name || '')
+                        + (u.emailAddress ? ' (' + u.emailAddress + ')' : '')
+                };
+            }).filter(function (x) { return x.value; });
+        }
+
+        function showUsers(query, done) {
+            getJson(api('/rest/api/2/user/picker?query=' + encodeURIComponent(query) + '&maxResults=8'),
+                function (status, text) {
+                    if (status >= 200 && status < 300) {
+                        var body = {};
+                        try {
+                            body = JSON.parse(text) || {};
+                        } catch (e) {
+                            body = {};
+                        }
+                        if (body.users && body.users.length) {
+                            done(mapUsers(body.users));
+                            return;
+                        }
+                    }
+                    getJson(api('/rest/api/2/user/search?username=' + encodeURIComponent(query) + '&maxResults=8'),
+                        function (st2, tx2) {
+                            var list = [];
+                            if (st2 >= 200 && st2 < 300) {
+                                try {
+                                    list = JSON.parse(tx2) || [];
+                                } catch (e2) {
+                                    list = [];
+                                }
+                            }
+                            done(mapUsers(list));
+                        });
+                });
+        }
+
+        function showGroups(query, done) {
+            getJson(api('/rest/api/2/groups/picker?query=' + encodeURIComponent(query) + '&maxResults=8'),
+                function (status, text) {
+                    var groups = [];
+                    if (status >= 200 && status < 300) {
+                        try {
+                            var body = JSON.parse(text) || {};
+                            groups = body.groups || [];
+                        } catch (e) {
+                            groups = [];
+                        }
+                    }
+                    done(groups.map(function (g) {
+                        return { value: g.name || g, label: g.name || String(g) };
+                    }).filter(function (x) { return x.value; }));
+                });
+        }
+
+        function search(query) {
+            var my = ++seq;
+            var runner = (mode === 'group' || mode === 'groups') ? showGroups : showUsers;
+            runner(query, function (items) {
+                if (my !== seq) {
+                    return;
+                }
+                results.innerHTML = '';
+                if (!items.length) {
+                    results.innerHTML = '<div class="cp-picker-empty">Ничего не найдено</div>';
+                    results.hidden = false;
+                    return;
+                }
+                var i;
+                for (i = 0; i < items.length; i++) {
+                    (function (item) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'cp-picker-option';
+                        btn.appendChild(document.createTextNode(item.label));
+                        btn.addEventListener('click', function () {
+                            addPickerChip(chips, item.value, item.label, multi);
+                            input.value = '';
+                            hideResults();
+                            input.focus();
+                        });
+                        results.appendChild(btn);
+                    })(items[i]);
+                }
+                results.hidden = false;
+            });
+        }
+
+        input.addEventListener('input', function () {
+            var q = trim(input.value);
+            if (timer) {
+                clearTimeout(timer);
+            }
+            if (q.length < 2) {
+                hideResults();
+                return;
+            }
+            timer = setTimeout(function () {
+                search(q);
+            }, 220);
+        });
+        input.addEventListener('keydown', function (evt) {
+            if (evt.key === 'Escape') {
+                hideResults();
+            }
+        });
+        document.addEventListener('click', function (evt) {
+            if (!host.contains(evt.target)) {
+                hideResults();
+            }
+        });
+    }
+
+    function wireJiraFields(formEl) {
+        if (!formEl) {
+            return;
+        }
+        var cascadeFields = formEl.querySelectorAll('.cp-field[data-field-kind="cascade"]');
+        var i;
+        for (i = 0; i < cascadeFields.length; i++) {
+            wireCascade(cascadeFields[i]);
+        }
+        var pickers = formEl.querySelectorAll('.cp-picker');
+        for (i = 0; i < pickers.length; i++) {
+            wirePicker(pickers[i]);
+        }
+    }
+
+    function readPickerValues(host, multi) {
+        var chips = host.querySelectorAll('.cp-picker-chip[data-value]');
+        var out = [];
+        var i;
+        for (i = 0; i < chips.length; i++) {
+            out.push({ name: chips[i].getAttribute('data-value') });
+        }
+        if (!out.length) {
+            return null;
+        }
+        return multi ? out : out[0];
     }
 
     function readJiraValues(formEl) {
@@ -2370,38 +2862,120 @@
         var fields = formEl.querySelectorAll('.cp-field[data-field-id]');
         var i;
         for (i = 0; i < fields.length; i++) {
-            var id = fields[i].getAttribute('data-field-id');
-            var select = fields[i].querySelector('select');
-            var checks = fields[i].querySelectorAll('.cp-choices input[type="checkbox"]');
-            var area = fields[i].querySelector('textarea');
-            var input = fields[i].querySelector('input:not([type="checkbox"]):not([type="radio"])');
-            if (checks && checks.length) {
+            var host = fields[i];
+            var id = host.getAttribute('data-field-id');
+            var kind = host.getAttribute('data-field-kind') || '';
+            if (!id || kind === 'attachment' || kind === 'dynamic') {
+                continue;
+            }
+
+            if (kind === 'cascade') {
+                var parent = host.querySelector('.cp-cascade-parent');
+                var child = host.querySelector('.cp-cascade-child');
+                if (parent && parent.value) {
+                    var cascade = { id: parent.value };
+                    if (child && child.value) {
+                        cascade.child = { id: child.value };
+                    }
+                    values[id] = cascade;
+                }
+                continue;
+            }
+
+            if (kind === 'user' || kind === 'users' || kind === 'group' || kind === 'groups') {
+                var picker = host.querySelector('.cp-picker');
+                if (picker) {
+                    var picked = readPickerValues(picker, kind === 'users' || kind === 'groups');
+                    if (picked) {
+                        values[id] = picked;
+                    }
+                }
+                continue;
+            }
+
+            if (kind === 'boolean') {
+                var bool = host.querySelector('input[type="checkbox"]');
+                values[id] = !!(bool && bool.checked);
+                continue;
+            }
+
+            if (kind === 'radio') {
+                var radio = host.querySelector('input[type="radio"]:checked');
+                if (radio && radio.value) {
+                    values[id] = {
+                        id: radio.value,
+                        value: radio.getAttribute('data-label') || radio.value
+                    };
+                }
+                continue;
+            }
+
+            if (kind === 'multi') {
+                var multiSelect = host.querySelector('select[multiple]');
                 var list = [];
-                var c;
-                for (c = 0; c < checks.length; c++) {
-                    if (checks[c].checked && checks[c].value) {
-                        list.push({
-                            id: checks[c].value,
-                            value: checks[c].getAttribute('data-label') || checks[c].value
-                        });
+                if (multiSelect) {
+                    var oi;
+                    for (oi = 0; oi < multiSelect.options.length; oi++) {
+                        if (multiSelect.options[oi].selected && multiSelect.options[oi].value) {
+                            list.push({
+                                id: multiSelect.options[oi].value,
+                                value: multiSelect.options[oi].text || multiSelect.options[oi].value
+                            });
+                        }
+                    }
+                } else {
+                    var checks = host.querySelectorAll('.cp-choices input[type="checkbox"]');
+                    var c;
+                    for (c = 0; c < checks.length; c++) {
+                        if (checks[c].checked && checks[c].value) {
+                            list.push({
+                                id: checks[c].value,
+                                value: checks[c].getAttribute('data-label') || checks[c].value
+                            });
+                        }
                     }
                 }
                 if (list.length) {
                     values[id] = list;
                 }
-            } else if (select) {
-                if (select.value) {
-                    values[id] = { id: select.value };
+                continue;
+            }
+
+            if (kind === 'select') {
+                var select = host.querySelector('select');
+                if (select && select.value) {
+                    values[id] = {
+                        id: select.value,
+                        value: select.options[select.selectedIndex]
+                            ? select.options[select.selectedIndex].text
+                            : select.value
+                    };
                 }
-            } else if (area && trim(area.value)) {
+                continue;
+            }
+
+            if (kind === 'labels') {
+                var labelsInput = host.querySelector('input[data-labels="1"]');
+                if (labelsInput && trim(labelsInput.value)) {
+                    values[id] = trim(labelsInput.value).split(/\s*,\s*/).filter(Boolean);
+                }
+                continue;
+            }
+
+            var area = host.querySelector('textarea');
+            if (area && trim(area.value)) {
                 values[id] = trim(area.value);
-            } else if (input && input.type === 'file') {
-                // Attachments are uploaded separately as temporary files.
-            } else if (input && trim(input.value)) {
-                if (input.type === 'number') {
+                continue;
+            }
+            var input = host.querySelector('input:not([type="checkbox"]):not([type="radio"]):not([type="file"])');
+            if (input && trim(input.value)) {
+                if (kind === 'number' || input.type === 'number') {
                     values[id] = Number(input.value);
-                } else if (id && input.getAttribute('placeholder') === 'через запятую') {
-                    values[id] = trim(input.value).split(/\s*,\s*/);
+                } else if (kind === 'datetime' || input.type === 'datetime-local') {
+                    // Jira datetime often wants "yyyy-MM-dd'T'HH:mm:ss.SSSZ" — send local ISO-ish.
+                    values[id] = trim(input.value).length === 16
+                        ? trim(input.value) + ':00.000+0000'
+                        : trim(input.value);
                 } else {
                     values[id] = trim(input.value);
                 }
@@ -2726,6 +3300,7 @@
                             var formEl = document.getElementById('cp-create-form');
                             if (formEl) {
                                 mountDynamic(formEl, fields);
+                                wireJiraFields(formEl);
                                 wireDropzones(formEl);
                                 formEl.addEventListener('submit', onCreateSubmit);
                             }

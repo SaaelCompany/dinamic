@@ -473,6 +473,95 @@
     margin: 0 0 1rem;
 }
 
+.pf-create-host .cp-choices {
+    display: grid;
+    gap: 0.45rem;
+    max-height: 14rem;
+    overflow: auto;
+    padding: 0.35rem 0;
+}
+
+.pf-create-host .cp-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.95rem;
+    color: #1e293b;
+}
+
+.pf-create-host .cp-cascade {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.pf-create-host .cp-picker {
+    position: relative;
+}
+
+.pf-create-host .cp-picker-results {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 5;
+    background: #fff;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+    max-height: 220px;
+    overflow: auto;
+}
+
+.pf-create-host .cp-picker-option,
+.pf-create-host .cp-picker-empty {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    padding: 0.7rem 0.9rem;
+    font: inherit;
+    cursor: pointer;
+}
+
+.pf-create-host .cp-picker-option:hover {
+    background: #f1f5f9;
+}
+
+.pf-create-host .cp-picker-empty {
+    color: #64748b;
+    cursor: default;
+}
+
+.pf-create-host .cp-picker-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+}
+
+.pf-create-host .cp-picker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 999px;
+    background: #eef6ff;
+    color: #0f172a;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.pf-create-host .cp-picker-remove {
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1;
+    padding: 0;
+}
+
 .pf-create-host .cp-field label,
 .pf-create-host .cp-field .cp-field-label {
     display: block;
