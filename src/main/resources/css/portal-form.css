@@ -467,21 +467,100 @@
     padding: 0;
 }
 
-.pf-create-host .cp-btn-primary,
-.pf-request-host .cp-btn-primary {
-    width: 100%;
-    border-radius: 14px;
-    padding: 0.9rem 1rem;
-    background: linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2));
-    box-shadow: 0 8px 20px rgba(0, 71, 187, 0.25);
+.pf-create-host .cp-field,
+.pf-create-host .pf-group {
+    display: block;
+    margin: 0 0 1rem;
 }
 
+.pf-create-host .cp-field label,
+.pf-create-host .cp-field .cp-field-label {
+    display: block;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #1e293b;
+    margin: 0 0 0.4rem;
+}
+
+.pf-create-host .cp-field input,
+.pf-create-host .cp-field select,
+.pf-create-host .cp-field textarea,
 .pf-create-host input,
 .pf-create-host select,
 .pf-create-host textarea,
 .pf-request-host input,
 .pf-request-host textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
     border: 2px solid #e2e8f0 !important;
     border-radius: 14px !important;
     background: #f8fafc !important;
+    padding: 0.75rem 0.9rem !important;
+    font: inherit;
+    color: #0f172a;
+    margin: 0;
+}
+
+.pf-create-host .cp-field textarea,
+.pf-create-host textarea {
+    min-height: 6rem;
+    resize: vertical;
+}
+
+.pf-actions,
+.pf-create-host .cp-actions {
+    display: grid;
+    gap: 0.65rem;
+    margin-top: 0.5rem;
+}
+
+.pf-create-host .cp-btn,
+.pf-request-host .cp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.pf-create-host .cp-btn-primary,
+.pf-request-host .cp-btn-primary {
+    width: 100%;
+    color: #fff;
+    background: linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2));
+    box-shadow: 0 8px 20px rgba(0, 71, 187, 0.25);
+}
+
+.pf-section-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 1.25rem 0 0.75rem;
+}
+
+.pf-request-host .cp-comment,
+.pf-comments .cp-comment {
+    padding: 0.85rem 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.pf-panel dl {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: 0.45rem 0.75rem;
+    margin: 0;
+}
+
+.pf-panel dt {
+    color: #64748b;
+    font-weight: 600;
+}
+
+.pf-panel dd {
+    margin: 0;
 }
