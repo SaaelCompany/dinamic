@@ -30,11 +30,10 @@ public class PortalLayoutResource {
         this.adminAccess = adminAccess;
     }
 
-    /** Artboard layouts have pages; html-form layouts have mode+form. */
+    /** Artboard layouts have pages; html-portal layouts have portal/form. */
     private static boolean looksPersisted(String stored) {
-        if (stored.indexOf("\"mode\":\"html-form\"") >= 0
-                || stored.indexOf("\"mode\" : \"html-form\"") >= 0) {
-            return stored.indexOf("\"form\"") >= 0;
+        if (stored.indexOf("html-portal") >= 0 || stored.indexOf("html-form") >= 0) {
+            return stored.indexOf("\"portal\"") >= 0 || stored.indexOf("\"form\"") >= 0;
         }
         return stored.indexOf("\"pages\"") >= 0;
     }

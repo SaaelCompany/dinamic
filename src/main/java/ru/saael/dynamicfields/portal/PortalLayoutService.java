@@ -44,10 +44,15 @@ public class PortalLayoutService {
 
     private String ensureShape(String json) throws IOException {
         ObjectNode root = (ObjectNode) MAPPER.readTree(json);
-        if ("html-form".equals(textOrEmpty(root, "mode"))) {
-            if (root.get("form") == null || !root.get("form").isObject()) {
-                root.put("form", defaultForm());
+        if (isHtmlPortalMode(root)) {
+            if (root.get("portal") == null || !root.get("portal").isObject()) {
+                if (root.get("form") != null && root.get("form").isObject()) {
+                    root.put("portal", root.get("form"));
+                } else {
+                    root.put("portal", defaultPortal());
+                }
             }
+            root.put("mode", "html-portal");
             return MAPPER.writeValueAsString(root);
         }
         if (root.get("pages") == null || !root.get("pages").isObject()) {
@@ -73,8 +78,9 @@ public class PortalLayoutService {
     private boolean isEmptyLayout(String json) {
         try {
             ObjectNode root = (ObjectNode) MAPPER.readTree(json);
-            if ("html-form".equals(textOrEmpty(root, "mode"))) {
-                return root.get("form") == null || !root.get("form").isObject();
+            if (isHtmlPortalMode(root)) {
+                return (root.get("portal") == null || !root.get("portal").isObject())
+                        && (root.get("form") == null || !root.get("form").isObject());
             }
             if (root.get("pages") == null || !root.get("pages").isObject()) {
                 return true;
@@ -109,14 +115,19 @@ public class PortalLayoutService {
             throw new IOException("Layout is too large");
         }
         ObjectNode root = (ObjectNode) MAPPER.readTree(body);
-        if ("html-form".equals(textOrEmpty(root, "mode"))) {
-            if (root.get("form") == null || !root.get("form").isObject()) {
-                throw new IOException("html-form layout must contain form");
+        if (isHtmlPortalMode(root) || "html-form".equals(textOrEmpty(root, "mode"))
+                || "html-portal".equals(textOrEmpty(root, "mode"))) {
+            if ((root.get("portal") == null || !root.get("portal").isObject())
+                    && (root.get("form") == null || !root.get("form").isObject())) {
+                throw new IOException("html-portal layout must contain portal config");
+            }
+            if (root.get("portal") == null || !root.get("portal").isObject()) {
+                root.put("portal", root.get("form"));
             }
             int ver = root.has("version") && root.get("version").isNumber()
-                    ? root.get("version").getIntValue() : 3;
-            root.put("version", Math.max(3, ver));
-            root.put("mode", "html-form");
+                    ? root.get("version").getIntValue() : 4;
+            root.put("version", Math.max(4, ver));
+            root.put("mode", "html-portal");
             return MAPPER.writeValueAsString(root);
         }
         if (root.get("pages") == null || !root.get("pages").isObject()) {
@@ -145,42 +156,41 @@ public class PortalLayoutService {
     public String defaultJson() {
         try {
             ObjectNode root = MAPPER.createObjectNode();
-            root.put("version", 3);
-            root.put("mode", "html-form");
-            root.put("form", defaultForm());
+            root.put("version", 4);
+            root.put("mode", "html-portal");
+            root.put("portal", defaultPortal());
             return MAPPER.writeValueAsString(root);
         } catch (IOException e) {
-            return "{\"version\":3,\"mode\":\"html-form\",\"form\":{}}";
+            return "{\"version\":4,\"mode\":\"html-portal\",\"portal\":{}}";
         }
     }
 
+    private static boolean isHtmlPortalMode(ObjectNode root) {
+        String mode = textOrEmpty(root, "mode");
+        return "html-portal".equals(mode) || "html-form".equals(mode);
+    }
+
+    private static ObjectNode defaultPortal() {
+        ObjectNode portal = MAPPER.createObjectNode();
+        portal.put("logoText", "Клиника");
+        portal.put("logoAccent", "«Будь Здоров»");
+        portal.put("homeTitle", "Техническая поддержка");
+        portal.put("homeSubtitle", "Выберите проект — заявка будет создана в Jira");
+        portal.put("deskSubtitle", "Выберите тип запроса");
+        portal.put("createSubtitle", "Заполните форму — заявка уйдёт в Jira");
+        portal.put("requestsTitle", "Мои заявки");
+        portal.put("requestsSubtitle", "Заявки, созданные вами через портал");
+        portal.put("profileTitle", "Профиль");
+        portal.put("profileSubtitle", "Данные вашей учётной записи в Jira");
+        portal.put("accentFrom", "#0047BB");
+        portal.put("accentTo", "#0097D2");
+        portal.put("submitLabel", "Отправить заявку");
+        return portal;
+    }
+
+    /** @deprecated kept for older callers; use defaultPortal */
     private static ObjectNode defaultForm() {
-        ObjectNode form = MAPPER.createObjectNode();
-        form.put("logoText", "Клиника");
-        form.put("logoAccent", "«Будь Здоров»");
-        form.put("title", "Техническая поддержка");
-        form.put("subtitle", "Заполните форму – заявка будет создана в Jira");
-        form.put("accentFrom", "#0047BB");
-        form.put("accentTo", "#0097D2");
-        form.put("emailDomain", "@bzklinika.ru");
-        form.put("submitLabel", "Отправить заявку");
-        form.put("footnote", "* — поля обязательны для заполнения");
-        form.put("serviceDeskId", "");
-        form.put("requestTypeId", "");
-        form.put("showLogin", true);
-        form.put("showSubject", true);
-        form.put("showRoom", true);
-        form.put("showPhone", true);
-        form.put("showMessage", true);
-        form.put("showBranch", true);
-        ArrayNode branches = form.putArray("branches");
-        branches.add("Москва");
-        branches.add("Санкт-Петербург");
-        branches.add("Уфа");
-        branches.add("Усть-Лабинск");
-        branches.add("Казань");
-        branches.add("Нижний Новгород");
-        return form;
+        return defaultPortal();
     }
 
     private static ObjectNode page(ObjectNode... elements) {

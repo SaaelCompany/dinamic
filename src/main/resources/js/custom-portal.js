@@ -70,19 +70,40 @@
         georgia: { css: 'Georgia, "Times New Roman", serif', google: null }
     };
 
-    function isHtmlFormPortal() {
-        return !!(layoutDoc && layoutDoc.mode === 'html-form' && layoutDoc.form);
+    function isHtmlPortal() {
+        if (!layoutDoc) {
+            return !!(window.PortalForm && window.PortalForm.renderHome);
+        }
+        return layoutDoc.mode === 'html-portal' || layoutDoc.mode === 'html-form'
+            || !!(layoutDoc.portal || layoutDoc.form);
+    }
+
+    function portalConfig() {
+        if (!window.PortalForm) {
+            return {};
+        }
+        var raw = (layoutDoc && (layoutDoc.portal || layoutDoc.form)) || {};
+        return window.PortalForm.mergePortal(raw);
+    }
+
+    function paintHtml(html) {
+        document.body.classList.add('pf-body', 'cp-simple');
+        document.body.classList.remove('cp-artboard');
+        render(html);
     }
 
     /**
-     * Artboard only when layout is legacy pages mode and branding asks for it.
-     * html-form (new constructor) never uses artboard coords.
+     * Artboard only for legacy pages layouts. HTML portal never uses artboard coords.
      */
     function isArtboardPortal() {
-        if (isHtmlFormPortal()) {
+        if (isHtmlPortal()) {
             return false;
         }
-        return !(branding && branding.portalLayout === 'simple');
+        return branding && branding.portalLayout === 'artboard';
+    }
+
+    function isHtmlFormPortal() {
+        return isHtmlPortal();
     }
 
     function ensurePortalFonts(bodyKey, displayKey) {
@@ -2423,88 +2444,8 @@
             });
     }
 
-    function currentFormConfig() {
-        if (!window.PortalForm) {
-            return null;
-        }
-        if (isHtmlFormPortal()) {
-            return window.PortalForm.mergeForm(layoutDoc.form);
-        }
-        var f = window.PortalForm.defaultForm();
-        if (branding.brandName) {
-            f.logoText = branding.brandName;
-            f.logoAccent = '';
-        }
-        if (branding.tagline) {
-            f.subtitle = branding.tagline;
-        }
-        if (branding.logoUrl) {
-            f.logoUrl = branding.logoUrl;
-        }
-        if (branding.accentColor) {
-            f.accentFrom = branding.accentColor;
-        }
-        return f;
-    }
-
-    function renderHtmlFormHome(seq) {
-        loadLayout(function () {
-            if (!isCurrentRoute(seq, 'home')) {
-                return;
-            }
-            var formCfg = currentFormConfig();
-            if (!formCfg || !window.PortalForm) {
-                fail('Шаблон формы не загружен');
-                return;
-            }
-            document.body.classList.add('pf-body', 'cp-simple');
-            document.body.classList.remove('cp-artboard');
-            var html = window.PortalForm.render(formCfg, {
-                linksHtml: '<a href="#/requests">Мои заявки</a>'
-                    + (userName ? ' · <a href="#/profile">' + escapeHtml(userName) + '</a>' : '')
-            });
-            render(html);
-            window.PortalForm.wire(root, formCfg, {
-                onSubmit: function (payload) {
-                    sendJson('POST', api('/rest/servicedeskapi/request'), {
-                        serviceDeskId: String(payload.form.serviceDeskId),
-                        requestTypeId: String(payload.form.requestTypeId),
-                        requestFieldValues: {
-                            summary: payload.summary,
-                            description: payload.description
-                        }
-                    }, function (code, text) {
-                        if (code < 200 || code >= 300) {
-                            payload.done(extractError(text) || ('Не удалось создать заявку (' + code + ')'));
-                            return;
-                        }
-                        var issueKey = null;
-                        try {
-                            var body = JSON.parse(text);
-                            issueKey = body.issueKey || body.key || null;
-                        } catch (err) {
-                            issueKey = null;
-                        }
-                        payload.done(null, issueKey);
-                    });
-                },
-                onCreated: function (issueKey) {
-                    if (issueKey) {
-                        setTimeout(function () {
-                            go('/request/' + issueKey);
-                        }, 700);
-                    }
-                }
-            });
-        });
-    }
-
     function renderHome(seq) {
-        if (window.PortalForm) {
-            renderHtmlFormHome(seq);
-            return;
-        }
-        loading('Загрузка порталов…');
+        loading('Загрузка проектов…');
         loadLayout(function () {
             if (!isCurrentRoute(seq, 'home')) {
                 return;
@@ -2517,50 +2458,33 @@
                     fail(err);
                     return;
                 }
-                var tileProps = findElementProps('home', 'portalGrid');
-                var gridTitle = tileProps.title || 'Куда обратиться';
-                var gridLead = tileProps.lead || 'Те же проекты и типы запросов Jira Service Management — в собственной оболочке.';
-                loadProjectAvatars(desks, function (avatarMap) {
-                    if (!isCurrentRoute(seq, 'home')) {
-                        return;
-                    }
-                    state.cache.avatarMap = avatarMap || {};
-                    var ordered = sortByItemOrder(desks, tileProps.itemOrder || [], function (d) {
-                        return d.id;
+                if (window.PortalForm && window.PortalForm.renderHome) {
+                    loadProjectAvatars(desks, function (avatarMap) {
+                        if (!isCurrentRoute(seq, 'home')) {
+                            return;
+                        }
+                        var projects = [];
+                        var i;
+                        for (i = 0; i < desks.length; i++) {
+                            var d = desks[i];
+                            projects.push({
+                                id: d.id,
+                                name: d.name,
+                                projectName: d.projectName,
+                                projectKey: d.projectKey,
+                                description: d.description,
+                                iconUrl: (avatarMap && avatarMap[d.id]) || ''
+                            });
+                        }
+                        paintHtml(window.PortalForm.renderHome({
+                            portal: portalConfig(),
+                            userName: userName,
+                            projects: projects
+                        }));
                     });
-                    var tiles = '';
-                    var i;
-                    for (i = 0; i < ordered.length; i++) {
-                        var desk = ordered[i];
-                        var icon = resolveMappedIcon(tileProps, 'desk', desk.id)
-                            || avatarMap[desk.id]
-                            || '';
-                        tiles += renderPortalTile(
-                            '#/desk/' + encodeURIComponent(desk.id),
-                            desk.projectName || desk.name || ('Портал ' + desk.id),
-                            desk.description || desk.projectKey || 'Открыть типы запросов',
-                            tileProps,
-                            icon
-                        );
-                    }
-                    if (!tiles) {
-                        tiles = '<p class="cp-empty">Нет доступных порталов.</p>';
-                    }
-                    var grid = window.PortalWidgets
-                        ? window.PortalWidgets.renderGrid({
-                            title: gridTitle,
-                            lead: gridLead,
-                            tilesHtml: tiles,
-                            gridClass: gridClassFor(tileProps)
-                        })
-                        : ('<section class="cp-section" style="margin:0"><h2>' + escapeHtml(gridTitle) + '</h2>'
-                            + '<p class="cp-lead">' + escapeHtml(gridLead) + '</p>'
-                            + '<div class="' + gridClassFor(tileProps) + '">' + tiles + '</div></section>');
-                    if (present('home', { portalGrid: grid }, { nav: 'home' })) {
-                        return;
-                    }
-                    render(shell(grid, { nav: 'home' }));
-                });
+                    return;
+                }
+                fail('UI портала не загружен');
             });
         });
     }
@@ -2609,70 +2533,17 @@
                     if (!isCurrentRoute(seq, 'desk')) {
                         return;
                     }
-                    var tileProps = findElementProps('desk', 'requestTypeGrid');
-                    var orderedTypes = sortByItemOrder(types, tileProps.itemOrder || [], function (t) {
-                        return t.id;
-                    });
-                    var tiles = '';
-                    var i;
-                    for (i = 0; i < orderedTypes.length; i++) {
-                        var typeIcon = resolveMappedIcon(tileProps, 'type', orderedTypes[i].id, deskId)
-                            || requestTypeIconUrl(orderedTypes[i]);
-                        tiles += renderPortalTile(
-                            '#/desk/' + encodeURIComponent(deskId) + '/create/'
-                                + encodeURIComponent(orderedTypes[i].id),
-                            orderedTypes[i].name || ('Тип ' + orderedTypes[i].id),
-                            orderedTypes[i].description || 'Создать заявку',
-                            tileProps,
-                            typeIcon
-                        );
-                    }
-                    if (!tiles) {
-                        tiles = '<p class="cp-empty">Нет доступных типов запросов.</p>';
-                    }
-                    // Heading lives on the artboard (text layer). Avoid title/lead twins inside the grid.
-                    var sectionTitle = trim(tileProps.title || '');
-                    var sectionLead = trim(tileProps.lead || '');
-                    if (sectionTitle && sectionLead
-                            && sectionTitle.toLowerCase() === sectionLead.toLowerCase()) {
-                        sectionLead = '';
-                    }
-                    var hasPageHeading = false;
-                    var deskEls = pageElements('desk');
-                    var di;
-                    for (di = 0; di < deskEls.length; di++) {
-                        if (deskEls[di] && !deskEls[di].hidden
-                                && (deskEls[di].type === 'text' || deskEls[di].type === 'hero')) {
-                            hasPageHeading = true;
-                            break;
-                        }
-                    }
-                    var grid = '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>'
-                        + escapeHtml(title) + '</span></div>';
-                    if (!hasPageHeading && sectionTitle) {
-                        grid += '<h2 class="cp-page-title">' + escapeHtml(sectionTitle) + '</h2>';
-                    }
-                    if (sectionLead) {
-                        grid += '<p class="cp-lead">' + escapeHtml(sectionLead) + '</p>';
-                    }
-                    grid += '<div class="' + gridClassFor(tileProps) + '">' + tiles + '</div>';
-                    if (present('desk', { requestTypeGrid: grid }, { nav: 'home' })) {
+                    if (window.PortalForm && window.PortalForm.renderDesk) {
+                        paintHtml(window.PortalForm.renderDesk({
+                            portal: portalConfig(),
+                            userName: userName,
+                            deskId: deskId,
+                            deskTitle: title,
+                            types: types
+                        }));
                         return;
                     }
-                    render(shell(
-                        '<div class="cp-simple-card cp-simple-card-tight">'
-                            + '<div class="cp-crumb"><a href="#/">Порталы</a><span>/</span><span>'
-                            + escapeHtml(title) + '</span></div>'
-                            + '<h1 class="cp-simple-title">' + escapeHtml(sectionTitle || title) + '</h1>'
-                            + (sectionLead
-                                ? '<p class="cp-simple-subtitle">' + escapeHtml(sectionLead) + '</p>'
-                                : '<p class="cp-simple-subtitle">Выберите тип запроса — заявка уйдёт в Jira</p>')
-                            + '</div>'
-                            + '<section class="cp-simple-section">'
-                            + '<div class="cp-simple-grid">' + tiles + '</div>'
-                            + '</section>',
-                        { nav: 'home' }
-                    ));
+                    fail('UI портала не загружен');
                 });
             });
         });
@@ -2785,41 +2656,30 @@
                             if (!isCurrentRoute(seq, 'create')) {
                                 return;
                             }
-                            var tileProps = findElementProps('desk', 'requestTypeGrid');
-                            var typeIcon = resolveMappedIcon(tileProps, 'type', requestTypeId, deskId)
-                                || requestTypeIconUrl(type);
-                            var iconHtml = typeIcon
-                                ? '<img class="cp-create-icon" src="' + escapeHtml(safeUrl(typeIcon)) + '" alt=""/>'
-                                : '<div class="cp-create-icon cp-tile-icon-fallback" aria-hidden="true">'
-                                    + escapeHtml(String(typeTitle || '?').charAt(0)) + '</div>';
-                            var formInner = ''
-                                + '<div class="cp-crumb">'
-                                +   '<a href="#/">Порталы</a><span>/</span>'
-                                +   '<a href="#/desk/' + encodeURIComponent(deskId) + '">' + escapeHtml(deskTitle) + '</a><span>/</span>'
-                                +   '<span>' + escapeHtml(typeTitle) + '</span>'
-                                + '</div>'
-                                + '<section class="cp-section cp-create-section">'
-                                +   '<div class="cp-create-head">'
-                                +     iconHtml
-                                +     '<div>'
-                                +       '<h2>' + escapeHtml(typeTitle) + '</h2>'
-                                +       '<p class="cp-lead">' + escapeHtml((type && type.description)
-                                    || 'Заполните поля и отправьте заявку.') + '</p>'
-                                +     '</div>'
-                                +   '</div>'
-                                +   '<form id="cp-create-form" class="cp-form cp-create-form" data-desk="'
-                                +     escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId) + '">'
-                                +     fieldsHtml
-                                +     '<div class="cp-actions">'
-                                +       '<button type="submit" class="cp-btn cp-btn-primary">Отправить</button>'
-                                +       '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
-                                +     '</div>'
-                                +     '<div id="cp-form-status"></div>'
-                                +   '</form>'
-                                + '</section>';
-                            if (!present('create', { createForm: formInner }, { nav: 'home' })) {
-                                render(shell(formInner, { nav: 'home' }));
+                            if (!(window.PortalForm && window.PortalForm.renderCreate)) {
+                                fail('UI портала не загружен');
+                                return;
                             }
+                            var formInner = ''
+                                + '<form id="cp-create-form" class="cp-form cp-create-form pf-form" data-desk="'
+                                +   escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId) + '">'
+                                +   fieldsHtml
+                                +   '<div class="cp-actions pf-actions">'
+                                +     '<button type="submit" class="cp-btn cp-btn-primary">'
+                                +       escapeHtml((portalConfig() || {}).submitLabel || 'Отправить заявку')
+                                +     '</button>'
+                                +     '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
+                                +   '</div>'
+                                +   '<div id="cp-form-status"></div>'
+                                + '</form>';
+                            paintHtml(window.PortalForm.renderCreate({
+                                portal: portalConfig(),
+                                userName: userName,
+                                deskId: deskId,
+                                deskTitle: deskTitle,
+                                typeTitle: typeTitle,
+                                fieldsHtml: formInner
+                            }));
                             var formEl = document.getElementById('cp-create-form');
                             if (formEl) {
                                 mountDynamic(formEl, fields);
@@ -3145,24 +3005,15 @@
                 if (!isCurrentRoute(seq, 'requests')) {
                     return;
                 }
-                var listProps = findElementProps('requests', 'requestList') || {};
-                var html = window.PortalWidgets
-                    ? window.PortalWidgets.renderRequestList({
-                        title: listProps.title || 'Мои заявки',
-                        lead: listProps.lead || 'Заявки, созданные через JSM — в том числе с этого портала.',
-                        rowsHtml: rows
-                    })
-                    : (''
-                        + '<section class="cp-section cp-widget-body" style="margin:0">'
-                        +   '<h2>' + escapeHtml(listProps.title || 'Мои заявки') + '</h2>'
-                        +   '<p class="cp-lead">' + escapeHtml(listProps.lead
-                            || 'Заявки, созданные через JSM — в том числе с этого портала.') + '</p>'
-                        +   '<div class="cp-list">' + rows + '</div>'
-                        + '</section>');
-                if (!present('requests', { requestList: html }, { nav: 'requests' })) {
-                    render(shell(html, { nav: 'requests' }));
+                if (window.PortalForm && window.PortalForm.renderRequests) {
+                    paintHtml(window.PortalForm.renderRequests({
+                        portal: portalConfig(),
+                        userName: userName,
+                        items: values
+                    }));
+                    return;
                 }
-                loadRequestsSla(slaKeys);
+                fail('UI портала не загружен');
             });
         });
     }
@@ -3288,72 +3139,24 @@
                             if (!isCurrentRoute(seq, 'request')) {
                                 return;
                             }
-                            var useCanvasSla = pageHasSlaCanvas('request');
-                            var useRegions = pageHasRequestRegions('request');
-                            var reqData = {
+                            if (!(window.PortalForm && window.PortalForm.renderRequest)) {
+                                fail('UI портала не загружен');
+                                return;
+                            }
+                            var bodyHtml = ''
+                                + '<div class="pf-panel cp-panel cp-detail"><dl>' + details + '</dl></div>'
+                                + '<div class="pf-comments">'
+                                +   '<h2 class="pf-section-title">Комментарии</h2>'
+                                +   commentsHtml
+                                +   formHtml
+                                + '</div>';
+                            paintHtml(window.PortalForm.renderRequest({
+                                portal: portalConfig(),
+                                userName: userName,
                                 issueKey: item.issueKey || issueKey,
                                 summary: title,
-                                description: descriptionText || ''
-                            };
-                            var slotOpts = {
-                                afterTitleHtml: useCanvasSla ? '' : slaSlot('after-title'),
-                                inDetailsHtml: useCanvasSla ? '' : slaSlot('in-details'),
-                                afterDetailsHtml: useCanvasSla ? '' : slaSlot('after-details'),
-                                beforeCommentsHtml: useCanvasSla ? '' : slaSlot('before-comments'),
-                                afterCommentsHtml: useCanvasSla ? '' : slaSlot('after-comments')
-                            };
-                            var widgets = {};
-                            var fallbackHtml = '';
-                            if (useRegions && window.PortalWidgets) {
-                                var commentsProps = findElementProps('request', 'requestComments');
-                                var fieldsProps = findElementProps('request', 'requestFields');
-                                // Same region chrome as designer; only the issue title is live data.
-                                widgets.requestHeader = window.PortalWidgets.renderRequestHeader({
-                                    title: title,
-                                    data: reqData,
-                                    afterTitleHtml: slotOpts.afterTitleHtml
-                                });
-                                widgets.requestFields = window.PortalWidgets.renderRequestFields({
-                                    title: fieldsProps.title || 'Детали',
-                                    data: reqData,
-                                    detailsHtml: details,
-                                    inDetailsHtml: slotOpts.inDetailsHtml,
-                                    afterDetailsHtml: slotOpts.afterDetailsHtml
-                                });
-                                widgets.requestComments = window.PortalWidgets.renderRequestComments({
-                                    title: commentsProps.title || 'Комментарии',
-                                    commentsHtml: commentsHtml,
-                                    formHtml: formHtml,
-                                    beforeCommentsHtml: slotOpts.beforeCommentsHtml,
-                                    afterCommentsHtml: slotOpts.afterCommentsHtml
-                                });
-                                fallbackHtml = widgets.requestHeader + widgets.requestFields
-                                    + widgets.requestComments;
-                            } else {
-                                fallbackHtml = window.PortalWidgets
-                                    ? window.PortalWidgets.renderRequestDetail({
-                                        title: title,
-                                        data: reqData,
-                                        detailsHtml: details,
-                                        commentsHtml: commentsHtml,
-                                        formHtml: formHtml,
-                                        afterTitleHtml: slotOpts.afterTitleHtml,
-                                        inDetailsHtml: slotOpts.inDetailsHtml,
-                                        afterDetailsHtml: slotOpts.afterDetailsHtml,
-                                        beforeCommentsHtml: slotOpts.beforeCommentsHtml,
-                                        afterCommentsHtml: slotOpts.afterCommentsHtml
-                                    })
-                                    : (''
-                                        + '<div class="cp-widget-body cp-request-widget">'
-                                        +   '<h2>' + escapeHtml(title) + '</h2>'
-                                        +   '<div class="cp-panel cp-detail"><dl>' + details + '</dl></div>'
-                                        +   commentsHtml + formHtml
-                                        + '</div>');
-                                widgets.requestDetail = fallbackHtml;
-                            }
-                            if (!present('request', widgets, { nav: 'requests' })) {
-                                render(shell(fallbackHtml, { nav: 'requests' }));
-                            }
+                                bodyHtml: bodyHtml
+                            }));
                             var form = document.getElementById('cp-comment-form');
                             if (form) {
                                 wireDropzones(form);
@@ -3509,31 +3312,22 @@
             var email = (me && (me.emailAddress || me.email)) || '';
             var key = (me && (me.name || me.key || me.accountId)) || '';
             var avatar = pickAvatarUrl(me && me.avatarUrls) || userAvatarUrl;
-            var titleProps = findElementProps('profile', 'profileCard');
-            var heading = (titleProps && titleProps.title) || 'Профиль';
-            var lead = (titleProps && titleProps.lead) || 'Данные вашей учётной записи в Jira.';
-            var html = ''
-                + '<section class="cp-section" style="margin:0">'
-                +   '<h2>' + escapeHtml(heading) + '</h2>'
-                +   (lead ? '<p class="cp-lead">' + escapeHtml(lead) + '</p>' : '')
-                +   '<div class="cp-panel cp-profile">'
-                +     '<div class="cp-profile-head">'
-                +       avatarHtml(avatar, name, 'cp-avatar-profile')
-                +       '<div>'
-                +         '<div class="cp-profile-name">' + escapeHtml(name) + '</div>'
-                +         (email ? '<div class="cp-meta">' + escapeHtml(email) + '</div>' : '')
-                +         (key ? '<div class="cp-meta">' + escapeHtml(String(key)) + '</div>' : '')
-                +       '</div>'
-                +     '</div>'
-                +   '</div>'
-                + '</section>';
             loadLayout(function () {
                 if (!isCurrentRoute(seq, 'profile')) {
                     return;
                 }
-                if (!present('profile', { profileCard: html }, { nav: 'profile' })) {
-                    render(shell(html, { nav: 'profile' }));
+                if (!(window.PortalForm && window.PortalForm.renderProfile)) {
+                    fail('UI портала не загружен');
+                    return;
                 }
+                paintHtml(window.PortalForm.renderProfile({
+                    portal: portalConfig(),
+                    userName: userName || name,
+                    name: name,
+                    email: email,
+                    key: key,
+                    avatarUrl: avatar
+                }));
             });
         });
     }
