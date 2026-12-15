@@ -2382,34 +2382,55 @@
         var type = schemaType(field);
         var items = schemaItems(field);
         return field.fieldId === 'labels'
+            || schemaSystem(field) === 'labels'
             || customEndsWith(field, ':labels')
-            || (type === 'array' && items === 'string' && !schemaCustom(field));
+            || (type === 'array' && items === 'string' && !schemaCustom(field)
+                && schemaSystem(field) !== 'components');
     }
 
-    function isNamedObjectArray(field) {
-        var type = schemaType(field);
+    function isComponentsField(field) {
+        return field.fieldId === 'components'
+            || schemaSystem(field) === 'components'
+            || (schemaType(field) === 'array' && schemaItems(field) === 'component');
+    }
+
+    function isVersionsField(field) {
+        var system = schemaSystem(field);
         var items = schemaItems(field);
-        if (type !== 'array') {
-            return false;
-        }
-        return items === 'component' || items === 'version' || items === 'issuelinks'
+        return field.fieldId === 'versions'
+            || field.fieldId === 'fixVersions'
+            || field.fieldId === 'affectedVersions'
+            || system === 'versions' || system === 'fixVersions' || system === 'affectedVersions'
+            || (schemaType(field) === 'array' && items === 'version')
             || customEndsWith(field, ':multiversion')
-            || customEndsWith(field, ':version')
-            || customEndsWith(field, ':multicheckboxes')
-            || customEndsWith(field, ':multiselect')
-            || items === 'option';
+            || customEndsWith(field, ':version');
     }
 
-    function isSingleNamedObject(field) {
-        var type = schemaType(field);
-        return type === 'priority' || type === 'status' || type === 'resolution'
-            || type === 'issuetype' || type === 'project' || type === 'securitylevel'
-            || type === 'option' || type === 'version' || type === 'component'
-            || customEndsWith(field, ':select')
-            || customEndsWith(field, ':version')
-            || customEndsWith(field, ':project');
+    function isMultiCheckboxesField(field) {
+        return customEndsWith(field, ':multicheckboxes');
     }
 
+    function isMultiSelectField(field) {
+        return customEndsWith(field, ':multiselect')
+            || (schemaType(field) === 'array' && schemaItems(field) === 'option'
+                && !isMultiCheckboxesField(field));
+    }
+
+    function isInsightField(field) {
+        var custom = schemaCustom(field);
+        return custom.indexOf('insight') >= 0
+            || custom.indexOf('assets') >= 0
+            || custom.indexOf('rlabs-customfield') >= 0;
+    }
+
+    function hasValidValues(field) {
+        return !!(field && field.validValues && field.validValues.length);
+    }
+
+    /**
+     * JSM often reports select/radio as jiraSchema.type="string".
+     * Prefer custom/system/validValues over the raw type string.
+     */
     function fieldKind(field) {
         if (!field) {
             return 'text';
@@ -2432,19 +2453,33 @@
         if (isLabelsField(field)) {
             return 'labels';
         }
-        if (isBooleanField(field)) {
+        if (isBooleanField(field) && !hasValidValues(field)) {
             return 'boolean';
         }
-        if (isRadioField(field) && (field.validValues || []).length) {
+        // Choice fields — even when type is "string"
+        if (isRadioField(field) && hasValidValues(field)) {
             return 'radio';
         }
-        if (isNamedObjectArray(field) || (schemaType(field) === 'array' && (field.validValues || []).length)) {
+        if (isMultiCheckboxesField(field) && hasValidValues(field)) {
             return 'multi';
         }
-        if (isSingleNamedObject(field) || ((field.validValues || []).length && schemaType(field) !== 'string')) {
+        if (isComponentsField(field) || isVersionsField(field) || isMultiSelectField(field)) {
+            return hasValidValues(field) ? 'multi' : 'labels';
+        }
+        if (hasValidValues(field)) {
+            // select list / priority / option / string+options → dropdown
+            if (schemaType(field) === 'array') {
+                return 'multi';
+            }
             return 'select';
         }
-        if ((field.validValues || []).length) {
+        if (schemaType(field) === 'priority' || schemaType(field) === 'option'
+                || schemaType(field) === 'resolution' || schemaType(field) === 'status'
+                || schemaType(field) === 'issuetype' || schemaType(field) === 'project'
+                || schemaType(field) === 'securitylevel' || schemaType(field) === 'version'
+                || schemaType(field) === 'component'
+                || customEndsWith(field, ':select')
+                || customEndsWith(field, ':project')) {
             return 'select';
         }
         if (isTextAreaField(field)) {
@@ -2462,11 +2497,19 @@
         if (schemaType(field) === 'datetime' || customEndsWith(field, ':datetime')) {
             return 'datetime';
         }
-        if (schemaType(field) === 'string' || schemaType(field) === 'any' || !schemaType(field)) {
+        if (isInsightField(field)) {
+            return 'insight';
+        }
+        // True free-text string / textfield / summary
+        if (schemaType(field) === 'string' || schemaType(field) === 'any'
+                || customEndsWith(field, ':textfield') || !schemaType(field)) {
             return 'text';
         }
-        // Unknown typed field with no validValues — still editable as text.
         return 'text';
+    }
+
+    function wrapInput(innerHtml) {
+        return '<div class="pf-input-wrap">' + innerHtml + '</div>';
     }
 
     function renderSelectOptions(valid, required, selected) {
@@ -2521,14 +2564,13 @@
             html += '<div class="cp-dyn-host" data-dyn-mount="1"></div>';
         } else if (kind === 'cascade') {
             html += '<div class="cp-cascade" data-cascade="1">'
-                + '<select class="cp-cascade-parent" id="cp-f-' + escapeHtml(id) + '" name="'
+                + wrapInput('<select class="cp-cascade-parent" id="cp-f-' + escapeHtml(id) + '" name="'
                 + escapeHtml(id) + '-parent">'
                 + renderSelectOptions(valid, field.required, def)
-                + '</select>'
-                + '<select class="cp-cascade-child" name="' + escapeHtml(id)
-                + '-child" disabled><option value="">Сначала выберите значение</option></select>'
+                + '</select>')
+                + wrapInput('<select class="cp-cascade-child" name="' + escapeHtml(id)
+                + '-child" disabled><option value="">Сначала выберите значение</option></select>')
                 + '</div>';
-            // store children as JSON for wiring (escape < so </script> cannot break out)
             html += '<script type="application/json" class="cp-cascade-data">'
                 + String(JSON.stringify(valid)).replace(/</g, '\\u003c') + '</script>';
         } else if (kind === 'radio') {
@@ -2544,12 +2586,8 @@
             }
             html += '</div>';
         } else if (kind === 'multi') {
-            if (valid.length > 8) {
-                html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
-                    + '" multiple size="' + Math.min(8, valid.length) + '">'
-                    + renderSelectOptions(valid, true, '') + '</select>'
-                    + '<p class="cp-help">Удерживайте Ctrl/Cmd для выбора нескольких значений.</p>';
-            } else {
+            // Флажки — только для multicheckboxes; components/versions/multiselect — список.
+            if (isMultiCheckboxesField(field)) {
                 html += '<div class="cp-choices" role="group" aria-label="' + escapeHtml(name) + '">';
                 var mi;
                 for (mi = 0; mi < valid.length; mi++) {
@@ -2560,10 +2598,15 @@
                         + escapeHtml(ml) + '"/><span>' + escapeHtml(ml) + '</span></label>';
                 }
                 html += '</div>';
+            } else {
+                html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                    + '" multiple size="' + Math.min(8, Math.max(3, valid.length || 3)) + '">'
+                    + renderSelectOptions(valid, true, '') + '</select>')
+                    + '<p class="cp-help">Удерживайте Ctrl/Cmd для выбора нескольких значений.</p>';
             }
         } else if (kind === 'select') {
-            html += '<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '">'
-                + renderSelectOptions(valid, field.required, def) + '</select>';
+            html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id) + '">'
+                + renderSelectOptions(valid, field.required, def) + '</select>');
         } else if (kind === 'boolean') {
             html += '<label class="cp-choice"><input type="checkbox" id="cp-f-' + escapeHtml(id)
                 + '" name="' + escapeHtml(id) + '" value="true"'
@@ -2571,46 +2614,52 @@
                 + '<span>Да</span></label>';
         } else if (kind === 'user' || kind === 'users') {
             html += '<div class="cp-picker" data-picker="' + (kind === 'users' ? 'users' : 'user') + '">'
-                + '<input id="cp-f-' + escapeHtml(id) + '" class="cp-picker-input" type="text" autocomplete="off"'
-                + ' placeholder="Начните вводить имя пользователя…"/>'
+                + wrapInput('<input id="cp-f-' + escapeHtml(id) + '" class="cp-picker-input" type="text" autocomplete="off"'
+                + ' placeholder="Начните вводить имя пользователя…"/>')
                 + '<div class="cp-picker-results" hidden></div>'
                 + '<div class="cp-picker-chips"></div>'
                 + '</div>';
         } else if (kind === 'group' || kind === 'groups') {
             html += '<div class="cp-picker" data-picker="' + (kind === 'groups' ? 'groups' : 'group') + '">'
-                + '<input id="cp-f-' + escapeHtml(id) + '" class="cp-picker-input" type="text" autocomplete="off"'
-                + ' placeholder="Начните вводить название группы…"/>'
+                + wrapInput('<input id="cp-f-' + escapeHtml(id) + '" class="cp-picker-input" type="text" autocomplete="off"'
+                + ' placeholder="Начните вводить название группы…"/>')
                 + '<div class="cp-picker-results" hidden></div>'
                 + '<div class="cp-picker-chips"></div>'
                 + '</div>';
         } else if (kind === 'labels') {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
                 + '" type="text" data-labels="1" placeholder="метки через запятую"'
-                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>');
         } else if (kind === 'textarea') {
-            html += '<textarea id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
-                + '" rows="5">' + escapeHtml(def) + '</textarea>';
+            html += wrapInput('<textarea id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" rows="5">' + escapeHtml(def) + '</textarea>');
         } else if (kind === 'number') {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
                 + '" type="number" step="any"'
-                + (def !== '' ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
+                + (def !== '' ? ' value="' + escapeHtml(def) + '"' : '') + '/>');
         } else if (kind === 'date') {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
                 + '" type="date"'
-                + (def ? ' value="' + escapeHtml(String(def).slice(0, 10)) + '"' : '') + '/>';
+                + (def ? ' value="' + escapeHtml(String(def).slice(0, 10)) + '"' : '') + '/>');
         } else if (kind === 'datetime') {
             var dt = def ? String(def).replace(' ', 'T').slice(0, 16) : '';
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
                 + '" type="datetime-local"'
-                + (dt ? ' value="' + escapeHtml(dt) + '"' : '') + '/>';
+                + (dt ? ' value="' + escapeHtml(dt) + '"' : '') + '/>');
         } else if (kind === 'url') {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
                 + '" type="url" placeholder="https://…"'
-                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>');
+        } else if (kind === 'insight') {
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+                + '" type="text" placeholder="Ключ или имя объекта Assets/Insight"'
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>')
+                + '<p class="cp-help">Поле Assets/Insight: укажите ключ объекта (как в Jira).</p>';
         } else {
-            html += '<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
+            // string / textfield / summary — однострочная строка
+            html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
                 + '" type="text"'
-                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>';
+                + (def ? ' value="' + escapeHtml(def) + '"' : '') + '/>');
         }
 
         html += help + '</div>';

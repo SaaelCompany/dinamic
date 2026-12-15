@@ -1,5 +1,9 @@
 # Отдельный пользовательский портал JSM через плагин
 
+## Статус (2.62.3)
+
+С 2.62.3 учтён факт JSM: select/radio часто приходят как `jiraSchema.type=string` + `validValues`/`custom`. Однострочная строка (summary/textfield) — в стиле макета; components/versions — multi-select, не «ложные» флажки.
+
 ## Статус (2.62.2)
 
 С 2.62.2 форма создания корректно рисует типы полей Jira/JSM по `jiraSchema`: select/radio/multi, cascading, user/group picker, labels, date/datetime, number, url, boolean, priority/components/versions, textarea, вложения; значения уходят в формате `servicedeskapi/request`.

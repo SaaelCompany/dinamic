@@ -571,12 +571,42 @@
     margin: 0 0 0.4rem;
 }
 
-.pf-create-host .cp-field input,
-.pf-create-host .cp-field select,
-.pf-create-host .cp-field textarea,
-.pf-create-host input,
-.pf-create-host select,
-.pf-create-host textarea,
+.pf-create-host .pf-input-wrap {
+    display: flex;
+    align-items: center;
+    border: 2px solid #e2e8f0;
+    border-radius: clamp(12px, 2vw, 14px);
+    background: #f8fafc;
+    transition: 0.25s ease;
+}
+
+.pf-create-host .pf-input-wrap:focus-within {
+    border-color: var(--pf-accent-to, #0097D2);
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(0, 151, 210, 0.12);
+}
+
+.pf-create-host .pf-input-wrap input,
+.pf-create-host .pf-input-wrap select,
+.pf-create-host .pf-input-wrap textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: clamp(12px, 3vw, 14px) clamp(12px, 3vw, 16px) !important;
+    font: inherit;
+    font-size: clamp(15px, 3.5vw, 16px);
+    color: #0f172a;
+    margin: 0;
+    outline: none;
+}
+
+.pf-create-host .cp-field > input,
+.pf-create-host .cp-field > select,
+.pf-create-host .cp-field > textarea,
 .pf-request-host input,
 .pf-request-host textarea {
     display: block;
@@ -589,6 +619,30 @@
     font: inherit;
     color: #0f172a;
     margin: 0;
+}
+
+.pf-create-host .cp-choice {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    cursor: pointer;
+}
+
+.pf-create-host .cp-choice input {
+    width: auto !important;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: var(--pf-accent-to, #0097D2);
+}
+
+.pf-create-host .cp-choice span {
+    flex: 1 1 auto;
+    line-height: 1.35;
 }
 
 .pf-create-host .cp-field textarea,
