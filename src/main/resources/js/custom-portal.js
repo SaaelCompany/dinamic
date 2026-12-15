@@ -4765,8 +4765,8 @@
                                 +     fileDropzoneHtml('cp-comment-files', 'attachment',
                                     'Файлы прикрепятся к комментарию.')
                                 +   '</div>'
+                                +   '<div id="cp-comment-status" class="cp-status" hidden></div>'
                                 +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
-                                +   '<div id="cp-comment-status"></div>'
                                 + '</form>';
                             loadLayout(function () {
                                 if (!isCurrentRoute(seq, 'request')) {
@@ -5018,8 +5018,12 @@
             button.disabled = true;
         }
         if (status) {
+            status.hidden = false;
             status.className = 'cp-status';
             status.textContent = files.length ? 'Загрузка вложений…' : 'Отправка…';
+        }
+        if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+            window.PortalForm.fitFreeformBoard(document);
         }
 
         function failComment(message) {
@@ -5027,8 +5031,12 @@
                 button.disabled = false;
             }
             if (status) {
+                status.hidden = false;
                 status.className = 'cp-status cp-error';
                 status.textContent = message || 'Не удалось отправить комментарий';
+            }
+            if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+                window.PortalForm.fitFreeformBoard(document);
             }
         }
 
@@ -5049,13 +5057,28 @@
             });
         }
 
+        function afterCommentOk() {
+            if (status) {
+                status.hidden = false;
+                status.className = 'cp-status cp-ok';
+                status.textContent = 'Отправлено';
+            }
+            if (area) {
+                area.value = '';
+            }
+            // Must refresh via go()/routeSeq — bare renderRequest(key) aborts every
+            // callback (seq === undefined) and leaves «Отправка…» stuck under the card.
+            clearSoftLoading();
+            go('/request/' + encodeURIComponent(key));
+        }
+
         if (!files.length) {
             postTextComment(function (err) {
                 if (err) {
                     failComment(err);
                     return;
                 }
-                renderRequest(key);
+                afterCommentOk();
             });
             return;
         }
@@ -5064,6 +5087,11 @@
             if (deskErr) {
                 failComment(deskErr);
                 return;
+            }
+            if (status) {
+                status.hidden = false;
+                status.className = 'cp-status';
+                status.textContent = 'Отправка…';
             }
             uploadTemporaryAttachments(deskId, files, function (upErr, ids) {
                 if (upErr) {
@@ -5076,7 +5104,7 @@
                         failComment(attachErr);
                         return;
                     }
-                    renderRequest(key);
+                    afterCommentOk();
                 }, body || null);
             });
         });

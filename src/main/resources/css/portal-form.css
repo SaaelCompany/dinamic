@@ -831,6 +831,18 @@
     border-bottom: 1px solid #e2e8f0;
 }
 
+.pf-request-host .cp-status,
+.pf-comments .cp-status,
+#cp-comment-status {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0.65rem 0;
+}
+
+#cp-comment-status[hidden] {
+    display: none !important;
+}
+
 .pf-panel dl {
     display: grid;
     grid-template-columns: 8rem 1fr;
