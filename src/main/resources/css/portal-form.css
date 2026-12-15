@@ -537,6 +537,23 @@
     box-shadow: 0 8px 20px rgba(0, 71, 187, 0.25);
 }
 
+.pf-soft-load {
+    display: none;
+    margin: 0 auto 0.75rem;
+    max-width: 720px;
+    padding: 0.55rem 0.9rem;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.78);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.pf-soft-load.is-on {
+    display: block;
+}
+
 .pf-section-title {
     font-size: 1.05rem;
     font-weight: 700;

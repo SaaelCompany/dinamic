@@ -81,7 +81,14 @@ public class PortalDesignerServlet extends HttpServlet {
         if (json == null) {
             return "{}";
         }
-        return json.replace("<", "\\u003c").replace("\u2028", "").replace("\u2029", "");
+        // Escape so Velocity does not interpret $/# and so </script> cannot break out.
+        return json
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+                .replace("$", "\\u0024")
+                .replace("#", "\\u0023")
+                .replace("\u2028", "")
+                .replace("\u2029", "");
     }
 
     private static URI requestUri(HttpServletRequest request) {

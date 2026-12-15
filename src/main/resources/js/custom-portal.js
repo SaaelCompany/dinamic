@@ -89,6 +89,7 @@
     function paintHtml(html) {
         document.body.classList.add('pf-body', 'cp-simple');
         document.body.classList.remove('cp-artboard');
+        clearSoftLoading();
         render(html);
     }
 
@@ -423,6 +424,28 @@
         return layout;
     }
 
+    function acceptLayout(parsed) {
+        if (!parsed || typeof parsed !== 'object') {
+            return null;
+        }
+        // Full HTML portal (no artboard pages).
+        if (parsed.mode === 'html-portal' || parsed.mode === 'html-form'
+                || parsed.portal || parsed.form) {
+            if (!parsed.mode) {
+                parsed.mode = 'html-portal';
+            }
+            if (!parsed.portal && parsed.form) {
+                parsed.portal = parsed.form;
+            }
+            return parsed;
+        }
+        if (!parsed.pages) {
+            return null;
+        }
+        return repairHeroInkColors(ensureRequestSlaLayout(
+            ensureRequestRegionsLayout(ensureProfileLayout(parsed))));
+    }
+
     function loadLayout(cb) {
         if (layoutDoc) {
             cb(layoutDoc);
@@ -436,12 +459,7 @@
                     if (typeof parsed === 'string') {
                         parsed = JSON.parse(parsed);
                     }
-                    if (!parsed || typeof parsed !== 'object' || !parsed.pages) {
-                        layoutDoc = null;
-                    } else {
-                        layoutDoc = repairHeroInkColors(ensureRequestSlaLayout(
-                            ensureRequestRegionsLayout(ensureProfileLayout(parsed))));
-                    }
+                    layoutDoc = acceptLayout(parsed);
                 } catch (e) {
                     layoutDoc = null;
                 }
@@ -1822,9 +1840,34 @@
     }
 
     function loading(message) {
+        // HTML portal: keep the current card visible to avoid nav flicker.
+        if (isHtmlPortal() && root.querySelector('.pf-stage')) {
+            var soft = root.querySelector('.pf-soft-load');
+            if (!soft) {
+                soft = document.createElement('div');
+                soft.className = 'pf-soft-load';
+                soft.setAttribute('aria-live', 'polite');
+                var stage = root.querySelector('.pf-stage');
+                if (stage && stage.parentNode) {
+                    stage.parentNode.insertBefore(soft, stage);
+                } else {
+                    root.insertBefore(soft, root.firstChild);
+                }
+            }
+            soft.textContent = message || 'Загрузка…';
+            soft.classList.add('is-on');
+            return;
+        }
         render(shell('<div class="cp-loading">' + escapeHtml(message || 'Загрузка…') + '</div>', {
             nav: navKeyForRoute(state.route && state.route.name)
         }));
+    }
+
+    function clearSoftLoading() {
+        var soft = root.querySelector('.pf-soft-load');
+        if (soft && soft.parentNode) {
+            soft.parentNode.removeChild(soft);
+        }
     }
 
     function fail(message) {
