@@ -140,8 +140,8 @@
                 +   '<header class="pd-form-top">'
                 +     '<div>'
                 +       '<strong>Конструктор портала</strong>'
-                +       '<div class="pd-form-hint">Полный параллельный портал на HTML-макете. '
-                +         'Проекты, типы, заявки и профиль подтягиваются из JSM API.</div>'
+                +       '<div class="pd-form-hint">HTML-оболочка портала + данные из JSM API. '
+                +         'Стили, компоновка хрома, тексты страниц и CSS — слева; живое превью — справа.</div>'
                 +     '</div>'
                 +     '<div class="pd-form-actions">'
                 +       '<a class="aui-button" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Открыть портал</a>'
@@ -197,6 +197,50 @@
             };
         }
 
+        function selectOpts(id, options, current) {
+            var html = '<select class="pd-input" id="' + esc(id) + '">';
+            var i;
+            for (i = 0; i < options.length; i++) {
+                html += '<option value="' + esc(options[i][0]) + '"'
+                    + (String(current) === String(options[i][0]) ? ' selected' : '') + '>'
+                    + esc(options[i][1]) + '</option>';
+            }
+            return html + '</select>';
+        }
+
+        function chromeOrderEditor() {
+            var order = String(portal.chromeOrder || 'brand,nav,body').split(',');
+            var labels = { brand: 'Логотип / бренд', nav: 'Навигация', body: 'Контент страницы' };
+            var html = '<div class="pd-chrome-order" id="pf-chrome-order">';
+            var i;
+            for (i = 0; i < order.length; i++) {
+                var key = String(order[i] || '').replace(/^\s+|\s+$/g, '');
+                if (!labels[key]) {
+                    continue;
+                }
+                html += '<div class="pd-chrome-row" data-chrome="' + esc(key) + '">'
+                    + '<span>' + esc(labels[key]) + '</span>'
+                    + '<span class="pd-chrome-btns">'
+                    + '<button type="button" class="aui-button pd-chrome-up" title="Выше">↑</button>'
+                    + '<button type="button" class="aui-button pd-chrome-down" title="Ниже">↓</button>'
+                    + '</span></div>';
+            }
+            return html + '</div>';
+        }
+
+        function syncChromeOrderFromDom() {
+            var rows = document.querySelectorAll('#pf-chrome-order .pd-chrome-row');
+            if (!rows.length) {
+                return;
+            }
+            var keys = [];
+            var i;
+            for (i = 0; i < rows.length; i++) {
+                keys.push(rows[i].getAttribute('data-chrome'));
+            }
+            portal.chromeOrder = keys.join(',');
+        }
+
         function renderSide() {
             var host = document.getElementById('pd-side');
             if (!host) {
@@ -210,10 +254,47 @@
                     + esc(portal.logoAccent || '') + '"/>')
                 + field('URL логотипа', '<input class="pd-input" id="pf-logo-url" value="'
                     + esc(portal.logoUrl || '') + '"/>')
+                + field('Показать бренд', selectOpts('pf-show-brand',
+                    [['1', 'Да'], ['0', 'Нет']], portal.showBrand || '1'))
+                + field('Показать навигацию', selectOpts('pf-show-nav',
+                    [['1', 'Да'], ['0', 'Нет']], portal.showNav || '1'))
+                + '<h3>Внешний вид</h3>'
                 + field('Цвет 1', '<input class="pd-input" type="color" id="pf-accent-from" value="'
                     + esc(portal.accentFrom || '#0047BB') + '"/>')
                 + field('Цвет 2', '<input class="pd-input" type="color" id="pf-accent-to" value="'
                     + esc(portal.accentTo || '#0097D2') + '"/>')
+                + field('Фон страницы (CSS)', '<input class="pd-input" id="pf-page-bg" value="'
+                    + esc(portal.pageBg || '') + '"/>')
+                + field('Фон карточки', '<input class="pd-input" type="color" id="pf-card-bg" value="'
+                    + esc((portal.cardBg || '#ffffff').indexOf('#') === 0 ? portal.cardBg : '#ffffff') + '"/>')
+                + field('Ширина карточки (px)', '<input class="pd-input" id="pf-card-max" type="number" min="420" max="1200" value="'
+                    + esc(portal.cardMaxWidth || '720') + '"/>')
+                + field('Скругление (px)', '<input class="pd-input" id="pf-card-radius" type="number" min="0" max="48" value="'
+                    + esc(portal.cardRadius || '28') + '"/>')
+                + field('Внутренний отступ (px)', '<input class="pd-input" id="pf-card-pad" type="number" min="12" max="64" value="'
+                    + esc(portal.cardPadding || '40') + '"/>')
+                + field('Шрифт', selectOpts('pf-font-family',
+                    [['Montserrat', 'Montserrat'], ['Manrope', 'Manrope'], ['Georgia', 'Georgia'],
+                        ['system-ui', 'System']], portal.fontFamily || 'Montserrat'))
+                + field('Размер шрифта (px)', '<input class="pd-input" id="pf-font-size" type="number" min="12" max="22" value="'
+                    + esc(portal.fontSize || '16') + '"/>')
+                + field('Плитки проектов/типов', selectOpts('pf-tile-layout',
+                    [['list', 'Список'], ['grid', 'Сетка']], portal.tileLayout || 'list'))
+                + field('Стиль навигации', selectOpts('pf-nav-style',
+                    [['pills', 'Пилюли'], ['underline', 'Подчёркивание']], portal.navStyle || 'pills'))
+                + '<h3>Порядок блоков</h3>'
+                + '<p class="pd-form-hint">Поднимайте/опускайте бренд, навигацию и контент.</p>'
+                + chromeOrderEditor()
+                + '<h3>Свой CSS</h3>'
+                + field('CSS портала', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="8">'
+                    + esc(portal.customCss || '') + '</textarea>')
+                + '<h3>Подписи навигации</h3>'
+                + field('Проекты', '<input class="pd-input" id="pf-nav-projects" value="'
+                    + esc(portal.navProjects || '') + '"/>')
+                + field('Мои заявки', '<input class="pd-input" id="pf-nav-requests" value="'
+                    + esc(portal.navRequests || '') + '"/>')
+                + field('Профиль (fallback)', '<input class="pd-input" id="pf-nav-profile" value="'
+                    + esc(portal.navProfile || '') + '"/>')
                 + field('Кнопка отправки', '<input class="pd-input" id="pf-submit-label" value="'
                     + esc(portal.submitLabel || '') + '"/>')
                 + '<h3>Страница: проекты</h3>'
@@ -244,15 +325,14 @@
                 + field('Подзаголовок', '<input class="pd-input" id="pf-profile-subtitle" value="'
                     + esc(portal.profileSubtitle || '') + '"/>')
                 + '<h3>Данные JSM</h3>'
-                + '<p class="pd-form-hint">Превью использует живые списки: '
-                + '<code>/servicedesk</code>, <code>/requesttype</code>, '
+                + '<p class="pd-form-hint">Превью: <code>/servicedesk</code>, <code>/requesttype</code>, '
                 + '<code>/request</code>, <code>/myself</code>.</p>'
                 + '<p class="pd-form-hint">Проектов: <strong>' + desks.length
                 + '</strong> · Типов: <strong>' + types.length
                 + '</strong> · Заявок: <strong>' + requests.length + '</strong></p>'
                 + '<button type="button" class="aui-button" id="pf-refresh-jsm">Обновить из JSM</button>';
 
-            var nodes = host.querySelectorAll('input, textarea');
+            var nodes = host.querySelectorAll('input, textarea, select');
             var ni;
             for (ni = 0; ni < nodes.length; ni++) {
                 nodes[ni].addEventListener('input', onEdit);
@@ -264,14 +344,52 @@
                     loadJsmData();
                 });
             }
+            var orderHost = document.getElementById('pf-chrome-order');
+            if (orderHost) {
+                orderHost.addEventListener('click', function (evt) {
+                    var btn = evt.target;
+                    if (!btn || !btn.className) {
+                        return;
+                    }
+                    var row = btn.parentNode && btn.parentNode.parentNode;
+                    if (!row || !row.getAttribute) {
+                        return;
+                    }
+                    if ((' ' + btn.className + ' ').indexOf(' pd-chrome-up ') >= 0 && row.previousSibling) {
+                        orderHost.insertBefore(row, row.previousSibling);
+                    }
+                    if ((' ' + btn.className + ' ').indexOf(' pd-chrome-down ') >= 0 && row.nextSibling) {
+                        orderHost.insertBefore(row.nextSibling, row);
+                    }
+                    syncChromeOrderFromDom();
+                    dirty = true;
+                    renderPreview();
+                    setStatus('Есть несохранённые изменения');
+                });
+            }
         }
 
         function collectPortal() {
             portal.logoText = val('pf-logo-text');
             portal.logoAccent = val('pf-logo-accent');
             portal.logoUrl = val('pf-logo-url');
+            portal.showBrand = val('pf-show-brand') || '1';
+            portal.showNav = val('pf-show-nav') || '1';
             portal.accentFrom = val('pf-accent-from') || '#0047BB';
             portal.accentTo = val('pf-accent-to') || '#0097D2';
+            portal.pageBg = val('pf-page-bg') || portal.pageBg;
+            portal.cardBg = val('pf-card-bg') || '#ffffff';
+            portal.cardMaxWidth = val('pf-card-max') || '720';
+            portal.cardRadius = val('pf-card-radius') || '28';
+            portal.cardPadding = val('pf-card-pad') || '40';
+            portal.fontFamily = val('pf-font-family') || 'Montserrat';
+            portal.fontSize = val('pf-font-size') || '16';
+            portal.tileLayout = val('pf-tile-layout') || 'list';
+            portal.navStyle = val('pf-nav-style') || 'pills';
+            portal.customCss = val('pf-custom-css');
+            portal.navProjects = val('pf-nav-projects');
+            portal.navRequests = val('pf-nav-requests');
+            portal.navProfile = val('pf-nav-profile');
             portal.submitLabel = val('pf-submit-label');
             portal.homeTitle = val('pf-home-title');
             portal.homeSubtitle = val('pf-home-subtitle');
@@ -284,6 +402,7 @@
             portal.emptyRequests = val('pf-empty-requests');
             portal.profileTitle = val('pf-profile-title');
             portal.profileSubtitle = val('pf-profile-subtitle');
+            syncChromeOrderFromDom();
             return portal;
         }
 
@@ -356,10 +475,31 @@
                     typeTitle: type.name || 'Заявка',
                     fieldsHtml: ''
                         + '<form class="cp-form pf-form" onsubmit="return false">'
-                        +   '<div class="cp-field"><label>Тема</label>'
-                        +   '<input class="pd-input" value="Пример заявки" disabled/></div>'
-                        +   '<div class="cp-field"><label>Описание</label>'
-                        +   '<textarea class="pd-input" rows="3" disabled>Текст из JSM-полей типа запроса</textarea></div>'
+                        +   '<div class="cp-field" data-field-kind="text"><label>Строка (Тема)</label>'
+                        +     '<div class="pf-input-wrap"><input value="Пример заявки" disabled/></div></div>'
+                        +   '<div class="cp-field" data-field-kind="textarea"><label>Текст (Описание)</label>'
+                        +     '<div class="pf-input-wrap"><textarea rows="3" disabled>Многострочный текст</textarea></div></div>'
+                        +   '<div class="cp-field" data-field-kind="select"><label>Список (select)</label>'
+                        +     '<div class="pf-input-wrap"><select disabled><option>Вариант A</option><option>Вариант B</option></select></div></div>'
+                        +   '<div class="cp-field" data-field-kind="radio"><div class="cp-field-label">Радиокнопки</div>'
+                        +     '<div class="cp-choices"><label class="cp-choice"><input type="radio" disabled checked/><span>Один</span></label>'
+                        +     '<label class="cp-choice"><input type="radio" disabled/><span>Два</span></label></div></div>'
+                        +   '<div class="cp-field" data-field-kind="multi"><div class="cp-field-label">Флажки / multi</div>'
+                        +     '<div class="cp-choices"><label class="cp-choice"><input type="checkbox" disabled checked/><span>Jira</span></label>'
+                        +     '<label class="cp-choice"><input type="checkbox" disabled/><span>Сайт</span></label></div></div>'
+                        +   '<div class="cp-field" data-field-kind="cascade"><div class="cp-field-label">Каскадный список</div>'
+                        +     '<div class="cp-cascade"><div class="pf-input-wrap"><select disabled><option>Родитель</option></select></div>'
+                        +     '<div class="pf-input-wrap"><select disabled><option>Дочерний</option></select></div></div></div>'
+                        +   '<div class="cp-field" data-field-kind="date"><label>Дата</label>'
+                        +     '<div class="pf-input-wrap"><input type="date" disabled/></div></div>'
+                        +   '<div class="cp-field" data-field-kind="number"><label>Число</label>'
+                        +     '<div class="pf-input-wrap"><input type="number" value="1" disabled/></div></div>'
+                        +   '<div class="cp-field" data-field-kind="url"><label>URL</label>'
+                        +     '<div class="pf-input-wrap"><input type="url" value="https://example.com" disabled/></div></div>'
+                        +   '<div class="cp-field" data-field-kind="labels"><label>Метки</label>'
+                        +     '<div class="pf-input-wrap"><input value="a, b" disabled/></div></div>'
+                        +   '<div class="cp-field" data-field-kind="user"><div class="cp-field-label">Пользователь</div>'
+                        +     '<div class="pf-input-wrap"><input placeholder="поиск пользователя…" disabled/></div></div>'
                         +   '<div class="cp-actions pf-actions">'
                         +     '<button type="button" class="cp-btn cp-btn-primary" disabled>'
                         +       esc(p.submitLabel || 'Отправить заявку') + '</button>'
@@ -404,10 +544,12 @@
             branding.tagline = portal.homeSubtitle || branding.tagline;
             branding.logoUrl = portal.logoUrl || branding.logoUrl;
             branding.accentColor = portal.accentFrom || branding.accentColor;
-            branding.pageBackground = 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)';
-            branding.fontBody = 'montserrat';
-            branding.fontDisplay = 'montserrat';
+            branding.pageBackground = portal.pageBg || branding.pageBackground
+                || 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)';
+            branding.fontBody = (portal.fontFamily || 'montserrat').toLowerCase();
+            branding.fontDisplay = branding.fontBody;
             branding.portalLayout = 'html-portal';
+            branding.customCss = portal.customCss || branding.customCss || '';
 
             var layoutDoc = {
                 version: 4,

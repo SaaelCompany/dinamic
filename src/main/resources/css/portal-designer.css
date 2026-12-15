@@ -34,6 +34,36 @@
     font-size: 13px;
 }
 
+.pd-chrome-order {
+    display: grid;
+    gap: 0.4rem;
+    margin-bottom: 0.85rem;
+}
+
+.pd-chrome-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid #dfe1e6;
+    border-radius: 8px;
+    background: #fafbfc;
+    font-size: 13px;
+}
+
+.pd-chrome-btns {
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
+.pd-chrome-btns .aui-button {
+    padding: 0 0.45rem;
+    min-width: 0;
+    height: 24px;
+    line-height: 22px;
+}
+
 .pd-preview-tabs {
     display: flex;
     flex-wrap: wrap;

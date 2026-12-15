@@ -2346,6 +2346,16 @@
         return customEndsWith(field, ':radiobuttons');
     }
 
+    /** Jira "Список выбора" / Select List (single) — often type=string|option */
+    function isSelectListField(field) {
+        return customEndsWith(field, ':select')
+            || schemaType(field) === 'option'
+            || schemaType(field) === 'priority'
+            || schemaType(field) === 'resolution'
+            || schemaType(field) === 'securitylevel'
+            || schemaSystem(field) === 'priority';
+    }
+
     function isUserField(field) {
         var type = schemaType(field);
         var items = schemaItems(field);
@@ -2466,21 +2476,29 @@
         if (isComponentsField(field) || isVersionsField(field) || isMultiSelectField(field)) {
             return hasValidValues(field) ? 'multi' : 'labels';
         }
+        if (isSelectListField(field) && hasValidValues(field)) {
+            return 'select';
+        }
         if (hasValidValues(field)) {
-            // select list / priority / option / string+options → dropdown
+            // string+options without custom → select; array+options → multi
             if (schemaType(field) === 'array') {
                 return 'multi';
             }
             return 'select';
         }
-        if (schemaType(field) === 'priority' || schemaType(field) === 'option'
-                || schemaType(field) === 'resolution' || schemaType(field) === 'status'
-                || schemaType(field) === 'issuetype' || schemaType(field) === 'project'
-                || schemaType(field) === 'securitylevel' || schemaType(field) === 'version'
+        if (isSelectListField(field)
+                || schemaType(field) === 'status'
+                || schemaType(field) === 'issuetype'
+                || schemaType(field) === 'project'
+                || schemaType(field) === 'version'
                 || schemaType(field) === 'component'
-                || customEndsWith(field, ':select')
                 || customEndsWith(field, ':project')) {
             return 'select';
+        }
+        // Sprint / organizations without picker UI → multi text chips via labels-like input
+        if (schemaItems(field) === 'json'
+                || (schemaType(field) === 'array' && schemaItems(field) === 'sd-customerorganization')) {
+            return hasValidValues(field) ? 'multi' : 'labels';
         }
         if (isTextAreaField(field)) {
             return 'textarea';

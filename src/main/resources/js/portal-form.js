@@ -22,6 +22,22 @@
             logoAccent: '«Будь Здоров»',
             accentFrom: '#0047BB',
             accentTo: '#0097D2',
+            pageBg: 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)',
+            cardBg: '#ffffff',
+            cardMaxWidth: '720',
+            cardRadius: '28',
+            cardPadding: '40',
+            fontFamily: 'Montserrat',
+            fontSize: '16',
+            tileLayout: 'list',
+            navStyle: 'pills',
+            showBrand: '1',
+            showNav: '1',
+            chromeOrder: 'brand,nav,body',
+            customCss: '',
+            navProjects: 'Проекты',
+            navRequests: 'Мои заявки',
+            navProfile: 'Профиль',
             homeTitle: 'Техническая поддержка',
             homeSubtitle: 'Выберите проект — заявка будет создана в Jira',
             deskSubtitle: 'Выберите тип запроса',
@@ -52,6 +68,12 @@
         if (src.logoUrl != null) {
             base.logoUrl = src.logoUrl;
         }
+        if (src.customCss != null) {
+            base.customCss = src.customCss;
+        }
+        if (src.chromeOrder != null && src.chromeOrder !== '') {
+            base.chromeOrder = src.chromeOrder;
+        }
         // legacy html-form keys
         if (!src.homeTitle && src.title) {
             base.homeTitle = src.title;
@@ -80,22 +102,58 @@
             + '</div>';
     }
 
-    function nav(active, userName) {
+    function nav(active, userName, p) {
+        p = p || defaultPortal();
         function item(href, key, label) {
             var cls = 'pf-nav-link' + (active === key ? ' is-active' : '');
             return '<a class="' + cls + '" href="' + href + '">' + esc(label) + '</a>';
         }
         return ''
-            + '<nav class="pf-nav" aria-label="Навигация портала">'
-            +   item('#/', 'home', 'Проекты')
-            +   item('#/requests', 'requests', 'Мои заявки')
-            +   item('#/profile', 'profile', userName || 'Профиль')
+            + '<nav class="pf-nav pf-nav-' + esc(p.navStyle || 'pills') + '" aria-label="Навигация портала">'
+            +   item('#/', 'home', p.navProjects || 'Проекты')
+            +   item('#/requests', 'requests', p.navRequests || 'Мои заявки')
+            +   item('#/profile', 'profile', userName || p.navProfile || 'Профиль')
             + '</nav>';
     }
 
+    function portalStyleVars(p) {
+        return [
+            '--pf-accent-from:' + esc(p.accentFrom),
+            '--pf-accent-to:' + esc(p.accentTo),
+            '--pf-page-bg:' + esc(p.pageBg || 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)'),
+            '--pf-card-bg:' + esc(p.cardBg || '#ffffff'),
+            '--pf-card-max:' + esc(p.cardMaxWidth || '720') + 'px',
+            '--pf-card-radius:' + esc(p.cardRadius || '28') + 'px',
+            '--pf-card-pad:' + esc(p.cardPadding || '40') + 'px',
+            '--pf-font:' + esc(p.fontFamily || 'Montserrat') + ', "Segoe UI", sans-serif',
+            '--pf-font-size:' + esc(p.fontSize || '16') + 'px'
+        ].join(';');
+    }
+
+    function ensureCustomCss(p) {
+        var id = 'pf-portal-custom-css';
+        var old = document.getElementById(id);
+        var css = p && p.customCss ? String(p.customCss) : '';
+        if (!css) {
+            if (old && old.parentNode) {
+                old.parentNode.removeChild(old);
+            }
+            return;
+        }
+        if (!old) {
+            old = document.createElement('style');
+            old.id = id;
+            document.head.appendChild(old);
+        }
+        old.textContent = css;
+    }
+
     function cardOpen(p) {
-        var style = '--pf-accent-from:' + esc(p.accentFrom) + ';--pf-accent-to:' + esc(p.accentTo);
-        return '<div class="pf-stage" style="' + style + '"><div class="pf-container">';
+        ensureCustomCss(p);
+        var stageCls = 'pf-stage'
+            + (p.tileLayout === 'grid' ? ' pf-tiles-grid' : ' pf-tiles-list');
+        return '<div class="' + stageCls + '" style="' + portalStyleVars(p) + '">'
+            + '<div class="pf-container">';
     }
 
     function cardClose() {
@@ -151,11 +209,35 @@
         opts = opts || {};
         var p = mergePortal(opts.portal);
         var body = opts.bodyHtml || '';
-        return cardOpen(p)
-            + brandRow(p)
-            + (opts.showNav !== false ? nav(opts.active || 'home', opts.userName) : '')
-            + body
-            + cardClose();
+        var parts = {
+            brand: (p.showBrand === '0' || p.showBrand === false) ? '' : brandRow(p),
+            nav: (opts.showNav === false || p.showNav === '0' || p.showNav === false)
+                ? ''
+                : nav(opts.active || 'home', opts.userName, p),
+            body: body
+        };
+        var order = String(p.chromeOrder || 'brand,nav,body').split(',');
+        var html = cardOpen(p);
+        var i;
+        var seen = {};
+        for (i = 0; i < order.length; i++) {
+            var key = String(order[i] || '').replace(/^\s+|\s+$/g, '');
+            if (!parts.hasOwnProperty(key) || seen[key]) {
+                continue;
+            }
+            seen[key] = true;
+            html += parts[key];
+        }
+        if (!seen.brand) {
+            html += parts.brand;
+        }
+        if (!seen.nav) {
+            html += parts.nav;
+        }
+        if (!seen.body) {
+            html += parts.body;
+        }
+        return html + cardClose();
     }
 
     function renderHome(opts) {
