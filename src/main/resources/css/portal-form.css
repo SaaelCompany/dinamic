@@ -614,13 +614,24 @@
     left: 0;
     right: 0;
     top: calc(100% + 4px);
-    z-index: 5;
+    z-index: 40;
     background: #fff;
     border: 2px solid #e2e8f0;
     border-radius: 12px;
     box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
     max-height: 220px;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+.pf-create-host .cp-picker-option,
+.pf-create-host .cp-picker-empty {
+    white-space: normal;
+    word-break: break-word;
+    box-sizing: border-box;
+}
+.pf-create-host .cp-select-single {
+    width: 100%;
+    appearance: auto;
 }
 
 .pf-create-host .cp-picker-option,

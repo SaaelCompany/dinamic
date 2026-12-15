@@ -1053,7 +1053,14 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     border-radius: 14px;
     box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
     max-height: 220px;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+.cp-picker-option,
+.cp-picker-empty {
+    white-space: normal;
+    word-break: break-word;
+    box-sizing: border-box;
 }
 
 .cp-picker-option,

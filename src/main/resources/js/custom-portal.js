@@ -2483,7 +2483,7 @@
             return 'radio';
         }
         if (isMultiCheckboxesField(field) && hasValidValues(field)) {
-            return 'multi';
+            return 'checkboxes';
         }
         if (isComponentsField(field) || isVersionsField(field) || isMultiSelectField(field)) {
             return hasValidValues(field) ? 'multi' : 'labels';
@@ -2577,7 +2577,7 @@
         var html = '<div class="cp-field" data-field-id="' + escapeHtml(id)
             + '" data-field-kind="' + escapeHtml(kind) + '">';
 
-        if (kind === 'multi' || kind === 'radio' || kind === 'boolean' || kind === 'users'
+        if (kind === 'multi' || kind === 'checkboxes' || kind === 'radio' || kind === 'boolean' || kind === 'users'
                 || kind === 'groups' || kind === 'cascade' || kind === 'dynamic') {
             html += '<div class="cp-field-label">' + escapeHtml(name) + required + '</div>';
         } else {
@@ -2612,25 +2612,23 @@
                     + '<span>' + escapeHtml(rl) + '</span></label>';
             }
             html += '</div>';
+        } else if (kind === 'checkboxes') {
+            html += '<div class="cp-choices" role="group" aria-label="' + escapeHtml(name) + '">';
+            var ci;
+            for (ci = 0; ci < valid.length; ci++) {
+                var cv = optionValue(valid[ci]);
+                var cl = optionLabel(valid[ci]);
+                html += '<label class="cp-choice"><input type="checkbox" name="'
+                    + escapeHtml(id) + '" value="' + escapeHtml(cv) + '" data-label="'
+                    + escapeHtml(cl) + '"/><span>' + escapeHtml(cl) + '</span></label>';
+            }
+            html += '</div>';
         } else if (kind === 'multi') {
-            // Выпадающий мультивыбор: кнопка + чекбоксы (без native <select multiple>).
+            // Обычный выпадающий список (как в Jira), без чекбоксов.
             if (valid.length) {
-                html += '<div class="cp-msel" data-msel="1">'
-                    + '<button type="button" class="cp-msel-toggle" id="cp-f-'
-                    + escapeHtml(id) + '" aria-expanded="false">'
-                    + '<span class="cp-msel-label">Выберите…</span>'
-                    + '<span class="cp-msel-caret" aria-hidden="true">▾</span></button>'
-                    + '<div class="cp-msel-panel" role="listbox" hidden aria-label="'
-                    + escapeHtml(name) + '">';
-                var mi;
-                for (mi = 0; mi < valid.length; mi++) {
-                    var mv = optionValue(valid[mi]);
-                    var ml = optionLabel(valid[mi]);
-                    html += '<label class="cp-choice"><input type="checkbox" name="'
-                        + escapeHtml(id) + '" value="' + escapeHtml(mv) + '" data-label="'
-                        + escapeHtml(ml) + '"/><span>' + escapeHtml(ml) + '</span></label>';
-                }
-                html += '</div></div>';
+                html += wrapInput('<select id="cp-f-' + escapeHtml(id) + '" name="'
+                    + escapeHtml(id) + '" class="cp-select-single" data-multi-select="1">'
+                    + renderSelectOptions(valid, field.required, def) + '</select>');
             } else {
                 html += '<div class="cp-picker" data-picker="labels-multi">'
                     + wrapInput('<input id="cp-f-' + escapeHtml(id)
@@ -2698,7 +2696,7 @@
                 + '<div class="cp-picker-results" hidden></div>'
                 + '<div class="cp-picker-chips"></div>'
                 + '</div>'
-                + '<p class="cp-help">Начните ввод и выберите объект из списка (или Enter — по ключу объекта).</p>';
+                + '<p class="cp-help">Введите имя или ключ объекта Assets и выберите из списка.</p>';
         } else {
             // string / textfield / summary — однострочная строка
             html += wrapInput('<input id="cp-f-' + escapeHtml(id) + '" name="' + escapeHtml(id)
@@ -2992,19 +2990,19 @@
             urls.push('/rest/assets/1.0/object/picker?query=' + encodeURIComponent(query)
                 + '&maxObjects=12');
             urls.push('/rest/insight/1.0/aql/objects?aql='
-                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                + encodeURIComponent('Name LIKE "*' + safe + '*" OR Label LIKE "*' + safe + '*" OR Name LIKE "' + safe + '" OR Label LIKE "' + safe
                     + '" OR Key = "' + safe + '"')
                 + '&resultPerPage=12&includeAttributes=false');
             urls.push('/rest/insight/1.0/iql/objects?iql='
-                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                + encodeURIComponent('Name LIKE "*' + safe + '*" OR Label LIKE "*' + safe + '*" OR Name LIKE "' + safe + '" OR Label LIKE "' + safe
                     + '" OR Key = "' + safe + '" OR objectKey = "' + safe + '"')
                 + '&resultPerPage=12&includeAttributes=false');
             urls.push('/rest/assets/1.0/aql/objects?aql='
-                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                + encodeURIComponent('Name LIKE "*' + safe + '*" OR Label LIKE "*' + safe + '*" OR Name LIKE "' + safe + '" OR Label LIKE "' + safe
                     + '" OR Key = "' + safe + '"')
                 + '&resultPerPage=12&includeAttributes=false');
             urls.push('/rest/assets/1.0/iql/objects?iql='
-                + encodeURIComponent('Name LIKE "' + safe + '" OR Label LIKE "' + safe
+                + encodeURIComponent('Name LIKE "*' + safe + '*" OR Label LIKE "*' + safe + '*" OR Name LIKE "' + safe + '" OR Label LIKE "' + safe
                     + '" OR Key = "' + safe + '" OR objectKey = "' + safe + '"')
                 + '&resultPerPage=12&includeAttributes=false');
 
@@ -3029,25 +3027,36 @@
 
         function renderItems(items) {
             results.innerHTML = '';
-            if (!items.length) {
-                results.innerHTML = '<div class="cp-picker-empty">'
-                    + (insightMode
-                        ? 'Ничего не найдено — Enter, чтобы выбрать введённый ключ'
-                        : 'Ничего не найдено')
-                    + '</div>';
+            var list = items || [];
+            if (!list.length && insightMode) {
+                var typed = trim(input.value);
+                if (typed) {
+                    list = [{
+                        value: typed,
+                        label: 'Выбрать «' + typed + '»',
+                        key: typed,
+                        id: ''
+                    }];
+                }
+            }
+            if (!list.length) {
+                var empty = document.createElement('div');
+                empty.className = 'cp-picker-empty';
+                empty.textContent = 'Ничего не найдено';
+                results.appendChild(empty);
                 results.hidden = false;
                 return;
             }
             var i;
-            for (i = 0; i < items.length; i++) {
+            for (i = 0; i < list.length; i++) {
                 (function (item) {
                     var btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'cp-picker-option';
                     btn.appendChild(document.createTextNode(item.label));
                     btn.addEventListener('click', function () {
-                        addPickerChip(chips, item.value, item.label, multi, {
-                            key: item.key || '',
+                        addPickerChip(chips, item.value, item.label.replace(/^Выбрать «|»$/g, ''), multi, {
+                            key: item.key || item.value,
                             id: item.id
                         });
                         input.value = '';
@@ -3055,7 +3064,7 @@
                         input.focus();
                     });
                     results.appendChild(btn);
-                })(items[i]);
+                })(list[i]);
             }
             results.hidden = false;
         }
@@ -3275,26 +3284,41 @@
                 continue;
             }
 
-            if (kind === 'multi') {
-                var list = [];
-                var checks = host.querySelectorAll('.cp-msel .cp-choices input[type="checkbox"], .cp-choices input[type="checkbox"]');
+            if (kind === 'checkboxes') {
+                var checks = host.querySelectorAll('.cp-choices input[type="checkbox"]');
+                var listCb = [];
                 var c;
                 for (c = 0; c < checks.length; c++) {
                     if (checks[c].checked && checks[c].value) {
-                        list.push({
+                        listCb.push({
                             id: checks[c].value,
                             value: checks[c].getAttribute('data-label') || checks[c].value
                         });
                     }
                 }
-                if (!list.length) {
+                if (listCb.length) {
+                    values[id] = listCb;
+                }
+                continue;
+            }
+
+            if (kind === 'multi') {
+                var multiNative = host.querySelector('select[data-multi-select="1"]');
+                if (multiNative && multiNative.value) {
+                    values[id] = [{
+                        id: multiNative.value,
+                        value: multiNative.options[multiNative.selectedIndex]
+                            ? multiNative.options[multiNative.selectedIndex].text
+                            : multiNative.value
+                    }];
+                } else {
                     var chipPicker = host.querySelector('.cp-picker');
                     if (chipPicker) {
-                        list = readChipOptionValues(chipPicker);
+                        var chipList = readChipOptionValues(chipPicker);
+                        if (chipList.length) {
+                            values[id] = chipList;
+                        }
                     }
-                }
-                if (list.length) {
-                    values[id] = list;
                 }
                 continue;
             }
