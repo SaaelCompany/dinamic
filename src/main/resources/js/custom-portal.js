@@ -3085,6 +3085,226 @@
         document.head.appendChild(link);
     }
 
+    var assetHubPickLayoutCache = {};
+
+    function knownPickLayout(value) {
+        var raw = String(value || '').toLowerCase();
+        if (raw === 'tiles' || raw === 'tile' || raw === 'd') return 'tile';
+        if (raw === 'cards' || raw === 'side' || raw === 'c') return 'side';
+        if (raw === 'list' || raw === 'row' || raw === 'b') return 'row';
+        if (raw === 'horizontal' || raw === 'a') return 'horizontal';
+        if (raw === 'fold' || raw === 'e') return 'fold';
+        return 'fold';
+    }
+
+    function knownMineLayout(value) {
+        var raw = String(value || '').toLowerCase();
+        if (raw === 'tiles' || raw === 'tile') return 'tiles';
+        if (raw === 'cards' || raw === 'card') return 'cards';
+        if (raw === 'list' || raw === 'row') return 'list';
+        return 'tiles';
+    }
+
+    function loadPickLayout(projectKey, done) {
+        var pk = projectKey || '';
+        if (!pk) {
+            done('fold');
+            return;
+        }
+        if (assetHubPickLayoutCache[pk]) {
+            done(assetHubPickLayoutCache[pk]);
+            return;
+        }
+        getJson(assetHubApi('/projects/' + encodeURIComponent(pk) + '/portal-pick-layout'),
+            function (st, tx) {
+                var layout = 'fold';
+                if (st >= 200 && st < 300) {
+                    try {
+                        var body = JSON.parse(tx) || {};
+                        layout = knownPickLayout(body.layout);
+                    } catch (e) {}
+                }
+                assetHubPickLayoutCache[pk] = layout;
+                done(layout);
+            });
+    }
+
+    function assetHubPhotoUrl(asset) {
+        if (!asset || !asset.id) {
+            return '';
+        }
+        if (asset.photo === false || asset.photo === 'false') {
+            return '';
+        }
+        var stamp = asset.photoStamp || asset.updated || '';
+        return assetHubApi('/portal/assets/' + encodeURIComponent(asset.id) + '/photo'
+            + (stamp ? ('?v=' + encodeURIComponent(stamp)) : ''));
+    }
+
+    function assetHubMediaHtml(asset, layout) {
+        var photo = assetHubPhotoUrl(asset);
+        if (photo && asset.photo !== false) {
+            return '<img class="asset-tree-picker-preview-photo" alt="" src="' + escapeHtml(photo) + '"/>';
+        }
+        var letter = String((asset && asset.name) || 'А').charAt(0).toUpperCase();
+        return '<div class="asset-tree-portal-mine-icon" aria-hidden="true">' + escapeHtml(letter) + '</div>';
+    }
+
+    function assetHubLinesHtml(asset) {
+        var lines = (asset && asset.lines) || [];
+        if (!lines.length) {
+            var bits = [];
+            if (asset.typeName) bits.push({ label: 'Тип', value: asset.typeName });
+            if (asset.place || asset.location) {
+                bits.push({ label: 'Площадка', value: asset.place || asset.location });
+            }
+            lines = bits;
+        }
+        if (!lines.length) {
+            return '';
+        }
+        var html = '<div class="asset-tree-picker-preview-lines">';
+        var i;
+        for (i = 0; i < lines.length; i++) {
+            if (!lines[i] || !lines[i].value) continue;
+            html += '<p class="asset-tree-picker-preview-line">'
+                + '<span class="asset-tree-picker-preview-label">' + escapeHtml(lines[i].label || '') + '</span>'
+                + '<span class="asset-tree-picker-preview-value">' + escapeHtml(lines[i].value || '') + '</span>'
+                + '</p>';
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function assetHubStatusHtml(asset) {
+        if (!asset || !asset.statusLabel) {
+            return '';
+        }
+        var tone = asset.statusCategory ? ('cat-' + asset.statusCategory) : (asset.status || '');
+        return '<span class="asset-tree-lozenge ' + escapeHtml(tone) + '">'
+            + escapeHtml(asset.statusLabel) + '</span>';
+    }
+
+    function assetHubTitleHtml(asset, withStatus) {
+        return '<div class="asset-tree-picker-preview-title"><strong>'
+            + escapeHtml((asset && asset.name) || 'Актив') + '</strong>'
+            + (asset && asset.objectKey
+                ? '<span class="asset-tree-picker-preview-key">' + escapeHtml(asset.objectKey) + '</span>'
+                : '')
+            + (withStatus ? assetHubStatusHtml(asset) : '')
+            + '</div>';
+    }
+
+    /** Match AssetsHub portal pick layouts (fold / tile / side / row / horizontal). */
+    function renderAssetHubPickCardHtml(asset, layout, foldOpen) {
+        if (!asset) {
+            return '';
+        }
+        layout = knownPickLayout(layout);
+        var open = !!foldOpen;
+        var media = assetHubMediaHtml(asset, layout);
+        var status = assetHubStatusHtml(asset);
+        var lines = assetHubLinesHtml(asset);
+        var place = asset.location || asset.place || '';
+        var cardInner = '';
+
+        if (layout === 'row') {
+            var bits = [];
+            if (asset.typeName) bits.push(asset.typeName);
+            if (place) bits.push(place);
+            cardInner = media + '<div class="asset-tree-picker-preview-copy">'
+                + assetHubTitleHtml(asset, true)
+                + (bits.length ? '<p class="asset-tree-picker-preview-sub">' + escapeHtml(bits.join(' · ')) + '</p>' : '')
+                + '</div>';
+        } else if (layout === 'fold') {
+            cardInner = ''
+                + '<div class="asset-tree-picker-preview-fold-head">'
+                +   media
+                +   '<div class="asset-tree-picker-preview-fold-copy">'
+                +     assetHubTitleHtml(asset, false)
+                +     '<div class="asset-tree-picker-preview-sub">'
+                +       (place ? escapeHtml(place) : '')
+                +       (place && status ? ' · ' : '')
+                +       status
+                +     '</div>'
+                +   '</div>'
+                +   '<span class="asset-tree-picker-preview-fold-toggle" data-ah-fold="1">'
+                +     (open ? 'Свернуть' : 'Подробнее') + '</span>'
+                + '</div>'
+                + '<div class="asset-tree-picker-preview-fold-body">'
+                +   lines
+                +   '<p class="asset-tree-picker-preview-hint">Карточка актива</p>'
+                + '</div>';
+        } else if (layout === 'horizontal' || layout === 'side' || layout === 'tile') {
+            cardInner = media + '<div class="asset-tree-picker-preview-copy">'
+                + assetHubTitleHtml(asset, false)
+                + status
+                + lines
+                + '<p class="asset-tree-picker-preview-hint">Карточка актива</p>'
+                + '</div>';
+        } else {
+            cardInner = media + '<div class="asset-tree-picker-preview-copy">'
+                + assetHubTitleHtml(asset, false) + status + lines + '</div>';
+        }
+
+        return '<div class="asset-tree-picker-preview is-' + escapeHtml(layout)
+            + (layout === 'fold' && !open ? ' is-collapsed' : '')
+            + '" data-asset-id="' + escapeHtml(String(asset.id || '')) + '">'
+            + '<div class="asset-tree-picker-preview-card'
+            + (asset.photo ? ' has-photo' : '') + '">' + cardInner + '</div></div>';
+    }
+
+    function renderAssetHubMineCardHtml(card) {
+        if (!card) {
+            return '';
+        }
+        var photo = assetHubPhotoUrl(card);
+        var html = '<article class="asset-tree-portal-mine-card'
+            + (photo && card.photo !== false ? ' has-photo' : '') + '" data-asset-id="'
+            + escapeHtml(String(card.id || '')) + '" tabindex="0" role="button">';
+        html += '<div class="asset-tree-portal-mine-icon" aria-hidden="true">'
+            + escapeHtml(String(card.name || 'А').charAt(0).toUpperCase()) + '</div>';
+        html += '<div class="asset-tree-portal-mine-copy"><div class="asset-tree-portal-mine-title">'
+            + '<strong>' + escapeHtml(card.name || 'Актив') + '</strong>';
+        if (card.showKey !== false && card.objectKey) {
+            html += '<span class="asset-tree-portal-mine-key">' + escapeHtml(card.objectKey) + '</span>';
+        }
+        if (card.showStatus !== false && card.statusLabel) {
+            var tone = card.statusCategory ? ('cat-' + card.statusCategory) : (card.status || '');
+            html += '<span class="asset-tree-lozenge ' + escapeHtml(tone) + '">'
+                + escapeHtml(card.statusLabel) + '</span>';
+        }
+        html += '</div>';
+        if (card.role) {
+            html += '<p class="asset-tree-portal-mine-role">' + escapeHtml(card.role) + '</p>';
+        }
+        var lines = card.lines || [];
+        if (lines.length) {
+            html += '<div class="asset-tree-portal-mine-lines">';
+            var i;
+            for (i = 0; i < lines.length; i++) {
+                if (!lines[i] || !lines[i].value) continue;
+                html += '<p class="asset-tree-portal-mine-line"><span>'
+                    + escapeHtml(lines[i].label || '') + '</span>'
+                    + escapeHtml(lines[i].value || '') + '</p>';
+            }
+            html += '</div>';
+        } else {
+            var meta = [];
+            if (card.typeName) meta.push(card.typeName);
+            if (card.place) meta.push(card.place);
+            if (meta.length) {
+                html += '<p class="asset-tree-portal-mine-role">' + escapeHtml(meta.join(' · ')) + '</p>';
+            }
+        }
+        html += '</div>';
+        if (photo && card.photo !== false) {
+            html += '<img class="asset-tree-portal-mine-photo" alt="" src="' + escapeHtml(photo) + '"/>';
+        }
+        html += '</article>';
+        return html;
+    }
+
     function wireAssetHubPicker(host, projectKey) {
         if (!host) {
             return;
@@ -3108,29 +3328,31 @@
         ensureAssetHubCss();
         var nodes = [];
         var timer = null;
+        var pickLayout = 'fold';
+        var foldOpen = false;
+        var lastAsset = null;
         var pk = projectKey || root.getAttribute('data-project')
             || (root.closest && root.closest('[data-project]')
                 && root.closest('[data-project]').getAttribute('data-project'))
             || '';
+        loadPickLayout(pk, function (layout) {
+            pickLayout = layout || 'fold';
+            if (lastAsset) {
+                showCard(lastAsset);
+            }
+        });
 
         function showCard(asset) {
+            lastAsset = asset || null;
             if (!asset) {
                 card.hidden = true;
                 card.innerHTML = '';
+                card.className = 'cp-ah-card';
                 refitPortalBoard();
                 return;
             }
-            var meta = [];
-            if (asset.typeName || asset.typeLabel) meta.push(asset.typeName || asset.typeLabel);
-            if (asset.statusLabel || asset.status) meta.push(asset.statusLabel || asset.status);
-            if (asset.place || asset.location) meta.push(asset.place || asset.location);
-            card.innerHTML = ''
-                + '<div class="cp-ah-card-title"><span>' + escapeHtml(asset.name || 'Актив') + '</span>'
-                + (asset.objectKey || asset.key
-                    ? '<span class="cp-ah-card-key">' + escapeHtml(asset.objectKey || asset.key) + '</span>'
-                    : '')
-                + '</div>'
-                + (meta.length ? '<p class="cp-ah-card-meta">' + escapeHtml(meta.join(' · ')) + '</p>' : '')
+            card.className = 'cp-ah-card cp-ah-card-host';
+            card.innerHTML = renderAssetHubPickCardHtml(asset, pickLayout, foldOpen)
                 + '<button type="button" class="cp-ah-clear">Сбросить</button>';
             card.hidden = false;
             refitPortalBoard();
@@ -3139,9 +3361,19 @@
                 clearBtn.addEventListener('click', function () {
                     hidden.value = '';
                     find.value = '';
+                    foldOpen = false;
                     showCard(null);
                     list.hidden = true;
                     refitPortalBoard();
+                });
+            }
+            var foldBtn = card.querySelector('[data-ah-fold]');
+            if (foldBtn) {
+                foldBtn.addEventListener('click', function (evt) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    foldOpen = !foldOpen;
+                    showCard(asset);
                 });
             }
         }
@@ -3289,17 +3521,38 @@
     }
 
     function paintAssetHubMine() {
-        var host = document.querySelector('.pf-profile, .cp-profile, .pf-free-host, #cp-app main, #cp-root');
+        // Prefer profile card host; fall back to freeform board (never a random free-host).
+        var host = document.querySelector('.pf-layer[data-el-type="profileCard"] .pf-profile')
+            || document.querySelector('.pf-profile')
+            || document.querySelector('.cp-profile')
+            || document.querySelector('.pf-free-board')
+            || document.getElementById('cp-app');
         if (!host) {
             return;
         }
-        var existing = document.getElementById('cp-ah-mine');
+        var existing = document.getElementById('asset-tree-portal-mine')
+            || document.getElementById('cp-ah-mine');
         ensureAssetHubCss();
         getJson(assetHubApi('/portal/mine'), function (st, tx) {
             if (st < 200 || st >= 300) {
                 if (existing && existing.parentNode) {
                     existing.parentNode.removeChild(existing);
                 }
+                // Visible hint so empty/missing AssetsHub is not silent.
+                if (st === 404 || st === 401 || st === 403) {
+                    return;
+                }
+                if (!existing) {
+                    existing = document.createElement('section');
+                    existing.id = 'asset-tree-portal-mine';
+                    host.appendChild(existing);
+                }
+                existing.className = 'asset-tree-portal-mine';
+                existing.innerHTML = '<div class="asset-tree-portal-mine-head"><div class="asset-tree-portal-mine-titles">'
+                    + '<h2>Моё оборудование</h2></div></div>'
+                    + '<p class="asset-tree-portal-mine-empty">Не удалось загрузить активы ('
+                    + escapeHtml(String(st)) + ')</p>';
+                refitPortalBoard();
                 return;
             }
             var data = {};
@@ -3310,71 +3563,59 @@
             }
             var projects = data.projects || [];
             var total = data.total || 0;
-            if (!total && !projects.length) {
-                if (existing && existing.parentNode) {
-                    existing.parentNode.removeChild(existing);
-                }
-                return;
+            var layout = knownMineLayout(data.layout);
+            if (!layout && projects[0] && projects[0].layout) {
+                layout = knownMineLayout(projects[0].layout);
             }
             if (!existing) {
                 existing = document.createElement('section');
-                existing.id = 'cp-ah-mine';
-                existing.className = 'cp-ah-mine';
+                existing.id = 'asset-tree-portal-mine';
                 host.appendChild(existing);
             }
-            var html = '<div class="cp-ah-mine-head"><h2>'
-                + escapeHtml(data.title || 'Моё оборудование') + '</h2>'
-                + '<span class="cp-ah-mine-count">' + escapeHtml(String(data.totalLabel || (total + ' шт.')))
-                + '</span></div>';
-            html += '<div class="cp-ah-mine-grid">';
-            var p;
-            for (p = 0; p < projects.length; p++) {
-                var assets = projects[p].assets || [];
-                var a;
-                for (a = 0; a < assets.length; a++) {
-                    var card = assets[a];
-                    var meta = [];
-                    if (card.typeName) meta.push(card.typeName);
-                    if (card.statusLabel) meta.push(card.statusLabel);
-                    if (card.place) meta.push(card.place);
-                    if (card.role) meta.push(card.role);
-                    html += '<button type="button" class="cp-ah-mine-card" data-asset-id="'
-                        + escapeHtml(String(card.id)) + '" data-project="'
-                        + escapeHtml(projects[p].key || '') + '">'
-                        + '<div class="cp-ah-mine-title"><span>' + escapeHtml(card.name || 'Актив')
-                        + '</span>'
-                        + (card.objectKey ? '<span class="cp-ah-mine-key">' + escapeHtml(card.objectKey)
-                            + '</span>' : '')
-                        + '</div>'
-                        + (meta.length ? '<p class="cp-ah-mine-meta">' + escapeHtml(meta.join(' · '))
-                            + '</p>' : '')
-                        + '</button>';
-                }
-            }
-            html += '</div>';
+            existing.className = 'asset-tree-portal-mine is-' + layout;
+            var html = '<div class="asset-tree-portal-mine-head"><div class="asset-tree-portal-mine-titles">'
+                + '<h2>' + escapeHtml(data.title || 'Моё оборудование') + '</h2>'
+                + '<span class="asset-tree-portal-mine-count">'
+                + escapeHtml(String(data.totalLabel || (total + ' шт.'))) + '</span>'
+                + '</div></div>';
             if (!total) {
-                html += '<p class="cp-ah-mine-empty">Нет оборудования для отображения</p>';
+                html += '<p class="asset-tree-portal-mine-empty">Нет оборудования, закреплённого за вами. '
+                    + 'Если в AssetsHub включён показ активов — назначьте оборудование пользователю.</p>';
+            } else {
+                var p;
+                for (p = 0; p < projects.length; p++) {
+                    var group = projects[p] || {};
+                    var assets = group.assets || [];
+                    if (!assets.length) continue;
+                    var groupLayout = knownMineLayout(group.layout) || layout;
+                    html += '<section class="asset-tree-portal-mine-group is-' + escapeHtml(groupLayout) + '">';
+                    if (group.key) {
+                        html += '<h3><strong>' + escapeHtml(group.key) + '</strong> '
+                            + escapeHtml(group.countLabel || '') + '</h3>';
+                    }
+                    html += '<div class="asset-tree-portal-mine-bucket"><div class="asset-tree-portal-mine-grid">';
+                    var a;
+                    for (a = 0; a < assets.length; a++) {
+                        html += renderAssetHubMineCardHtml(assets[a]);
+                    }
+                    html += '</div></div></section>';
+                }
             }
             existing.innerHTML = html;
             existing.onclick = function (evt) {
-                var btn = evt.target.closest ? evt.target.closest('.cp-ah-mine-card') : null;
+                var btn = evt.target.closest
+                    ? evt.target.closest('.asset-tree-portal-mine-card')
+                    : null;
                 if (!btn) return;
                 var id = btn.getAttribute('data-asset-id');
-                var project = btn.getAttribute('data-project') || '';
+                if (!id) return;
                 rememberAssetHubId(id);
-                // Prefer create flow via AssetsHub intent, then open projects
                 sendJson('POST', assetHubApi('/portal/assets/' + encodeURIComponent(id) + '/intent'),
                     {}, function () {
                         window.location.hash = '#/';
                     });
-                // Also keep cookie for next create
-                if (project) {
-                    try {
-                        sessionStorage.setItem('asset-tree-portal-asset',
-                            JSON.stringify({ id: String(id), projectKey: project }));
-                    } catch (e4) {}
-                }
             };
+            refitPortalBoard();
         });
     }
 
@@ -4849,24 +5090,6 @@
         return '';
     }
 
-    function renderAssetHubCardHtml(asset) {
-        if (!asset) {
-            return '';
-        }
-        var meta = [];
-        if (asset.typeName || asset.typeLabel) meta.push(asset.typeName || asset.typeLabel);
-        if (asset.statusLabel || asset.status) meta.push(asset.statusLabel || asset.status);
-        if (asset.place || asset.location) meta.push(asset.place || asset.location);
-        return '<div class="cp-ah-card cp-ah-card-static">'
-            + '<div class="cp-ah-card-title"><span>' + escapeHtml(asset.name || 'Актив') + '</span>'
-            + (asset.objectKey || asset.key
-                ? '<span class="cp-ah-card-key">' + escapeHtml(asset.objectKey || asset.key) + '</span>'
-                : '')
-            + '</div>'
-            + (meta.length ? '<p class="cp-ah-card-meta">' + escapeHtml(meta.join(' · ')) + '</p>' : '')
-            + '</div>';
-    }
-
     function paintRequestAssets(issueKey, item, assetIds) {
         var host = document.getElementById('cp-ah-request');
         if (!host) {
@@ -4883,25 +5106,97 @@
                 ids.push(id);
             }
         }
+        var projectKey = '';
+        if (item && item.requestFieldValues) {
+            // best-effort: issue key prefix often matches project
+        }
+        if (issueKey && issueKey.indexOf('-') > 0) {
+            projectKey = issueKey.split('-')[0];
+        }
 
-        function finish(cards) {
-            if (!cards.length) {
+        function finish(assets, layout) {
+            if (!assets.length) {
                 host.hidden = true;
                 host.innerHTML = '';
+                refitPortalBoard();
                 return;
             }
             host.hidden = false;
-            host.innerHTML = '<div class="cp-ah-request-head">Актив</div>'
-                + '<div class="cp-ah-request-grid">' + cards.join('') + '</div>';
+            var html = '<div class="cp-ah-request-head">Актив</div><div class="cp-ah-request-grid">';
+            var a;
+            for (a = 0; a < assets.length; a++) {
+                html += renderAssetHubPickCardHtml(assets[a], layout, false);
+            }
+            html += '</div>';
+            host.innerHTML = html;
+            host.onclick = function (evt) {
+                var fold = evt.target.closest ? evt.target.closest('[data-ah-fold]') : null;
+                if (!fold) return;
+                evt.preventDefault();
+                var preview = fold.closest
+                    ? fold.closest('.asset-tree-picker-preview')
+                    : null;
+                if (!preview) return;
+                var open = preview.className.indexOf('is-collapsed') >= 0;
+                if (open) {
+                    preview.className = preview.className.replace(/\s*is-collapsed\b/g, '');
+                    fold.textContent = 'Свернуть';
+                } else {
+                    preview.className += ' is-collapsed';
+                    fold.textContent = 'Подробнее';
+                }
+                refitPortalBoard();
+            };
+            refitPortalBoard();
         }
 
-        function loadByIds(done) {
+        function loadAssets(done) {
+            var assets = [];
+            function afterIds() {
+                if (assets.length) {
+                    done(assets);
+                    return;
+                }
+                var issueId = item && (item.issueId || item.id);
+                function fetchIssueAssets(id) {
+                    if (!id) {
+                        done([]);
+                        return;
+                    }
+                    getJson(assetHubApi('/issues/' + encodeURIComponent(id) + '/assets'),
+                        function (st, tx) {
+                            if (st >= 200 && st < 300) {
+                                try {
+                                    var list = JSON.parse(tx) || [];
+                                    if (!Array.isArray(list)) {
+                                        list = list.values || list.assets || [];
+                                    }
+                                    assets = list;
+                                } catch (e) {}
+                            }
+                            done(assets);
+                        });
+                }
+                if (issueId) {
+                    fetchIssueAssets(issueId);
+                    return;
+                }
+                getJson(api('/rest/api/2/issue/' + encodeURIComponent(issueKey) + '?fields=id'),
+                    function (st, tx) {
+                        var id = null;
+                        if (st >= 200 && st < 300) {
+                            try {
+                                id = (JSON.parse(tx) || {}).id;
+                            } catch (e2) {}
+                        }
+                        fetchIssueAssets(id);
+                    });
+            }
             if (!ids.length) {
-                done([]);
+                afterIds();
                 return;
             }
             var pending = ids.length;
-            var cards = [];
             var j;
             for (j = 0; j < ids.length; j++) {
                 (function (assetId) {
@@ -4909,80 +5204,24 @@
                         function (st, tx) {
                             if (st >= 200 && st < 300) {
                                 try {
-                                    cards.push(renderAssetHubCardHtml(JSON.parse(tx)));
+                                    assets.push(JSON.parse(tx));
                                 } catch (e) {
-                                    cards.push(renderAssetHubCardHtml({ id: assetId, name: 'Актив #' + assetId }));
+                                    assets.push({ id: assetId, name: 'Актив #' + assetId });
                                 }
                             }
                             pending -= 1;
                             if (pending <= 0) {
-                                done(cards);
+                                afterIds();
                             }
                         });
                 })(ids[j]);
             }
         }
 
-        function loadByIssue(done) {
-            var issueId = item && (item.issueId || item.id);
-            if (!issueId) {
-                getJson(api('/rest/api/2/issue/' + encodeURIComponent(issueKey) + '?fields=id'),
-                    function (st, tx) {
-                        if (st >= 200 && st < 300) {
-                            try {
-                                var body = JSON.parse(tx) || {};
-                                issueId = body.id;
-                            } catch (e) {}
-                        }
-                        if (!issueId) {
-                            done([]);
-                            return;
-                        }
-                        getJson(assetHubApi('/issues/' + encodeURIComponent(issueId) + '/assets'),
-                            function (st2, tx2) {
-                                var cards = [];
-                                if (st2 >= 200 && st2 < 300) {
-                                    try {
-                                        var list = JSON.parse(tx2) || [];
-                                        if (!Array.isArray(list)) {
-                                            list = list.values || list.assets || [];
-                                        }
-                                        var k;
-                                        for (k = 0; k < list.length; k++) {
-                                            cards.push(renderAssetHubCardHtml(list[k]));
-                                        }
-                                    } catch (e2) {}
-                                }
-                                done(cards);
-                            });
-                    });
-                return;
-            }
-            getJson(assetHubApi('/issues/' + encodeURIComponent(issueId) + '/assets'),
-                function (st, tx) {
-                    var cards = [];
-                    if (st >= 200 && st < 300) {
-                        try {
-                            var list = JSON.parse(tx) || [];
-                            if (!Array.isArray(list)) {
-                                list = list.values || list.assets || [];
-                            }
-                            var k;
-                            for (k = 0; k < list.length; k++) {
-                                cards.push(renderAssetHubCardHtml(list[k]));
-                            }
-                        } catch (e) {}
-                    }
-                    done(cards);
-                });
-        }
-
-        loadByIds(function (cards) {
-            if (cards.length) {
-                finish(cards);
-                return;
-            }
-            loadByIssue(finish);
+        loadPickLayout(projectKey, function (layout) {
+            loadAssets(function (assets) {
+                finish(assets, layout || 'fold');
+            });
         });
     }
 

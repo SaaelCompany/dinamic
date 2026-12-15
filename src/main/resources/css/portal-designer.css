@@ -359,21 +359,51 @@
     overflow: auto;
 }
 .pd-layer-row {
-    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
     border: 1px solid transparent;
     background: var(--pd-soft);
     border-radius: 6px;
-    padding: 0.3rem 0.45rem;
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
+    padding: 0.15rem 0.25rem 0.15rem 0.35rem;
     color: var(--pd-ink);
 }
 .pd-layer-row.is-active {
     border-color: #4c9aff;
     background: #deebff;
     color: #0747a6;
+}
+.pd-layer-pick {
+    flex: 1;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    color: inherit;
+    padding: 0.25rem 0.2rem;
+    min-width: 0;
+}
+.pd-layer-row.is-active .pd-layer-pick {
     font-weight: 600;
+}
+.pd-layer-del {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #bf2600;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+}
+.pd-layer-del:hover {
+    background: #ffebe6;
 }
 .pd-insp-head {
     padding: 0.65rem 0.7rem 0.35rem;
@@ -406,6 +436,10 @@
 }
 .pd-insp-actions .pd-danger {
     grid-column: 1 / -1;
+    background: #ffebe6 !important;
+    color: #bf2600 !important;
+    border-color: #ff8f73 !important;
+    font-weight: 700;
 }
 .pd-empty-insp {
     padding: 1rem 0.85rem;

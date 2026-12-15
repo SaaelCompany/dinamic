@@ -919,11 +919,23 @@
     gap: 0.65rem;
 }
 
-.cp-ah-card-static {
-    border: 2px solid #e2e8f0;
-    border-radius: 16px;
-    padding: 0.85rem 1rem;
-    background: linear-gradient(180deg, #fff, #f8fafc);
+.cp-ah-card-host {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.cp-ah-card-host .cp-ah-clear {
+    margin-top: 0.55rem;
+}
+.cp-ah-request .asset-tree-picker-preview {
+    margin: 0;
+}
+.pf-profile .asset-tree-portal-mine,
+.pf-free-board .asset-tree-portal-mine {
+    margin-top: 1.25rem;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .cp-ah-card-static .cp-ah-card-title {

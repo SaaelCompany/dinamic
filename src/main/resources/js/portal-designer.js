@@ -375,10 +375,14 @@
             var layers = '';
             var i;
             for (i = els.length - 1; i >= 0; i--) {
-                layers += '<button type="button" class="pd-layer-row'
+                layers += '<div class="pd-layer-row'
                     + (els[i].id === selectedId ? ' is-active' : '')
                     + '" data-select="' + esc(els[i].id) + '">'
-                    + esc(els[i].name || els[i].type) + '</button>';
+                    + '<button type="button" class="pd-layer-pick" data-select="'
+                    + esc(els[i].id) + '">' + esc(els[i].name || els[i].type) + '</button>'
+                    + '<button type="button" class="pd-layer-del" data-del="'
+                    + esc(els[i].id) + '" title="Удалить">×</button>'
+                    + '</div>';
             }
 
             var canvasBody = ''
@@ -454,6 +458,13 @@
                     var aid = tog.getAttribute('data-acc-toggle');
                     sideOpen[aid] = !sideOpen[aid];
                     renderSide();
+                    return;
+                }
+                var del = evt.target.closest ? evt.target.closest('[data-del]') : null;
+                if (del) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    deleteElement(del.getAttribute('data-del'));
                     return;
                 }
                 var btn = evt.target.closest ? evt.target.closest('[data-select]') : null;
@@ -672,6 +683,22 @@
             wrap.addEventListener('mousedown', onPointerDown);
             window.addEventListener('mousemove', onPointerMove);
             window.addEventListener('mouseup', onPointerUp);
+            window.addEventListener('keydown', function (evt) {
+                var key = evt.key || '';
+                if (key !== 'Delete' && key !== 'Backspace') {
+                    return;
+                }
+                var tag = (evt.target && evt.target.tagName || '').toLowerCase();
+                if (tag === 'input' || tag === 'textarea' || tag === 'select'
+                        || (evt.target && evt.target.isContentEditable)) {
+                    return;
+                }
+                if (!selectedId) {
+                    return;
+                }
+                evt.preventDefault();
+                deleteElement(selectedId);
+            });
         }
 
         function boardPoint(evt) {
@@ -698,23 +725,28 @@
             }
             var id = layer.getAttribute('data-el-id');
             var el = findEl(id);
-            if (!el || el.locked) {
+            if (!el) {
                 return;
             }
             evt.preventDefault();
             selectedId = id;
-            var pt = boardPoint(evt);
-            drag = {
-                id: id,
-                mode: handle ? 'resize' : 'move',
-                handle: handle || '',
-                startX: pt.x,
-                startY: pt.y,
-                origX: el.x,
-                origY: el.y,
-                origW: el.w,
-                origH: el.h
-            };
+            // Locked layers can still be selected (and deleted) — just not dragged.
+            if (!el.locked) {
+                var pt = boardPoint(evt);
+                drag = {
+                    id: id,
+                    mode: handle ? 'resize' : 'move',
+                    handle: handle || '',
+                    startX: pt.x,
+                    startY: pt.y,
+                    origX: el.x,
+                    origY: el.y,
+                    origW: el.w,
+                    origH: el.h
+                };
+            } else {
+                drag = null;
+            }
             renderCanvas();
             renderInspector();
             renderSide();
@@ -790,7 +822,8 @@
             var host = document.getElementById('pd-inspector');
             var el = selectedId ? findEl(selectedId) : null;
             if (!el) {
-                host.innerHTML = '<div class="pd-empty-insp">Выберите блок на холсте или в списке слоёв — здесь появятся компактные свойства.</div>';
+                host.innerHTML = '<div class="pd-empty-insp">Выберите блок на холсте или в списке слоёв. '
+                    + 'Удалить: кнопка × в списке слоёв, «Удалить» справа или клавиша Delete.</div>';
                 return;
             }
             var p = el.props || (el.props = {});
@@ -967,15 +1000,34 @@
                 renderInspector();
             };
             document.getElementById('el-del').onclick = function () {
-                layout.pages[pageId].elements = elements().filter(function (item) {
-                    return item.id !== el.id;
-                });
-                selectedId = null;
-                dirty = true;
-                renderSide();
-                renderCanvas();
-                renderInspector();
+                deleteElement(el.id);
             };
+        }
+
+        function deleteElement(id) {
+            if (!id) {
+                return;
+            }
+            var el = findEl(id);
+            if (!el) {
+                return;
+            }
+            var label = el.name || el.type || id;
+            if (!window.confirm('Удалить блок «' + label + '»?')) {
+                return;
+            }
+            layout.pages[pageId].elements = elements().filter(function (item) {
+                return item.id !== id;
+            });
+            if (selectedId === id) {
+                selectedId = null;
+            }
+            dirty = true;
+            setStatus('Блок удалён. Сохраните изменения.');
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            fitBoardToContent();
         }
 
         function opt(val, current, label) {
