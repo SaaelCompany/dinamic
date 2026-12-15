@@ -575,25 +575,20 @@
                         + '</div>';
                 }
             }
-            fitBoardToContent();
+            setTimeout(fitBoardToContent, 0);
+            setTimeout(fitBoardToContent, 50);
         }
 
         function fitBoardToContent() {
             if (layout.autoBoardHeight === false) return;
+            if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+                window.PortalForm.fitFreeformBoard(document.getElementById('pd-canvas'));
+            }
             var board = document.querySelector('#pd-canvas .pf-free-board');
             if (!board) return;
-            var layers = board.querySelectorAll('.pf-layer');
-            var max = 0;
-            var i;
-            for (i = 0; i < layers.length; i++) {
-                var top = layers[i].offsetTop || 0;
-                var h = layers[i].offsetHeight || 0;
-                max = Math.max(max, top + h);
-            }
-            var need = Math.max(Number(layout.artboardHeight || 900), max + 40);
-            board.style.minHeight = need + 'px';
-            // grow board panel layer if any
+            var need = parseInt(board.style.minHeight, 10) || 0;
             var els = elements();
+            var i;
             for (i = 0; i < els.length; i++) {
                 if (els[i].props && els[i].props.isBoard) {
                     els[i].h = need;

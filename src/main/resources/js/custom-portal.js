@@ -91,6 +91,15 @@
         document.body.classList.remove('cp-artboard');
         clearSoftLoading();
         render(html);
+        if (window.PortalForm && window.PortalForm.fitFreeformBoard) {
+            // After layout: absolute auto-height layers need measured board height.
+            setTimeout(function () {
+                window.PortalForm.fitFreeformBoard(document);
+            }, 0);
+            setTimeout(function () {
+                window.PortalForm.fitFreeformBoard(document);
+            }, 50);
+        }
     }
 
     /**

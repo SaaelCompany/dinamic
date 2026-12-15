@@ -887,7 +887,7 @@
             stageStyle += ';background:' + p.pageBg;
         }
         var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
-            + '<div class="pf-container pf-free-board" data-pf-board="1" style="position:relative;width:' + boardW
+            + '<div class="pf-container pf-free-board" data-pf-board="1" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
             + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
             + 'border-radius:' + Number(boardRadius) + 'px;box-shadow:0 18px 50px rgba(15,23,42,0.08);'
             + 'overflow:visible;padding-bottom:24px;">';
@@ -907,6 +907,37 @@
         }
         html += '</div></div>';
         return html;
+    }
+
+    /** Grow white board to cover absolutely-positioned auto-height content. */
+    function fitFreeformBoard(root) {
+        var scope = root && root.querySelector ? root : document;
+        var boards = scope.querySelectorAll
+            ? scope.querySelectorAll('.pf-free-board[data-pf-board="1"]')
+            : [];
+        var b;
+        for (b = 0; b < boards.length; b++) {
+            var board = boards[b];
+            if (board.getAttribute('data-auto-fit') === '0') {
+                continue;
+            }
+            var layers = board.querySelectorAll('.pf-layer');
+            var max = 0;
+            var i;
+            for (i = 0; i < layers.length; i++) {
+                var top = layers[i].offsetTop || 0;
+                var h = layers[i].offsetHeight || 0;
+                max = Math.max(max, top + h);
+            }
+            if (max <= 0) {
+                continue;
+            }
+            var need = max + 48;
+            var cur = parseInt(board.style.minHeight, 10) || 0;
+            if (need > cur) {
+                board.style.minHeight = need + 'px';
+            }
+        }
     }
 
     // Back-compat alias used by older bits
@@ -936,6 +967,7 @@
         migrateNavElements: migrateNavElements,
         hasFreeform: hasFreeform,
         freeformShell: freeformShell,
+        fitFreeformBoard: fitFreeformBoard,
         buildTilesHtml: buildTilesHtml,
         buildTypeTilesHtml: buildTypeTilesHtml,
         shell: shell,
