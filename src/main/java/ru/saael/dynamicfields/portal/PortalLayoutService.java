@@ -125,9 +125,19 @@ public class PortalLayoutService {
                 root.put("portal", root.get("form"));
             }
             int ver = root.has("version") && root.get("version").isNumber()
-                    ? root.get("version").getIntValue() : 4;
-            root.put("version", Math.max(4, ver));
+                    ? root.get("version").getIntValue() : 5;
+            root.put("version", Math.max(5, ver));
             root.put("mode", "html-portal");
+            if (root.get("freeform") != null && root.get("freeform").getBooleanValue()) {
+                root.put("freeform", true);
+            }
+            if (!root.has("artboardWidth")) {
+                root.put("artboardWidth", 720);
+            }
+            if (!root.has("artboardHeight")) {
+                root.put("artboardHeight", 900);
+            }
+            // pages with freeform elements are allowed alongside portal config
             return MAPPER.writeValueAsString(root);
         }
         if (root.get("pages") == null || !root.get("pages").isObject()) {

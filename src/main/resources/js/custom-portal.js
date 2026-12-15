@@ -428,7 +428,7 @@
         if (!parsed || typeof parsed !== 'object') {
             return null;
         }
-        // Full HTML portal (no artboard pages).
+        // HTML portal (+ optional freeform pages for visual constructor).
         if (parsed.mode === 'html-portal' || parsed.mode === 'html-form'
                 || parsed.portal || parsed.form) {
             if (!parsed.mode) {
@@ -3162,6 +3162,7 @@
                         }
                         paintHtml(window.PortalForm.renderHome({
                             portal: portalConfig(),
+                            layout: layoutDoc,
                             userName: userName,
                             projects: projects
                         }));
@@ -3220,6 +3221,7 @@
                     if (window.PortalForm && window.PortalForm.renderDesk) {
                         paintHtml(window.PortalForm.renderDesk({
                             portal: portalConfig(),
+                            layout: layoutDoc,
                             userName: userName,
                             deskId: deskId,
                             deskTitle: title,
@@ -3358,6 +3360,7 @@
                                 + '</form>';
                             paintHtml(window.PortalForm.renderCreate({
                                 portal: portalConfig(),
+                                layout: layoutDoc,
                                 userName: userName,
                                 deskId: deskId,
                                 deskTitle: deskTitle,
@@ -3693,6 +3696,7 @@
                 if (window.PortalForm && window.PortalForm.renderRequests) {
                     paintHtml(window.PortalForm.renderRequests({
                         portal: portalConfig(),
+                        layout: layoutDoc,
                         userName: userName,
                         items: values
                     }));
@@ -3837,6 +3841,7 @@
                                 + '</div>';
                             paintHtml(window.PortalForm.renderRequest({
                                 portal: portalConfig(),
+                                layout: layoutDoc,
                                 userName: userName,
                                 issueKey: item.issueKey || issueKey,
                                 summary: title,
@@ -4007,6 +4012,7 @@
                 }
                 paintHtml(window.PortalForm.renderProfile({
                     portal: portalConfig(),
+                    layout: layoutDoc,
                     userName: userName || name,
                     name: name,
                     email: email,

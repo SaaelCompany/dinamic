@@ -167,3 +167,106 @@
         max-height: none;
     }
 }
+
+
+/* Visual freeform constructor */
+.pd-viz .pd-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+}
+.pd-viz-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(240px, 300px);
+    gap: 0.75rem;
+    align-items: start;
+}
+.pd-canvas-wrap {
+    background: #eef2f7;
+    border: 1px solid #dfe1e6;
+    border-radius: 12px;
+    min-height: 560px;
+    overflow: auto;
+    padding: 1rem;
+}
+.pd-canvas {
+    min-height: 480px;
+}
+.pd-inspector {
+    background: #fff;
+    border: 1px solid #dfe1e6;
+    border-radius: 12px;
+    padding: 1rem;
+    max-height: calc(100vh - 200px);
+    overflow: auto;
+}
+.pd-inspector h3 {
+    margin: 0 0 0.75rem;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #5e6c84;
+}
+.pd-layer-list {
+    display: grid;
+    gap: 0.3rem;
+    margin-bottom: 0.75rem;
+}
+.pd-layer-row {
+    text-align: left;
+    border: 1px solid #dfe1e6;
+    background: #fafbfc;
+    border-radius: 8px;
+    padding: 0.4rem 0.55rem;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.pd-layer-row.is-active {
+    border-color: #4c9aff;
+    background: #deebff;
+    color: #0747a6;
+}
+.pd-selectable {
+    outline: 1px dashed transparent;
+    cursor: move;
+}
+.pd-selectable:hover {
+    outline-color: rgba(0, 82, 204, 0.35);
+}
+.pd-selectable.is-selected {
+    outline: 2px solid #2684ff;
+}
+.pd-handles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.pd-handles i {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: #2684ff;
+    border: 2px solid #fff;
+    border-radius: 2px;
+    pointer-events: auto;
+    box-sizing: border-box;
+}
+.pd-handles i[data-handle="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+.pd-handles i[data-handle="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
+.pd-handles i[data-handle="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.pd-handles i[data-handle="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.pd-insp-actions {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+}
+@media (max-width: 1100px) {
+    .pd-viz-grid {
+        grid-template-columns: 1fr;
+    }
+    .pd-inspector, .pd-form-side {
+        max-height: none;
+    }
+}
