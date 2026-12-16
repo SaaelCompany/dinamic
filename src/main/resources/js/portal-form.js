@@ -96,16 +96,38 @@
     function brandRow(p, props) {
         props = props || {};
         var href = props.href || p.brandHref || '#/';
-        var logo = p.logoUrl
-            ? '<img class="pf-logo-img" src="' + esc(p.logoUrl) + '" alt=""/>'
-            : '<div class="pf-logo-mark" aria-hidden="true">'
-                + esc((p.logoAccent || p.logoText || 'N').replace(/[«»"]/g, '').charAt(0) || 'N')
-                + '</div>';
+        var logoText = Object.prototype.hasOwnProperty.call(props, 'logoText')
+            ? String(props.logoText == null ? '' : props.logoText)
+            : (p.logoText || '');
+        var logoAccent = Object.prototype.hasOwnProperty.call(props, 'logoAccent')
+            ? String(props.logoAccent == null ? '' : props.logoAccent)
+            : (p.logoAccent || '');
+        var markLetter = (logoAccent || logoText || 'N').replace(/[«»"]/g, '').charAt(0) || 'N';
+        var logo = (props.logoUrl || p.logoUrl)
+            ? '<img class="pf-logo-img" src="' + esc(props.logoUrl || p.logoUrl) + '" alt=""/>'
+            : '<div class="pf-logo-mark" aria-hidden="true">' + esc(markLetter) + '</div>';
+        var styleBits = [];
+        if (props.color) {
+            styleBits.push('--pf-logo-color:' + props.color);
+        }
+        if (props.fontSize != null && props.fontSize !== '') {
+            styleBits.push('--pf-logo-size:' + Number(props.fontSize) + 'px');
+        }
+        if (props.fontWeight != null && props.fontWeight !== '') {
+            styleBits.push('--pf-logo-weight:' + props.fontWeight);
+        }
+        var accentFrom = props.accentColor || props.accentFrom || '';
+        var accentTo = props.accentTo || accentFrom;
+        if (accentFrom) {
+            styleBits.push('--pf-logo-accent-from:' + accentFrom);
+            styleBits.push('--pf-logo-accent-to:' + accentTo);
+        }
+        var styleAttr = styleBits.length ? (' style="' + esc(styleBits.join(';')) + '"') : '';
         return ''
-            + '<a class="pf-logo" href="' + esc(href) + '">'
+            + '<a class="pf-logo" href="' + esc(href) + '"' + styleAttr + '>'
             +   logo
-            +   '<div class="pf-logo-text">' + esc(p.logoText || '')
-            +     (p.logoAccent ? ' <span>' + esc(p.logoAccent) + '</span>' : '')
+            +   '<div class="pf-logo-text">' + esc(logoText)
+            +     (logoAccent ? ' <span>' + esc(logoAccent) + '</span>' : '')
             +   '</div>'
             + '</a>';
     }

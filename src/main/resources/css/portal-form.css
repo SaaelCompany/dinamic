@@ -143,18 +143,23 @@ html {
 }
 
 .pf-logo-text {
-    font-size: clamp(16px, 4vw, 20px);
-    font-weight: 700;
-    color: #0f172a;
+    font-size: var(--pf-logo-size, clamp(16px, 4vw, 20px));
+    font-weight: var(--pf-logo-weight, 700);
+    color: var(--pf-logo-color, #0f172a);
     letter-spacing: -0.3px;
     line-height: 1.2;
 }
 
 .pf-logo-text span {
-    background: linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2));
+    background: linear-gradient(
+        135deg,
+        var(--pf-logo-accent-from, var(--pf-accent-from, #0047BB)),
+        var(--pf-logo-accent-to, var(--pf-accent-to, #0097D2))
+    );
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
+    color: var(--pf-logo-accent-from, var(--pf-accent-from, #0047BB));
 }
 
 .pf-title {

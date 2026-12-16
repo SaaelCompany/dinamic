@@ -1707,6 +1707,26 @@
             reader.readAsDataURL(file);
         }
 
+        function syncBrandChromeFromPortal() {
+            var chrome = (layout && layout.chrome && layout.chrome.elements) || [];
+            var i;
+            for (i = 0; i < chrome.length; i++) {
+                if (!chrome[i] || chrome[i].type !== 'brand') {
+                    continue;
+                }
+                chrome[i].props = chrome[i].props || {};
+                chrome[i].props.logoText = portal.logoText || '';
+                chrome[i].props.logoAccent = portal.logoAccent || '';
+                if (portal.accentFrom) {
+                    chrome[i].props.accentFrom = portal.accentFrom;
+                    chrome[i].props.accentColor = portal.accentFrom;
+                }
+                if (portal.accentTo) {
+                    chrome[i].props.accentTo = portal.accentTo;
+                }
+            }
+        }
+
         function onThemeEdit() {
             beforeChange();
             var logoTextEl = document.getElementById('pf-logo-text');
@@ -1821,6 +1841,7 @@
                 portal.pageBgImage = pageImgHidden.value || '';
             }
             hydrateBoardSettings();
+            syncBrandChromeFromPortal();
             dirty = true;
             setStatus('Есть несохранённые изменения');
             scheduleEndHistoryBatch();
@@ -2436,6 +2457,36 @@
                     + esc(p.fontFamily || portal.fontFamily || 'Montserrat') + '"/>'
                     + '<input type="hidden" id="el-color" value="' + esc(p.color || '#0f172a') + '"/>'
                     + '<input type="hidden" id="el-align" value="' + esc(p.align || 'left') + '"/>';
+            }
+
+            if (el.type === 'brand') {
+                var brandText = Object.prototype.hasOwnProperty.call(p, 'logoText')
+                    ? p.logoText
+                    : (portal.logoText || '');
+                var brandAccent = Object.prototype.hasOwnProperty.call(p, 'logoAccent')
+                    ? p.logoAccent
+                    : (portal.logoAccent || '');
+                var brandColor = p.color || '#0f172a';
+                var brandAccentColor = p.accentColor || p.accentFrom || portal.accentFrom || '#0047BB';
+                var brandAccentTo = p.accentTo || portal.accentTo || brandAccentColor;
+                var brandFs = p.fontSize != null ? p.fontSize : 18;
+                contentBody += ''
+                    + field('Текст бренда',
+                        '<input class="pd-input" id="el-logo-text" value="' + esc(brandText) + '"/>')
+                    + field('Акцентный текст',
+                        '<input class="pd-input" id="el-logo-accent" value="' + esc(brandAccent) + '"/>')
+                    + colorField('Цвет текста', 'el-brand-color', brandColor, '#0f172a')
+                    + '<div class="pd-row pd-row-2">'
+                    +   colorField('Цвет акцента', 'el-brand-accent', brandAccentColor, '#0047BB')
+                    +   colorField('Акцент до', 'el-brand-accent-to', brandAccentTo, '#0097D2')
+                    + '</div>'
+                    + visualNumber('Размер текста', 'el-brand-fs', 12, 36, brandFs, 'px', [
+                        { v: 14, label: 'Мелкий' },
+                        { v: 18, label: 'Обычный' },
+                        { v: 22, label: 'Крупный' },
+                        { v: 28, label: 'Заголовок' }
+                    ])
+                    + '<p class="pd-hint">Логотип-картинку можно загрузить ниже или во вкладке «Портал» → «Бренд и тема».</p>';
             }
 
             if (el.type === 'slaBlock') {
@@ -3484,6 +3535,40 @@
                 if (slaBadBorder) el.props.badBorder = slaBadBorder.value;
                 var slaBadBg = document.getElementById('el-sla-bad-bg');
                 if (slaBadBg) el.props.badBg = slaBadBg.value;
+            }
+            if (el.type === 'brand') {
+                var logoTextInp = document.getElementById('el-logo-text');
+                var logoAccentInp = document.getElementById('el-logo-accent');
+                var brandColorInp = document.getElementById('el-brand-color');
+                var brandAccentInp = document.getElementById('el-brand-accent');
+                var brandAccentToInp = document.getElementById('el-brand-accent-to');
+                var brandFsInp = document.getElementById('el-brand-fs');
+                if (logoTextInp) {
+                    el.props.logoText = logoTextInp.value;
+                    portal.logoText = logoTextInp.value;
+                }
+                if (logoAccentInp) {
+                    el.props.logoAccent = logoAccentInp.value;
+                    portal.logoAccent = logoAccentInp.value;
+                }
+                if (brandColorInp) {
+                    el.props.color = brandColorInp.value;
+                    var colorHidden = document.getElementById('el-color');
+                    if (colorHidden) colorHidden.value = brandColorInp.value;
+                }
+                if (brandAccentInp) {
+                    el.props.accentColor = brandAccentInp.value;
+                    el.props.accentFrom = brandAccentInp.value;
+                }
+                if (brandAccentToInp) {
+                    el.props.accentTo = brandAccentToInp.value;
+                }
+                if (brandFsInp) {
+                    el.props.fontSize = Number(brandFsInp.value);
+                    if (isNaN(el.props.fontSize)) el.props.fontSize = 18;
+                    var fsHidden = document.getElementById('el-fs');
+                    if (fsHidden) fsHidden.value = String(el.props.fontSize);
+                }
             }
             if (el.type === 'heading' && pageId === 'home') portal.homeTitle = el.props.text;
             if (el.type === 'text' && pageId === 'home') portal.homeSubtitle = el.props.text;
