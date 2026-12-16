@@ -1,5 +1,10 @@
 /* Parallel customer portal — own shell, not the stock JSM SPA */
 
+html {
+    scrollbar-gutter: stable;
+    overflow-y: scroll;
+}
+
 /* If customercontext injects stock JSM chrome, hide it — we render one header ourselves. */
 body.cp-body #cv-header,
 body.cp-body .cv-page-content > header,

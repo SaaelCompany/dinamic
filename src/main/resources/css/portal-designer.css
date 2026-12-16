@@ -558,6 +558,21 @@
 .pd-empty-insp {
     line-height: 1.45;
 }
+.pd-inline-px {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+.pd-inline-px .pd-input {
+    flex: 1;
+    min-width: 0;
+}
+.pd-px-unit {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    color: #5e6c84;
+}
 .pd-selectable {
     outline: 1px dashed transparent;
     cursor: move;

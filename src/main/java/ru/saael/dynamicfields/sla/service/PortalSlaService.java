@@ -178,12 +178,37 @@ public class PortalSlaService {
     }
 
     /**
-     * Per-project SLA layout for the portal designer. Falls back to global template, then defaults.
+     * Site-wide SLA appearance for the portal designer (one look for every project).
+     */
+    public String configJsonGlobal(ApplicationUser user) {
+        requireLoggedIn(user);
+        ConfigView view = new ConfigView();
+        view.jiraHoursPerDay = trackingHours();
+        view.jiraDaysPerWeek = trackingDays();
+        view.projectKey = "";
+        view.projectName = "Все проекты";
+        view.catalog = new ArrayList<CatalogMetric>();
+        LayoutStore.Stored global = layoutStore.loadGlobal();
+        if (global.corrupt) {
+            view.layout = layoutStore.defaults();
+            view.warning = "corrupt";
+        } else if (global.layout != null) {
+            view.layout = global.layout;
+        } else {
+            view.layout = layoutStore.defaults();
+        }
+        lockPlacement(view.layout);
+        return LayoutCodec.write(view);
+    }
+
+    /**
+     * Per-project SLA layout for the portal designer. Empty projectKey → site-wide config.
+     * Falls back to global template, then defaults.
      */
     public String configJson(ApplicationUser user, String projectKey) {
         requireLoggedIn(user);
         if (projectKey == null || projectKey.trim().length() == 0) {
-            throw new PortalSlaException(400, "project-required");
+            return configJsonGlobal(user);
         }
         Project project = requireServiceProjectAdmin(user, projectKey);
         ConfigView view = new ConfigView();
@@ -332,18 +357,19 @@ public class PortalSlaService {
     }
 
     private PortalSlaLayout layoutFor(Project project) {
-        // Per-project first (incl. legacy portal-sla keys), then site-wide template, then defaults.
+        // One appearance for every project: site-wide config wins.
+        // Legacy per-project layouts remain only as fallback when global is empty.
+        LayoutStore.Stored global = layoutStore.loadGlobal();
+        if (global.layout != null) {
+            lockPlacement(global.layout);
+            return global.layout;
+        }
         if (project != null && project.getId() != null) {
             LayoutStore.Stored projectLayout = layoutStore.loadProject(project.getId().longValue());
             if (projectLayout.layout != null) {
                 lockPlacement(projectLayout.layout);
                 return projectLayout.layout;
             }
-        }
-        LayoutStore.Stored global = layoutStore.loadGlobal();
-        if (global.layout != null) {
-            lockPlacement(global.layout);
-            return global.layout;
         }
         PortalSlaLayout layout = layoutStore.defaults();
         lockPlacement(layout);

@@ -113,7 +113,7 @@ public class PortalSlaResource {
                 return RestResponses.json(service.configJson(adminAccess.currentUser(), projectKey));
             }
             service.saveGlobal(adminAccess.currentUser(), body);
-            return RestResponses.json("{\"ok\":true,\"scope\":\"global\"}");
+            return RestResponses.json(service.configJsonGlobal(adminAccess.currentUser()));
         } catch (PortalSlaException ex) {
             return RestResponses.error(ex);
         } catch (RuntimeException ex) {

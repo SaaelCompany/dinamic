@@ -802,20 +802,33 @@
             }
 
             var boardW = layout.artboardWidth || 720;
+            var boardH = layout.artboardHeight || 900;
             var boardRadius = layout.boardRadius != null ? layout.boardRadius : 28;
             var boardBg = layout.boardBackground || portal.cardBg || '#ffffff';
             var canvasBody = ''
-                + field('Ширина карточки',
+                + field('Ширина холста, px',
                     presetRow('pf-board-w', [
-                        { v: 720, label: 'Узкая' },
-                        { v: 960, label: 'Средняя' },
-                        { v: 1200, label: 'Широкая' },
-                        { v: 1440, label: 'Очень широкая' }
+                        { v: 720, label: '720' },
+                        { v: 960, label: '960' },
+                        { v: 1200, label: '1200' },
+                        { v: 1440, label: '1440' }
                     ], boardW)
-                    + '<input type="hidden" id="pf-board-w" value="' + esc(boardW) + '"/>')
-                + '<input type="hidden" id="pf-board-h" value="' + esc(layout.artboardHeight || 900) + '"/>'
+                    + '<div class="pd-inline-px">'
+                    +   '<input class="pd-input" type="number" id="pf-board-w" min="480" max="2400" step="10" value="'
+                    +     esc(boardW) + '"/>'
+                    +   '<span class="pd-px-unit">px</span>'
+                    + '</div>')
+                + field('Мин. высота холста, px',
+                    '<div class="pd-inline-px">'
+                    +   '<input class="pd-input" type="number" id="pf-board-h" min="400" max="5000" step="10" value="'
+                    +     esc(boardH) + '"/>'
+                    +   '<span class="pd-px-unit">px</span>'
+                    + '</div>'
+                    + '<p class="pd-hint" style="margin:0.25rem 0 0;font-size:11px;color:#64748b">'
+                    + 'При автоподстройке высота не меньше этого значения и растёт с контентом.</p>')
                 + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
-                    + (layout.autoBoardHeight === false ? '' : ' checked') + '/> Подстраивать высоту автоматически</label>'
+                    + (layout.autoBoardHeight === false ? '' : ' checked')
+                    + '/> Подстраивать высоту автоматически</label>'
                 + sliderField('Скругление карточки', 'pf-board-radius', 0, 48, boardRadius, 'px')
                 + colorField('Цвет карточки', 'pf-board-bg', boardBg, '#ffffff')
                 + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
@@ -998,27 +1011,8 @@
         }
 
         function buildSlaSideHtml() {
-            var projectOpts = '<option value="">Выберите проект</option>';
-            var i;
-            for (i = 0; i < slaUi.projects.length; i++) {
-                var pr = slaUi.projects[i] || {};
-                var key = pr.key || pr.projectKey || '';
-                if (!key) continue;
-                projectOpts += '<option value="' + esc(key) + '"'
-                    + (slaUi.projectKey === key ? ' selected' : '') + '>'
-                    + esc((pr.name || pr.projectName || key) + ' (' + key + ')')
-                    + '</option>';
-            }
-            if (!slaUi.projectKey) {
-                return ''
-                    + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
-                    + 'Внешний вид SLA на карточке заявки и в списке «Мои заявки». '
-                    + 'Настройки хранятся отдельно от макета страниц.</p>'
-                    + field('Проект JSM', '<select class="pd-input" id="pd-sla-project">'
-                        + projectOpts + '</select>')
-                    + (slaUi.loading
-                        ? '<p class="pd-hint">Загрузка…</p>'
-                        : '<p class="pd-hint">Выберите проект службы поддержки.</p>')
+            if (slaUi.loading && !slaUi.layout) {
+                return '<p class="pd-hint">Загрузка SLA…</p>'
                     + (slaUi.error ? '<p class="pd-hint" style="color:#de350b">'
                         + esc(slaUi.error) + '</p>' : '');
             }
@@ -1032,6 +1026,7 @@
                 ['my-requests', 'Только в «Мои заявки»']
             ];
             var zoneOpts = '';
+            var i;
             for (i = 0; i < zones.length; i++) {
                 zoneOpts += '<option value="' + esc(zones[i][0]) + '"'
                     + (block.zone === zones[i][0] ? ' selected' : '') + '>'
@@ -1039,10 +1034,7 @@
             }
             return ''
                 + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
-                + 'Выберите вид отображения SLA — как в отдельном плагине. '
-                + 'Блок на холсте «Карточка заявки» задаёт место.</p>'
-                + field('Проект JSM', '<select class="pd-input" id="pd-sla-project">'
-                    + projectOpts + '</select>')
+                + 'Один вид SLA для всех проектов. Блок на холсте «Карточка заявки» задаёт место.</p>'
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-enabled"'
                     + (slaUi.layout && slaUi.layout.enabled ? ' checked' : '') 
                     + '/> Показывать клиентам</label>'
@@ -1103,18 +1095,6 @@
 
         function bindSlaSideControls() {
             var side = document.getElementById('pd-side');
-            var projectEl = document.getElementById('pd-sla-project');
-            if (projectEl) {
-                projectEl.addEventListener('change', function () {
-                    slaUi.projectKey = projectEl.value || '';
-                    if (slaUi.projectKey) {
-                        loadSlaConfig(slaUi.projectKey);
-                    } else {
-                        slaUi.layout = null;
-                        renderSide();
-                    }
-                });
-            }
             var ids = [
                 'pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
                 'pd-sla-timemode', 'pd-sla-timestyle', 'pd-sla-textsource', 'pd-sla-metricmode',
@@ -1152,8 +1132,8 @@
         function focusSlaSettings() {
             sideOpen.sla = true;
             inspOpen.sla = true;
-            if (!slaUi.projects.length && !slaUi.loading) {
-                loadSlaProjects();
+            if (!slaUi.layout && !slaUi.loading) {
+                loadSlaConfig();
             }
         }
 
@@ -1162,9 +1142,6 @@
         }
 
         function onSlaEdit() {
-            if (!slaUi.projectKey) {
-                return;
-            }
             var block = ensureSlaLayoutObj();
             var enabled = document.getElementById('pd-sla-enabled');
             if (enabled) slaUi.layout.enabled = !!enabled.checked;
@@ -1206,37 +1183,19 @@
         }
 
         function loadSlaProjects() {
-            getJson(api('/rest/dynamic-fields/1.0/portal-sla/projects'), function (text) {
-                var body = parseJson(text, {});
-                var list = body.values || body.projects || body.items || body;
-                slaUi.projects = Array.isArray(list) ? list : [];
-                if (!slaUi.projectKey && slaUi.projects.length) {
-                    var first = slaUi.projects[0];
-                    slaUi.projectKey = first.key || first.projectKey || '';
-                }
-                if (slaUi.projectKey) {
-                    loadSlaConfig(slaUi.projectKey);
-                } else if (sideOpen.sla) {
-                    renderSide();
-                }
-            }, function () {
-                slaUi.projects = [];
-                slaUi.error = 'Не удалось загрузить проекты SLA';
-                if (sideOpen.sla) {
-                    renderSide();
-                }
-            });
+            // Appearance is site-wide; projects list is optional/legacy.
+            loadSlaConfig();
         }
 
-        function loadSlaConfig(projectKey) {
-            if (!projectKey) {
+        function loadSlaConfig() {
+            if (slaUi.loading) {
                 return;
             }
             slaUi.loading = true;
             slaUi.error = '';
             slaUi.notice = '';
-            getJson(api('/rest/dynamic-fields/1.0/portal-sla/config?projectKey='
-                + encodeURIComponent(projectKey)), function (text) {
+            slaUi.projectKey = '';
+            getJson(api('/rest/dynamic-fields/1.0/portal-sla/config'), function (text) {
                 slaUi.loading = false;
                 var body = parseJson(text, {});
                 slaUi.layout = body.layout || body;
@@ -1246,6 +1205,7 @@
                 if (sideOpen.sla) {
                     renderSide();
                 }
+                renderInspector();
             }, function (status) {
                 slaUi.loading = false;
                 slaUi.error = 'Не удалось загрузить SLA (' + status + ')';
@@ -1260,11 +1220,12 @@
                 if (sideOpen.sla) {
                     renderSide();
                 }
+                renderInspector();
             });
         }
 
         function saveSlaConfig() {
-            if (!slaUi.projectKey || !slaUi.layout || slaUi.saving) {
+            if (!slaUi.layout || slaUi.saving) {
                 return;
             }
             onSlaEdit();
@@ -1272,8 +1233,7 @@
             slaUi.notice = '';
             slaUi.error = '';
             sendJson('PUT',
-                api('/rest/dynamic-fields/1.0/portal-sla/config?projectKey='
-                    + encodeURIComponent(slaUi.projectKey)),
+                api('/rest/dynamic-fields/1.0/portal-sla/config'),
                 slaUi.layout,
                 function (text) {
                     slaUi.saving = false;
@@ -1282,7 +1242,7 @@
                         slaUi.layout = body.layout;
                     }
                     slaUi.dirty = false;
-                    slaUi.notice = 'SLA сохранено. Клиенты увидят новый вид на портале.';
+                    slaUi.notice = 'SLA сохранено для всех проектов.';
                     renderSide();
                     renderInspector();
                 },
@@ -1319,8 +1279,20 @@
             portal.pageBg = document.getElementById('pf-page-bg').value;
             portal.fontFamily = document.getElementById('pf-font-family').value;
             portal.customCss = document.getElementById('pf-custom-css').value;
-            layout.artboardWidth = Number(document.getElementById('pf-board-w').value) || 720;
-            layout.artboardHeight = Number(document.getElementById('pf-board-h').value) || 900;
+            var boardWEl = document.getElementById('pf-board-w');
+            var boardHEl = document.getElementById('pf-board-h');
+            var nextW = Number(boardWEl && boardWEl.value);
+            var nextH = Number(boardHEl && boardHEl.value);
+            if (!isNaN(nextW) && nextW >= 480) {
+                layout.artboardWidth = Math.min(2400, Math.round(nextW));
+            } else {
+                layout.artboardWidth = layout.artboardWidth || 720;
+            }
+            if (!isNaN(nextH) && nextH >= 400) {
+                layout.artboardHeight = Math.min(5000, Math.round(nextH));
+            } else {
+                layout.artboardHeight = layout.artboardHeight || 900;
+            }
             layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
             layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
             layout.boardBackground = document.getElementById('pf-board-bg').value;
