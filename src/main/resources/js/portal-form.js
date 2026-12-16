@@ -1899,19 +1899,39 @@
         return 'pf-tile';
     }
 
+    /** Strip wiki markup / bare URLs so tile leads cannot blow out the layout. */
+    function summarizeTileLead(raw, maxLen) {
+        var text = String(raw == null ? '' : raw);
+        text = text.replace(/\[([^\]|\r\n]+)\|https?:\/\/[^\]]+\]/gi, '$1');
+        text = text.replace(/\[https?:\/\/[^\]]+\]/gi, '');
+        text = text.replace(/https?:\/\/\S+/gi, '');
+        text = text.replace(/^[hH][1-6]\.\s*/gm, '');
+        text = text.replace(/[*_]+/g, '');
+        text = text.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+        if (!text) {
+            return '';
+        }
+        maxLen = maxLen == null ? 180 : Number(maxLen);
+        if (maxLen > 0 && text.length > maxLen) {
+            return text.slice(0, Math.max(1, maxLen - 1)) + '…';
+        }
+        return text;
+    }
+
     function styledTile(href, title, lead, iconUrl, letter, tileProps, fallbackUrl) {
         tileProps = tileProps || {};
         var radius = tileProps.tileRadius != null ? tileProps.tileRadius : 16;
         var bg = colorWithAlpha(tileProps.tileBg || '#ffffff',
             clampAlpha(tileProps.tileBgAlpha, 100) / 100);
         var border = tileProps.tileBorder || '1px solid #e2e8f0';
+        var leadText = summarizeTileLead(lead, 180);
         return ''
             + '<a class="' + tileClass(tileProps.layout) + '" href="' + esc(href) + '" style="'
             + 'border-radius:' + Number(radius) + 'px;background:' + bg + ';border:' + border + '">'
             +   iconImgHtml(iconUrl, fallbackUrl, letter || title)
             +   '<div class="pf-tile-copy">'
             +     '<strong>' + esc(title || '') + '</strong>'
-            +     (lead ? '<span>' + esc(lead) + '</span>' : '')
+            +     (leadText ? '<span>' + esc(leadText) + '</span>' : '')
             +   '</div>'
             + '</a>';
     }

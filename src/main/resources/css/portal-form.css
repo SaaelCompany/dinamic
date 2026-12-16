@@ -450,6 +450,16 @@ html {
 .pf-tile-grid {
     display: grid;
     gap: 0.75rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.pf-layer[data-el-type="typeList"],
+.pf-layer[data-el-type="projectList"] {
+    max-width: 100%;
+    overflow-x: hidden;
 }
 
 .pf-tile {
@@ -463,6 +473,11 @@ html {
     background: #f8fafc;
     border: 2px solid #e2e8f0;
     transition: 0.2s ease;
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
 .pf-tile:hover {
@@ -677,11 +692,15 @@ html {
     display: grid;
     gap: 0.2rem;
     min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
 }
 
 .pf-tile-copy strong {
     font-size: 1rem;
     color: #0f172a;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .pf-tile-copy span,
@@ -689,6 +708,16 @@ html {
 .pf-empty {
     color: #64748b;
     font-size: 0.9rem;
+}
+
+.pf-tile-copy span {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.35;
 }
 
 .pf-req-panel {
