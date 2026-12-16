@@ -1726,7 +1726,22 @@
     }
 
     function requestTypeMatches(cfg) {
-        return !!(cfg && cfg.fields && cfg.fields.length);
+        var ids = (cfg && cfg.requestTypeIds) || [];
+        if (!ids.length || !cfg || !cfg.fields || !cfg.fields.length) {
+            return false;
+        }
+        var match = location.pathname.match(/\/create\/(\d+)/);
+        if (!match) {
+            return false;
+        }
+        var wanted = Number(match[1]);
+        var i;
+        for (i = 0; i < ids.length; i++) {
+            if (Number(ids[i]) === wanted) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function issueKeyFromPath() {

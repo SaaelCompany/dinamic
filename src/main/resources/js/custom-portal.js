@@ -2197,16 +2197,53 @@
         return false;
     }
 
-    function blocksForField(fieldId) {
+    function blocksForField(fieldId, requestTypeId) {
         var out = [];
         var blocks = blocksOf(formConfig);
         var i;
         for (i = 0; i < blocks.length; i++) {
-            if (blocks[i].customFieldId === fieldId && blocks[i].fields && blocks[i].fields.length) {
+            if (blocks[i].customFieldId === fieldId && blocks[i].fields && blocks[i].fields.length
+                    && requestTypeMatches(blocks[i], requestTypeId)) {
                 out.push(blocks[i]);
             }
         }
         return out;
+    }
+
+    function requestTypeMatches(block, requestTypeId) {
+        var ids = (block && block.requestTypeIds) || [];
+        if (!ids.length) {
+            return false;
+        }
+        var wanted = Number(requestTypeId);
+        if (!wanted) {
+            return false;
+        }
+        var i;
+        for (i = 0; i < ids.length; i++) {
+            if (Number(ids[i]) === wanted) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Jira CFs created for individual questions — rendered only inside the dynamic block. */
+    function ownedQuestionFieldIds() {
+        var ids = {};
+        var blocks = blocksOf(formConfig);
+        var b;
+        var f;
+        for (b = 0; b < blocks.length; b++) {
+            var fields = (blocks[b] && blocks[b].fields) || [];
+            for (f = 0; f < fields.length; f++) {
+                var id = fields[f] && fields[f].jiraFieldId;
+                if (id && /^customfield_\d+$/.test(id)) {
+                    ids[id] = true;
+                }
+            }
+        }
+        return ids;
     }
 
     function visibility(fields, values) {
@@ -2219,35 +2256,210 @@
         return visible;
     }
 
-    function shown(field, visible, values) {
-        var when = field.when;
+    function flatText(value) {
+        return String(value == null ? '' : value).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    }
+
+    function afterShown(field, visible, values) {
+        if (!field || !field.after || !field.after.fieldId || !trim(field.after.option)) {
+            return true;
+        }
+        if (!visible[field.after.fieldId]) {
+            return false;
+        }
+        var current = values[field.after.fieldId] || [];
+        var option = trim(field.after.option);
+        var i;
+        for (i = 0; i < current.length; i++) {
+            if (String(current[i]) === option) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function conditionMatches(when, visible, values) {
         if (!when || !when.fieldId) {
             return true;
         }
-        if (!visible[when.fieldId]) {
+        var portal = when.source === 'portal';
+        if (!portal && !visible[when.fieldId]) {
             return false;
         }
         var current = values[when.fieldId] || [];
         var expected = when.values || [];
         var match = false;
+        var i;
         var a;
         var b;
         if (!expected.length) {
-            for (a = 0; a < current.length; a++) {
-                if (trim(current[a])) {
+            for (i = 0; i < current.length; i++) {
+                if (portal ? flatText(current[i]) : trim(current[i])) {
                     match = true;
                 }
             }
         } else {
             for (a = 0; a < current.length; a++) {
                 for (b = 0; b < expected.length; b++) {
-                    if (String(current[a]) === String(expected[b])) {
+                    if (portal) {
+                        if (flatText(current[a]) && flatText(current[a]) === flatText(expected[b])) {
+                            match = true;
+                        }
+                    } else if (String(current[a]) === String(expected[b])) {
                         match = true;
                     }
                 }
             }
         }
         return when.negate ? !match : match;
+    }
+
+    function conditionsHold(when, visible, values) {
+        var also = when.also || [];
+        var i;
+        if (when.join === 'or') {
+            if (conditionMatches(when, visible, values)) {
+                return true;
+            }
+            for (i = 0; i < also.length; i++) {
+                if (also[i] && also[i].fieldId && conditionMatches(also[i], visible, values)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!conditionMatches(when, visible, values)) {
+            return false;
+        }
+        for (i = 0; i < also.length; i++) {
+            if (also[i] && also[i].fieldId && !conditionMatches(also[i], visible, values)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function shown(field, visible, values) {
+        if (!afterShown(field, visible, values)) {
+            return false;
+        }
+        var when = field.when;
+        if (!when || !when.fieldId) {
+            return true;
+        }
+        return conditionsHold(when, visible, values);
+    }
+
+    function portalConditions(when) {
+        var out = [];
+        if (!when) {
+            return out;
+        }
+        if (when.source === 'portal' && when.fieldId) {
+            out.push(when);
+        }
+        var also = when.also || [];
+        var i;
+        for (i = 0; i < also.length; i++) {
+            if (also[i] && also[i].source === 'portal' && also[i].fieldId) {
+                out.push(also[i]);
+            }
+        }
+        return out;
+    }
+
+    function pushUniqueText(list, value) {
+        var text = flatText(value);
+        var i;
+        if (!text) {
+            return;
+        }
+        for (i = 0; i < list.length; i++) {
+            if (flatText(list[i]) === text) {
+                return;
+            }
+        }
+        list.push(value);
+    }
+
+    function readPortalFieldValues(formEl, fieldId) {
+        var out = [];
+        if (!formEl || !fieldId) {
+            return out;
+        }
+        var host = formEl.querySelector('.cp-field[data-field-id="' + fieldId + '"]');
+        if (!host) {
+            return out;
+        }
+        var kind = host.getAttribute('data-field-kind') || '';
+        var i;
+        if (kind === 'radio' || kind === 'checkboxes') {
+            var inputs = host.querySelectorAll('input[type="radio"], input[type="checkbox"]');
+            for (i = 0; i < inputs.length; i++) {
+                if (!inputs[i].checked) {
+                    continue;
+                }
+                if (inputs[i].value) {
+                    pushUniqueText(out, inputs[i].value);
+                }
+                var label = inputs[i].getAttribute('data-label');
+                if (label) {
+                    pushUniqueText(out, label);
+                }
+            }
+            return out;
+        }
+        if (kind === 'select' || kind === 'multi') {
+            var select = host.querySelector('select');
+            if (select) {
+                if (select.multiple) {
+                    for (i = 0; i < select.options.length; i++) {
+                        if (select.options[i].selected && select.options[i].value) {
+                            pushUniqueText(out, select.options[i].value);
+                            pushUniqueText(out, select.options[i].text);
+                        }
+                    }
+                } else if (select.value) {
+                    pushUniqueText(out, select.value);
+                    if (select.options[select.selectedIndex]) {
+                        pushUniqueText(out, select.options[select.selectedIndex].text);
+                    }
+                }
+            }
+            var hidden = host.querySelector('input[data-dd-value="1"]');
+            if (hidden && hidden.value) {
+                pushUniqueText(out, hidden.value);
+                var ddLabel = host.querySelector('.cp-dd-label');
+                if (ddLabel) {
+                    pushUniqueText(out, ddLabel.textContent);
+                }
+            }
+            return out;
+        }
+        var text = host.querySelector('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea');
+        if (text && trim(text.value)) {
+            pushUniqueText(out, trim(text.value));
+        }
+        return out;
+    }
+
+    function mergePortalAnswers(formEl, block, values) {
+        var fields = (block && block.fields) || [];
+        var i;
+        var n;
+        for (i = 0; i < fields.length; i++) {
+            var pending = portalConditions(fields[i].when);
+            for (n = 0; n < pending.length; n++) {
+                var when = pending[n];
+                if (values[when.fieldId] && values[when.fieldId].length) {
+                    continue;
+                }
+                var read = readPortalFieldValues(formEl, when.fieldId);
+                if (read.length) {
+                    values[when.fieldId] = read;
+                }
+            }
+        }
     }
 
     function listHas(list, value) {
@@ -2358,6 +2570,9 @@
         var visible = visibility(block.fields, {});
         var i;
         for (i = 0; i < block.fields.length; i++) {
+            if (block.fields[i].portalFieldId) {
+                continue;
+            }
             var node = buildDynField(block.fields[i], block.id || 'block');
             if (!visible[block.fields[i].id]) {
                 node.className += ' cp-hidden';
@@ -2368,6 +2583,50 @@
             section.appendChild(node);
         }
         return section;
+    }
+
+    function choiceRowForOption(hostField, option) {
+        if (!hostField || !option) {
+            return null;
+        }
+        var choices = hostField.querySelector('.cp-choices');
+        if (!choices) {
+            return null;
+        }
+        var lines = choices.querySelectorAll('.cp-choice');
+        var i;
+        for (i = 0; i < lines.length; i++) {
+            var input = lines[i].querySelector('input');
+            if (input && String(input.value) === String(option)) {
+                return lines[i];
+            }
+        }
+        return null;
+    }
+
+    function placeDynAfter(section, fields) {
+        var i;
+        for (i = 0; i < (fields || []).length; i++) {
+            var field = fields[i];
+            if (!field || !field.after || !field.after.fieldId || !trim(field.after.option)) {
+                continue;
+            }
+            var node = section.querySelector('[data-sdf-field="' + field.id + '"]');
+            var host = section.querySelector('[data-sdf-field="' + field.after.fieldId + '"]');
+            var row = choiceRowForOption(host, trim(field.after.option));
+            if (!node || !row) {
+                continue;
+            }
+            var slot = row.querySelector('.cp-dyn-under');
+            if (!slot) {
+                slot = document.createElement('div');
+                slot.className = 'cp-dyn-under';
+                row.appendChild(slot);
+            }
+            if (node.parentNode !== slot) {
+                slot.appendChild(node);
+            }
+        }
     }
 
     function readDynField(node) {
@@ -2441,7 +2700,12 @@
     }
 
     function applyDynVisibility(section, block) {
+        var formEl = section;
+        while (formEl && formEl.tagName !== 'FORM') {
+            formEl = formEl.parentNode;
+        }
         var values = readDynValues(section, false);
+        mergePortalAnswers(formEl || section, block, values);
         var visible = visibility(block.fields, values);
         var nodes = section.querySelectorAll('[data-sdf-field]');
         var i;
@@ -2459,6 +2723,7 @@
                 node.className += (node.className ? ' ' : '') + 'cp-hidden';
             }
         }
+        placeDynAfter(section, block.fields);
     }
 
     function collectDynBlocks(formEl) {
@@ -5297,29 +5562,39 @@
         });
     }
 
-    function wireDyn(formEl) {
-        function onEvent(e) {
-            var node = e.target;
-            while (node && node !== formEl) {
-                if (node.getAttribute && node.getAttribute('data-sdf-block')) {
-                    var blocks = blocksOf(formConfig);
-                    var i;
-                    for (i = 0; i < blocks.length; i++) {
-                        if (blocks[i].id === node.getAttribute('data-sdf-block')) {
-                            applyDynVisibility(node, blocks[i]);
-                            break;
-                        }
-                    }
-                    return;
+    function refreshDynVisibility(formEl) {
+        if (!formEl) {
+            return;
+        }
+        var sections = formEl.querySelectorAll('[data-sdf-block]');
+        var blocks = blocksOf(formConfig);
+        var s;
+        var i;
+        for (s = 0; s < sections.length; s++) {
+            var id = sections[s].getAttribute('data-sdf-block');
+            for (i = 0; i < blocks.length; i++) {
+                if (blocks[i].id === id) {
+                    applyDynVisibility(sections[s], blocks[i]);
+                    break;
                 }
-                node = node.parentNode;
             }
+        }
+    }
+
+    function wireDyn(formEl) {
+        if (formEl.getAttribute('data-sdf-wired') === '1') {
+            return;
+        }
+        formEl.setAttribute('data-sdf-wired', '1');
+        function onEvent() {
+            refreshDynVisibility(formEl);
         }
         formEl.addEventListener('change', onEvent);
         formEl.addEventListener('input', onEvent);
     }
 
     function mountDynamic(formEl, fields) {
+        var requestTypeId = formEl.getAttribute('data-type') || '';
         var i;
         for (i = 0; i < fields.length; i++) {
             if (!isDynamicField(fields[i])) {
@@ -5333,7 +5608,7 @@
             var label = document.createElement('label');
             label.appendChild(document.createTextNode(fields[i].name || 'Дополнительно'));
             host.appendChild(label);
-            var blocks = blocksForField(fields[i].fieldId);
+            var blocks = blocksForField(fields[i].fieldId, requestTypeId);
             var b;
             for (b = 0; b < blocks.length; b++) {
                 host.appendChild(buildDynSection(blocks[b]));
@@ -5346,6 +5621,7 @@
             }
         }
         wireDyn(formEl);
+        refreshDynVisibility(formEl);
     }
 
     function renderCreate(deskId, requestTypeId, seq) {
@@ -5393,9 +5669,15 @@
                                 var fieldsHtml = '';
                                 var i;
                                 var hasAttachmentField = false;
+                                var ownedIds = ownedQuestionFieldIds();
                                 for (i = 0; i < fields.length; i++) {
                                     if (fields[i].fieldId === 'attachment') {
                                         hasAttachmentField = true;
+                                    }
+                                    // Question CFs owned by Dynamic fields are drawn inside the block
+                                    // with show/hide rules — skip their always-visible Jira copies.
+                                    if (ownedIds[fields[i].fieldId] && !isDynamicField(fields[i])) {
+                                        continue;
                                     }
                                     fieldsHtml += renderJiraField(fields[i]);
                                 }
