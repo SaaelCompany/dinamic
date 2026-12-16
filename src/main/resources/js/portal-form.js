@@ -855,11 +855,67 @@
             x: x,
             y: y,
             w: w,
-            h: 420,
+            h: 280,
             z: 50,
             locked: false,
             hidden: false,
-            name: 'Тело заявки',
+            name: 'Описание заявки',
+            props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true }
+        }]);
+        return layout;
+    }
+
+    function ensureRequestCommentsElement(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        if (pageHasVisibleHost(layout, 'request', 'requestComments')) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        if (unhideOrDropHiddenHost(page, 'requestComments')
+                && pageHasVisibleHost(layout, 'request', 'requestComments')) {
+            return layout;
+        }
+        var cleaned = [];
+        var els = page.elements || [];
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'requestComments') {
+                continue;
+            }
+            cleaned.push(els[i]);
+        }
+        page.elements = cleaned;
+        els = cleaned;
+        var bodyEl = null;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'requestBody') {
+                bodyEl = els[i];
+                if (bodyEl.name === 'Тело заявки') {
+                    bodyEl.name = 'Описание заявки';
+                }
+                break;
+            }
+        }
+        var p = mergePortal(portal || (layout && layout.portal));
+        var W = Number((layout && layout.artboardWidth) || p.cardMaxWidth || 720) || 720;
+        var x = bodyEl ? Number(bodyEl.x || 40) : 40;
+        var w = bodyEl ? Number(bodyEl.w || Math.max(280, W - 80)) : Math.max(280, W - 80);
+        var y = bodyEl
+            ? Number(bodyEl.y || 0) + Number(bodyEl.h || 280) + 16
+            : 520;
+        page.elements = els.concat([{
+            id: 'rq-comments',
+            type: 'requestComments',
+            x: x,
+            y: y,
+            w: w,
+            h: 320,
+            z: 55,
+            locked: false,
+            hidden: false,
+            name: 'Комментарии',
             props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true }
         }]);
         return layout;
@@ -1431,7 +1487,23 @@
         var body = opts.bodyHtml || '';
         var layout = opts.layout ? ensureRequestBodyElement(opts.layout, p) : opts.layout;
         if (layout) {
+            layout = ensureRequestCommentsElement(layout, p);
             layout = ensureSlaBlockElement(layout, p);
+        }
+        var hasComments = !!(layout && pageHasVisibleHost(layout, 'request', 'requestComments'));
+        var detailsHtml = opts.detailsHtml;
+        var commentsHtml = opts.commentsHtml;
+        if (hasComments) {
+            if (commentsHtml == null) {
+                commentsHtml = '';
+            }
+            if (detailsHtml == null || detailsHtml === '') {
+                // Dedicated detailsHtml preferred. If only legacy bodyHtml was passed
+                // and commentsHtml is also empty, keep body in the details host.
+                detailsHtml = (commentsHtml === '' && body) ? body : '';
+            }
+        } else if ((detailsHtml == null || detailsHtml === '') && body) {
+            detailsHtml = body;
         }
         if (hasFreeform(layout)) {
             return freeformShell({
@@ -1443,6 +1515,9 @@
                 userAvatarUrl: opts.userAvatarUrl,
                 heading: key,
                 bodyHtml: body,
+                detailsHtml: detailsHtml,
+                commentsHtml: commentsHtml,
+                hasRequestComments: hasComments,
                 previewSla: !!opts.previewSla
             });
         }
@@ -1644,7 +1719,7 @@
             + 'Пример: на портале видны только метрики, которые есть у этой заявки/проекта.</p>';
     }
 
-    function sampleRequestBodyHtml(issueKey, summary) {
+    function sampleRequestDetailsHtml(issueKey, summary) {
         return ''
             + '<div class="cp-detail pf-preview-detail">'
             +   '<dl>'
@@ -1671,7 +1746,11 @@
             +     '<div class="cp-field"><label>Добавить участника</label>'
             +       '<input disabled placeholder="Начните вводить имя…"/></div>'
             +   '</div>'
-            + '</div>'
+            + '</div>';
+    }
+
+    function sampleRequestCommentsHtml() {
+        return ''
             + '<div class="pf-comments pf-preview-comments">'
             +   '<h2 class="pf-section-title">Комментарии</h2>'
             +   '<div class="cp-comment"><div class="cp-comment-head"><div class="cp-comment-meta">agent · только что</div></div>'
@@ -1682,6 +1761,10 @@
             +     '<div class="cp-actions"><button type="button" class="cp-btn cp-btn-primary" disabled>Отправить</button></div>'
             +   '</form>'
             + '</div>';
+    }
+
+    function sampleRequestBodyHtml(issueKey, summary) {
+        return sampleRequestDetailsHtml(issueKey, summary) + sampleRequestCommentsHtml();
     }
 
     function emptyHostHint(label) {
@@ -1840,7 +1923,9 @@
                     props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'rq-sla', type: 'slaBlock', x: x, y: 220, w: W, h: 120, z: 45, locked: false, hidden: false, name: 'SLA',
                     props: { title: 'SLA', background: 'transparent', borderRadius: 12, padding: 0, autoHeight: true } },
-                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 420, z: 50, locked: false, hidden: false, name: 'Тело заявки',
+                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 280, z: 50, locked: false, hidden: false, name: 'Описание заявки',
+                    props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } },
+                { id: 'rq-comments', type: 'requestComments', x: x, y: 652, w: W, h: 320, z: 55, locked: false, hidden: false, name: 'Комментарии',
                     props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
             ]);
         }
@@ -2038,11 +2123,13 @@
         // Content hosts always auto-height on live pages — fixed designer h is only a min.
         var autoH = props.autoHeight !== false && (type === 'projectList' || type === 'typeList'
             || type === 'requestList' || type === 'createForm' || type === 'requestBody'
+            || type === 'requestComments'
             || type === 'profileCard' || type === 'heading' || type === 'text'
             || type === 'reqFilterStatus' || type === 'reqFilterScope'
             || type === 'reqFilterType' || type === 'reqSearch'
             || type === 'homeSearch' || type === 'slaBlock');
-        if (type === 'createForm' || type === 'requestBody' || type === 'profileCard'
+        if (type === 'createForm' || type === 'requestBody' || type === 'requestComments'
+                || type === 'profileCard'
                 || type === 'projectList' || type === 'typeList' || type === 'requestList'
                 || type === 'slaBlock') {
             autoH = true;
@@ -2223,8 +2310,16 @@
                 'width:100%;box-sizing:border-box;' + (autoH ? 'height:auto;min-height:100%;' : 'height:100%;')) + '">'
                 + (ctx.profileHtml || '') + '</div>';
         } else if (type === 'requestBody') {
+            var details = ctx.detailsHtml;
+            if (details == null || details === '') {
+                // Old layouts without a comments host still get the full bodyHtml.
+                details = ctx.hasRequestComments ? '' : (ctx.bodyHtml || '');
+            }
             inner = '<div class="pf-request-host pf-free-host" style="' + listHostStyle(props) + '">'
-                + (ctx.bodyHtml || emptyHostHint('Карточка заявки')) + '</div>';
+                + (details || emptyHostHint('Описание заявки')) + '</div>';
+        } else if (type === 'requestComments') {
+            inner = '<div class="pf-comments-host pf-free-host" style="' + listHostStyle(props) + '">'
+                + (ctx.commentsHtml || emptyHostHint('Комментарии')) + '</div>';
         } else {
             inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
@@ -2623,6 +2718,7 @@
         ensureHomeSearchElement: ensureHomeSearchElement,
         ensureSlaBlockElement: ensureSlaBlockElement,
         ensureRequestBodyElement: ensureRequestBodyElement,
+        ensureRequestCommentsElement: ensureRequestCommentsElement,
         ensureCreateFormElement: ensureCreateFormElement,
         pageHasReqControls: pageHasReqControls,
         pageHasHomeSearch: pageHasHomeSearch,
@@ -2639,6 +2735,8 @@
         renderRequest: renderRequest,
         sampleCreateFieldsHtml: sampleCreateFieldsHtml,
         sampleRequestBodyHtml: sampleRequestBodyHtml,
+        sampleRequestDetailsHtml: sampleRequestDetailsHtml,
+        sampleRequestCommentsHtml: sampleRequestCommentsHtml,
         sampleSlaPreviewHtml: sampleSlaPreviewHtml,
         reflowFreeformLayers: reflowFreeformLayers,
         // legacy single-form render kept for demos

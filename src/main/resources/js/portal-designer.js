@@ -192,6 +192,9 @@
             if (window.PortalForm.ensureRequestBodyElement) {
                 window.PortalForm.ensureRequestBodyElement(layout, portal);
             }
+            if (window.PortalForm.ensureRequestCommentsElement) {
+                window.PortalForm.ensureRequestCommentsElement(layout, portal);
+            }
             if (window.PortalForm.ensureCreateFormElement) {
                 window.PortalForm.ensureCreateFormElement(layout, portal);
             }
@@ -617,7 +620,8 @@
                 return 12;
             }
             if (el.type === 'panel' || el.type === 'profileCard'
-                    || el.type === 'createForm' || el.type === 'requestBody') {
+                    || el.type === 'createForm' || el.type === 'requestBody'
+                    || el.type === 'requestComments') {
                 return 18;
             }
             if (el.type === 'image') {
@@ -696,7 +700,9 @@
                 { t: 'reqFilterScope', label: 'Фильтр автора' },
                 { t: 'reqFilterType', label: 'Фильтр типа' },
                 { t: 'reqSearch', label: 'Поиск заявок' },
-                { t: 'slaBlock', label: 'Блок SLA' }
+                { t: 'slaBlock', label: 'Блок SLA' },
+                { t: 'requestBody', label: 'Описание заявки' },
+                { t: 'requestComments', label: 'Комментарии' }
             ];
             var html = '';
             var i;
@@ -715,6 +721,23 @@
         }
 
         function addElement(type) {
+            var uniqueHosts = {
+                requestBody: 'Описание заявки',
+                requestComments: 'Комментарии',
+                createForm: 'Форма',
+                slaBlock: 'SLA'
+            };
+            if (uniqueHosts[type]) {
+                var existing = elements();
+                var ei;
+                for (ei = 0; ei < existing.length; ei++) {
+                    if (existing[ei] && existing[ei].type === type && !existing[ei].hidden) {
+                        setStatus('Блок «' + uniqueHosts[type] + '» уже есть на странице.');
+                        select(existing[ei].id);
+                        return;
+                    }
+                }
+            }
             beforeChange();
             var els = elements();
             var isReqCtrl = type === 'reqFilterStatus' || type === 'reqFilterScope'
@@ -727,7 +750,9 @@
                 reqFilterScope: 'Фильтр автора',
                 reqFilterType: 'Фильтр типа',
                 reqSearch: 'Поиск заявок',
-                slaBlock: 'SLA'
+                slaBlock: 'SLA',
+                requestBody: 'Описание заявки',
+                requestComments: 'Комментарии'
             };
             var el = {
                 id: uid(type),
@@ -736,11 +761,14 @@
                 y: 80 + els.length * 12,
                 h: type === 'heading' ? 48
                     : (type === 'slaBlock' ? 120
-                        : (type === 'navButton' || type === 'button' || isReqCtrl ? 40 : 80)),
+                        : (type === 'requestBody' ? 280
+                            : (type === 'requestComments' ? 320
+                                : (type === 'navButton' || type === 'button' || isReqCtrl ? 40 : 80)))),
                 w: type === 'image' ? 240
                     : (type === 'navButton' ? 140
                         : (type === 'button' ? 180
-                            : (type === 'reqSearch' || type === 'homeSearch' || type === 'slaBlock' ? 320
+                            : (type === 'reqSearch' || type === 'homeSearch' || type === 'slaBlock'
+                                || type === 'requestBody' || type === 'requestComments' ? 560
                                 : (isReqCtrl ? 200 : 320)))),
                 z: 100 + els.length,
                 locked: false,
@@ -759,7 +787,8 @@
                     color: type === 'navButton' || type === 'button' ? '#ffffff'
                         : (isReqCtrl ? '#172b4d' : '#0f172a'),
                     align: type === 'navButton' || type === 'button' ? 'center' : 'left',
-                    background: type === 'panel' ? '#ffffff'
+                    background: type === 'panel' || type === 'requestBody' || type === 'requestComments'
+                        ? '#ffffff'
                         : (type === 'navButton' ? '#0047BB'
                             : (isReqCtrl ? '#ffffff'
                                 : (type === 'slaBlock' ? 'transparent' : 'transparent'))),
@@ -768,8 +797,9 @@
                     gradientTo: portal.accentTo || '#0097D2',
                     gradientAngle: 90,
                     borderRadius: (type === 'button' || type === 'navButton') ? 999
-                        : (type === 'homeSearch' ? 12 : (isReqCtrl ? 8 : 12)),
-                    padding: 8,
+                        : (type === 'requestBody' || type === 'requestComments' ? 18
+                            : (type === 'homeSearch' ? 12 : (isReqCtrl ? 8 : 12))),
+                    padding: type === 'requestBody' || type === 'requestComments' ? 16 : 8,
                     borderWidth: type === 'homeSearch' ? 2 : (isReqCtrl ? 1 : 0),
                     borderStyle: 'solid',
                     borderColor: '#dfe1e6',
@@ -1821,13 +1851,19 @@
                 });
             }
             if (pageId === 'request') {
+                var sampleDetails = window.PortalForm.sampleRequestDetailsHtml
+                    ? window.PortalForm.sampleRequestDetailsHtml('STP-1', 'Не печатает принтер')
+                    : '<div class="cp-detail"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>';
+                var sampleComments = window.PortalForm.sampleRequestCommentsHtml
+                    ? window.PortalForm.sampleRequestCommentsHtml()
+                    : '';
                 return window.PortalForm.renderRequest({
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     issueKey: 'STP-1', summary: 'Не печатает принтер',
                     previewSla: true,
-                    bodyHtml: window.PortalForm.sampleRequestBodyHtml
-                        ? window.PortalForm.sampleRequestBodyHtml('STP-1', 'Не печатает принтер')
-                        : '<div class="cp-detail"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'
+                    detailsHtml: sampleDetails,
+                    commentsHtml: sampleComments,
+                    bodyHtml: sampleDetails + sampleComments
                 });
             }
             return window.PortalForm.renderHome({
@@ -2106,7 +2142,8 @@
                 button: 'Кнопка', navButton: 'Кнопка меню', heading: 'Заголовок', text: 'Текст',
                 panel: 'Панель', brand: 'Бренд', image: 'Картинка', projectList: 'Список порталов',
                 typeList: 'Типы запросов', requestList: 'Таблица заявок', createForm: 'Форма',
-                profileCard: 'Профиль', requestBody: 'Заявка', homeSearch: 'Поиск проектов',
+                profileCard: 'Профиль', requestBody: 'Описание заявки',
+                requestComments: 'Комментарии', homeSearch: 'Поиск проектов',
                 slaBlock: 'SLA',
                 reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр автора',
                 reqFilterType: 'Фильтр типа', reqSearch: 'Поиск заявок'
@@ -2665,7 +2702,7 @@
                 return;
             }
             var label = el.name || el.type || id;
-            if (el.type === 'requestBody' || el.type === 'createForm') {
+            if (el.type === 'requestBody' || el.type === 'requestComments' || el.type === 'createForm') {
                 setStatus('Блок «' + label + '» обязателен: без него страница будет пустой. Удаление отменено.');
                 return;
             }

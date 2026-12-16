@@ -1600,9 +1600,18 @@
             var host = resolveRequestSlaHost(model);
             paintSlaHost(host, model, false);
             reflowArtboardOverlaps();
+            // Freeform: SLA height changes — push description/comments down.
+            if (window.PortalForm && window.PortalForm.reflowFreeformLayers) {
+                var boards = document.querySelectorAll('.pf-free-board[data-pf-board="1"]');
+                var bi;
+                for (bi = 0; bi < boards.length; bi++) {
+                    window.PortalForm.reflowFreeformLayers(boards[bi]);
+                }
+            }
             armSlaTimers(issueKey, model);
             refitPortalBoard();
             setTimeout(refitPortalBoard, 50);
+            setTimeout(refitPortalBoard, 200);
         });
     }
 
@@ -6717,8 +6726,8 @@
                                     fail('UI портала не загружен');
                                     return;
                                 }
-                                var bodyHtml = ''
-                                    + '<div class="cp-detail">' + details + '</div>'
+                                var detailsHtml = '<div class="cp-detail">' + details + '</div>';
+                                var commentsBlockHtml = ''
                                     + '<div class="pf-comments">'
                                     +   '<h2 class="pf-section-title">Комментарии</h2>'
                                     +   commentsHtml
@@ -6731,7 +6740,10 @@
                                     userAvatarUrl: userAvatarUrl,
                                     issueKey: item.issueKey || issueKey,
                                     summary: title,
-                                    bodyHtml: bodyHtml
+                                    detailsHtml: detailsHtml,
+                                    commentsHtml: commentsBlockHtml,
+                                    // Legacy single-host layouts still accept combined bodyHtml.
+                                    bodyHtml: detailsHtml + commentsBlockHtml
                                 }));
                                 var form = document.getElementById('cp-comment-form');
                                 if (form) {

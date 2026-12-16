@@ -1241,7 +1241,9 @@ html {
 .pf-create-host .cp-field > select,
 .pf-create-host .cp-field > textarea,
 .pf-request-host input,
-.pf-request-host textarea {
+.pf-request-host textarea,
+.pf-comments-host input,
+.pf-comments-host textarea {
     display: block;
     width: 100%;
     box-sizing: border-box;
@@ -1292,7 +1294,8 @@ html {
 }
 
 .pf-create-host .cp-btn,
-.pf-request-host .cp-btn {
+.pf-request-host .cp-btn,
+.pf-comments-host .cp-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1306,12 +1309,14 @@ html {
 }
 
 .pf-create-host .cp-btn,
-.pf-request-host .cp-btn {
+.pf-request-host .cp-btn,
+.pf-comments-host .cp-btn {
     border-radius: var(--pf-btn-radius, 14px);
 }
 
 .pf-create-host .cp-btn-primary,
-.pf-request-host .cp-btn-primary {
+.pf-request-host .cp-btn-primary,
+.pf-comments-host .cp-btn-primary {
     width: 100%;
     color: var(--pf-btn-color, #fff);
     background: var(--pf-btn-bg, linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2)));
@@ -1401,12 +1406,14 @@ html {
 }
 
 .pf-request-host .cp-comment,
+.pf-comments-host .cp-comment,
 .pf-comments .cp-comment {
     padding: 0.85rem 0;
     border-bottom: 1px solid #e2e8f0;
 }
 
 .pf-request-host .cp-status,
+.pf-comments-host .cp-status,
 .pf-comments .cp-status,
 #cp-comment-status {
     box-sizing: border-box;
