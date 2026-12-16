@@ -300,14 +300,37 @@
         return html + '</div>';
     }
 
-    function tile(href, title, lead, iconUrl, letter) {
-        var icon = iconUrl
-            ? '<img class="pf-tile-icon" src="' + esc(iconUrl) + '" alt=""/>'
-            : '<div class="pf-tile-icon pf-tile-fallback" aria-hidden="true">'
-                + esc((letter || title || '?').charAt(0)) + '</div>';
+    function iconImgHtml(iconUrl, fallbackUrl, letter) {
+        if (iconUrl) {
+            var attrs = '';
+            if (fallbackUrl) {
+                attrs += ' data-fallback="' + esc(fallbackUrl) + '"';
+            }
+            attrs += ' onerror="var f=this.getAttribute(\'data-fallback\');'
+                + 'if(f){this.removeAttribute(\'data-fallback\');this.src=f;}'
+                + 'else{this.onerror=null;this.style.display=\'none\';'
+                + 'var s=this.nextSibling;if(s){s.hidden=false;}}"';
+            return '<img class="pf-tile-icon" src="' + esc(iconUrl) + '" alt=""' + attrs + '/>'
+                + '<div class="pf-tile-icon pf-tile-fallback" hidden aria-hidden="true">'
+                + esc((letter || '?').charAt(0)) + '</div>';
+        }
+        return '<div class="pf-tile-icon pf-tile-fallback" aria-hidden="true">'
+            + esc((letter || '?').charAt(0)) + '</div>';
+    }
+
+    function typeIconUrl(type) {
+        type = type || {};
+        var icon = type.icon || {};
+        var links = icon._links || icon.links || {};
+        var urls = links.iconUrls || icon.iconUrls || icon.urls || {};
+        return urls['96x96'] || urls['48x48'] || urls['32x32'] || urls['24x24']
+            || urls['16x16'] || type.iconUrl || '';
+    }
+
+    function tile(href, title, lead, iconUrl, letter, fallbackUrl) {
         return ''
             + '<a class="pf-tile" href="' + esc(href) + '">'
-            +   icon
+            +   iconImgHtml(iconUrl, fallbackUrl, letter || title)
             +   '<div class="pf-tile-copy">'
             +     '<strong>' + esc(title || '') + '</strong>'
             +     (lead ? '<span>' + esc(lead) + '</span>' : '')
@@ -318,11 +341,82 @@
     function requestItemIcon(item) {
         item = item || {};
         var rt = item.requestType || item.type || {};
-        var icon = rt.icon || item.icon || {};
-        var links = icon._links || icon.links || {};
-        var urls = links.iconUrls || icon.iconUrls || icon.urls || {};
-        return urls['96x96'] || urls['48x48'] || urls['32x32'] || urls['24x24']
-            || urls['16x16'] || rt.iconUrl || item.iconUrl || '';
+        return typeIconUrl(rt) || item.iconUrl || '';
+    }
+
+    function typeBelongsToGroup(type, groupId) {
+        if (!type || groupId == null || groupId === '') {
+            return false;
+        }
+        var gid = String(groupId);
+        var ids = type.groupIds || type.groups || [];
+        var i;
+        if (ids && ids.length) {
+            for (i = 0; i < ids.length; i++) {
+                var raw = ids[i];
+                var id = (raw && typeof raw === 'object' && raw.id != null) ? raw.id : raw;
+                if (String(id) === gid) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (type.groupId != null) {
+            return String(type.groupId) === gid;
+        }
+        return false;
+    }
+
+    function buildDeskGroupsHtml(types, groups, deskId, tileProps) {
+        tileProps = tileProps || {};
+        var list = groups || [];
+        var allTypes = types || [];
+        if (!list.length) {
+            return '<div class="pf-tile-grid">' + buildTypeTilesHtml(allTypes, deskId, tileProps) + '</div>';
+        }
+        var tabs = '';
+        var panels = '';
+        var g;
+        var firstId = '';
+        for (g = 0; g < list.length; g++) {
+            var group = list[g] || {};
+            var gid = group.id != null ? String(group.id) : '';
+            if (!gid) {
+                continue;
+            }
+            var filtered = [];
+            var t;
+            for (t = 0; t < allTypes.length; t++) {
+                if (typeBelongsToGroup(allTypes[t], gid)) {
+                    filtered.push(allTypes[t]);
+                }
+            }
+            if (!filtered.length) {
+                continue;
+            }
+            if (!firstId) {
+                firstId = gid;
+            }
+            var active = gid === firstId;
+            tabs += '<button type="button" class="pf-desk-group' + (active ? ' is-active' : '')
+                + '" data-desk-group="' + esc(gid) + '" role="tab" aria-selected="'
+                + (active ? 'true' : 'false') + '">' + esc(group.name || ('Группа ' + gid))
+                + '</button>';
+            panels += '<div class="pf-desk-group-panel" data-desk-group-panel="' + esc(gid) + '"'
+                + (active ? '' : ' hidden') + ' role="tabpanel">'
+                + '<div class="pf-tile-grid">'
+                + buildTypeTilesHtml(filtered, deskId, tileProps)
+                + '</div></div>';
+        }
+        // Stock portal hides request types with no group assignment.
+        if (!tabs) {
+            return '<div class="pf-tile-grid">' + buildTypeTilesHtml(allTypes, deskId, tileProps) + '</div>';
+        }
+        return ''
+            + '<div class="pf-desk-layout">'
+            +   '<div class="pf-desk-groups" role="tablist">' + tabs + '</div>'
+            +   '<div class="pf-desk-types">' + panels + '</div>'
+            + '</div>';
     }
 
     function listRow(href, title, meta, iconUrl, letter) {
@@ -466,8 +560,8 @@
                 +     esc(encodeURIComponent(key)) + '">' + esc(key) + '</a></td>'
                 +   '<td class="pf-req-col-summary" data-label="Сводка">' + esc(summary) + '</td>'
                 +   '<td class="pf-req-col-desk" data-label="Проект">' + esc(desk) + '</td>'
-                +   '<td class="pf-req-col-status" data-label="Статус"><span class="pf-req-status">'
-                +     esc(status) + '</span></td>'
+                +   '<td class="pf-req-col-status" data-label="Статус"><span class="pf-req-status" title="'
+                +     esc(status) + '">' + esc(status) + '</span></td>'
                 +   '<td class="pf-req-col-reporter" data-label="Инициатор">' + esc(reporter) + '</td>'
                 + '</tr>';
         }
@@ -564,23 +658,12 @@
         opts = opts || {};
         var p = mergePortal(opts.portal);
         var types = opts.types || [];
+        var groups = opts.groups || [];
         var deskId = opts.deskId || '';
         var deskTitle = opts.deskTitle || 'Проект';
-        var tiles = '';
-        var i;
-        for (i = 0; i < types.length; i++) {
-            var t = types[i] || {};
-            var title = t.name || ('Тип ' + t.id);
-            var lead = t.description || t.helpText || 'Создать заявку';
-            var icon = (t.icon && t.icon._links && t.icon._links.iconUrls
-                && (t.icon._links.iconUrls['48x48'] || t.icon._links.iconUrls['32x32'])) || t.iconUrl || '';
-            tiles += tile(
-                '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(t.id),
-                title, lead, icon, title
-            );
-        }
-        if (!tiles) {
-            tiles = '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>';
+        var body = buildDeskGroupsHtml(types, groups, deskId, {});
+        if (!types.length) {
+            body = '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>';
         }
         if (hasFreeform(opts.layout)) {
             return freeformShell({
@@ -592,7 +675,9 @@
                 userAvatarUrl: opts.userAvatarUrl,
                 heading: deskTitle,
                 types: types,
-                deskId: deskId
+                groups: groups,
+                deskId: deskId,
+                tilesHtml: body
             });
         }
         return shell({
@@ -605,7 +690,7 @@
                     { label: deskTitle }
                 ])
                 + heading(deskTitle, p.deskSubtitle)
-                + '<div class="pf-tile-grid">' + tiles + '</div>'
+                + body
         });
     }
 
@@ -1011,19 +1096,15 @@
         return 'pf-tile';
     }
 
-    function styledTile(href, title, lead, iconUrl, letter, tileProps) {
+    function styledTile(href, title, lead, iconUrl, letter, tileProps, fallbackUrl) {
         tileProps = tileProps || {};
         var radius = tileProps.tileRadius != null ? tileProps.tileRadius : 16;
         var bg = tileProps.tileBg || '#ffffff';
         var border = tileProps.tileBorder || '1px solid #e2e8f0';
-        var icon = iconUrl
-            ? '<img class="pf-tile-icon" src="' + esc(iconUrl) + '" alt=""/>'
-            : '<div class="pf-tile-icon pf-tile-fallback" aria-hidden="true">'
-                + esc((letter || title || '?').charAt(0)) + '</div>';
         return ''
             + '<a class="' + tileClass(tileProps.layout) + '" href="' + esc(href) + '" style="'
             + 'border-radius:' + Number(radius) + 'px;background:' + bg + ';border:' + border + '">'
-            +   icon
+            +   iconImgHtml(iconUrl, fallbackUrl, letter || title)
             +   '<div class="pf-tile-copy">'
             +     '<strong>' + esc(title || '') + '</strong>'
             +     (lead ? '<span>' + esc(lead) + '</span>' : '')
@@ -1039,7 +1120,8 @@
             var d = projects[i] || {};
             var title = d.projectName || d.name || ('Проект ' + d.id);
             var lead = d.description || d.projectKey || 'Открыть типы запросов';
-            tiles += styledTile('#/desk/' + encodeURIComponent(d.id), title, lead, d.iconUrl, title, tileProps);
+            tiles += styledTile('#/desk/' + encodeURIComponent(d.id), title, lead, d.iconUrl, title,
+                tileProps, d.fallbackIconUrl || '');
         }
         return tiles;
     }
@@ -1052,11 +1134,9 @@
             var t = types[i] || {};
             var title = t.name || ('Тип ' + t.id);
             var lead = t.description || t.helpText || 'Создать заявку';
-            var icon = (t.icon && t.icon._links && t.icon._links.iconUrls
-                && (t.icon._links.iconUrls['48x48'] || t.icon._links.iconUrls['32x32'])) || t.iconUrl || '';
             tiles += styledTile(
                 '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(t.id),
-                title, lead, icon, title, tileProps
+                title, lead, typeIconUrl(t), title, tileProps
             );
         }
         return tiles;
@@ -1221,9 +1301,9 @@
         } else if (type === 'typeList') {
             var typeHtml = ctx.tilesHtml;
             if (!typeHtml && ctx.types) {
-                typeHtml = buildTypeTilesHtml(ctx.types, ctx.deskId || '', props);
+                typeHtml = buildDeskGroupsHtml(ctx.types, ctx.groups || [], ctx.deskId || '', props);
             }
-            inner = '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
+            inner = '<div class="pf-free-host pf-desk-host" style="' + listHostStyle(props) + '">'
                 + (typeHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
         } else if (type === 'requestList') {
             inner = '<div class="pf-req-host pf-free-host" style="' + listHostStyle(props) + '">'
@@ -1520,6 +1600,7 @@
         ensureFreeformAutoFit: ensureFreeformAutoFit,
         buildTilesHtml: buildTilesHtml,
         buildTypeTilesHtml: buildTypeTilesHtml,
+        buildDeskGroupsHtml: buildDeskGroupsHtml,
         buildRequestsTableHtml: buildRequestsTableHtml,
         requestItemIcon: requestItemIcon,
         shell: shell,

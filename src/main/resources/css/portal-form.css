@@ -457,8 +457,115 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    object-fit: cover;
+    object-fit: contain;
     flex: 0 0 auto;
+    background: #fff;
+}
+
+.pf-desk-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
+    width: 100%;
+}
+
+.pf-desk-groups {
+    flex: 0 0 200px;
+    max-width: 42%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.15rem 0.75rem 0.15rem 0;
+    border-right: 1px solid #ebecf0;
+}
+
+.pf-desk-group {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0.55rem 0.7rem;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #0052cc;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.pf-desk-group:hover {
+    background: #f4f5f7;
+}
+
+.pf-desk-group.is-active {
+    position: relative;
+    background: #fff;
+    color: #172b4d;
+    font-weight: 700;
+    box-shadow: inset -3px 0 0 #fff;
+}
+
+.pf-desk-group.is-active::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -0.85rem;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 7px 0 7px 8px;
+    border-color: transparent transparent transparent #fff;
+    transform: translateY(-50%);
+    filter: drop-shadow(1px 0 0 #ebecf0);
+}
+
+.pf-desk-types {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pf-desk-group-panel .pf-tile-grid {
+    margin: 0;
+}
+
+@media (max-width: 720px) {
+    .pf-desk-layout {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .pf-desk-groups {
+        flex: none;
+        max-width: none;
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+        border-right: 0;
+        border-bottom: 1px solid #ebecf0;
+        padding: 0 0 0.65rem;
+        gap: 0.35rem;
+    }
+
+    .pf-desk-group {
+        width: auto;
+        border-radius: 999px;
+        background: #f4f5f7;
+        color: #42526e;
+        padding: 0.4rem 0.85rem;
+        font-size: 0.85rem;
+    }
+
+    .pf-desk-group.is-active {
+        background: #deebff;
+        color: #0747a6;
+        box-shadow: none;
+    }
+
+    .pf-desk-group.is-active::after {
+        display: none;
+    }
 }
 
 .pf-tile-fallback {
@@ -603,10 +710,17 @@
     text-decoration: underline;
 }
 
+.pf-req-col-status {
+    min-width: 9.5rem;
+    width: 1%;
+    white-space: normal;
+}
+
 .pf-req-status {
     display: inline-block;
     max-width: 100%;
-    padding: 0.15rem 0.55rem;
+    box-sizing: border-box;
+    padding: 0.28rem 0.7rem;
     border-radius: 999px;
     background: #deebff;
     color: #0747a6;
@@ -614,8 +728,11 @@
     font-weight: 700;
     letter-spacing: 0.02em;
     text-transform: uppercase;
-    line-height: 1.4;
-    white-space: nowrap;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    vertical-align: middle;
 }
 
 .pf-req-footer {
