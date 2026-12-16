@@ -377,11 +377,65 @@
         return false;
     }
 
+    function resolveGroupTabsMode(tileProps) {
+        var mode = tileProps && tileProps.groupTabs;
+        if (mode === 'side' || mode === 'top' || mode === 'pills'
+                || mode === 'underline' || mode === 'hidden') {
+            return mode;
+        }
+        return 'side';
+    }
+
+    function groupTabsCssVars(tileProps) {
+        tileProps = tileProps || {};
+        var parts = [];
+        var fs = tileProps.groupTabFontSize != null ? tileProps.groupTabFontSize : tileProps.fontSize;
+        var fw = tileProps.groupTabFontWeight != null ? tileProps.groupTabFontWeight
+            : (tileProps.fontWeight != null ? tileProps.fontWeight : '');
+        var afw = tileProps.groupTabActiveFontWeight != null ? tileProps.groupTabActiveFontWeight : 700;
+        var ff = tileProps.groupTabFontFamily || tileProps.fontFamily;
+        var radius = tileProps.groupTabRadius != null ? tileProps.groupTabRadius : '';
+        var color = tileProps.groupTabColor || tileProps.color || '';
+        var bg = tileProps.groupTabBg || '';
+        var activeColor = tileProps.groupTabActiveColor || '';
+        var activeBg = '';
+        if (tileProps.groupTabActiveUseGradient) {
+            var angle = tileProps.groupTabActiveGradientAngle != null
+                ? tileProps.groupTabActiveGradientAngle : 90;
+            activeBg = 'linear-gradient(' + angle + 'deg, '
+                + (tileProps.groupTabActiveGradientFrom || '#0047BB') + ', '
+                + (tileProps.groupTabActiveGradientTo || '#0097D2') + ')';
+            if (!activeColor) {
+                activeColor = '#ffffff';
+            }
+        } else if (tileProps.groupTabActiveBg) {
+            activeBg = tileProps.groupTabActiveBg;
+        }
+        var gap = tileProps.groupTabGap != null ? tileProps.groupTabGap : '';
+        var pad = tileProps.groupTabPadding != null ? tileProps.groupTabPadding : '';
+        if (fs != null && fs !== '') parts.push('--pf-group-fs:' + Number(fs) + 'px');
+        if (fw !== '') parts.push('--pf-group-fw:' + fw);
+        if (afw !== '') parts.push('--pf-group-active-fw:' + afw);
+        if (ff) parts.push('--pf-group-ff:' + ff);
+        if (radius !== '') parts.push('--pf-group-radius:' + Number(radius) + 'px');
+        if (color) parts.push('--pf-group-color:' + color);
+        if (bg) parts.push('--pf-group-bg:' + bg);
+        if (activeColor) parts.push('--pf-group-active-color:' + activeColor);
+        if (activeBg) parts.push('--pf-group-active-bg:' + activeBg);
+        if (gap !== '') parts.push('--pf-group-gap:' + Number(gap) + 'px');
+        if (pad !== '') {
+            parts.push('--pf-group-pad-y:' + Number(pad) + 'px');
+            parts.push('--pf-group-pad-x:' + Math.max(Number(pad) * 1.4, 10) + 'px');
+        }
+        return parts.join(';');
+    }
+
     function buildDeskGroupsHtml(types, groups, deskId, tileProps) {
         tileProps = tileProps || {};
+        var mode = resolveGroupTabsMode(tileProps);
         var list = groups || [];
         var allTypes = types || [];
-        if (!list.length) {
+        if (!list.length || mode === 'hidden') {
             return '<div class="pf-tile-grid">' + buildTypeTilesHtml(allTypes, deskId, tileProps) + '</div>';
         }
         var tabs = '';
@@ -410,7 +464,8 @@
             var active = gid === firstId;
             tabs += '<button type="button" class="pf-desk-group' + (active ? ' is-active' : '')
                 + '" data-desk-group="' + esc(gid) + '" role="tab" aria-selected="'
-                + (active ? 'true' : 'false') + '">' + esc(group.name || ('Группа ' + gid))
+                + (active ? 'true' : 'false') + '">'
+                + esc(group.name || ('Группа ' + gid))
                 + '</button>';
             panels += '<div class="pf-desk-group-panel" data-desk-group-panel="' + esc(gid) + '"'
                 + (active ? '' : ' hidden') + ' role="tabpanel">'
@@ -422,8 +477,10 @@
         if (!tabs) {
             return '<div class="pf-tile-grid">' + buildTypeTilesHtml(allTypes, deskId, tileProps) + '</div>';
         }
+        var vars = groupTabsCssVars(tileProps);
         return ''
-            + '<div class="pf-desk-layout">'
+            + '<div class="pf-desk-layout is-' + esc(mode) + '"'
+            + (vars ? (' style="' + esc(vars) + '"') : '') + '>'
             +   '<div class="pf-desk-groups" role="tablist">' + tabs + '</div>'
             +   '<div class="pf-desk-types">' + panels + '</div>'
             + '</div>';
@@ -699,6 +756,17 @@
         });
     }
 
+    function findPageElementProps(layout, pageName, type) {
+        var els = pageElements(layout, pageName, {});
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === type && !els[i].hidden) {
+                return els[i].props || {};
+            }
+        }
+        return {};
+    }
+
     function renderDesk(opts) {
         opts = opts || {};
         var p = mergePortal(opts.portal);
@@ -706,10 +774,10 @@
         var groups = opts.groups || [];
         var deskId = opts.deskId || '';
         var deskTitle = opts.deskTitle || 'Проект';
-        var body = buildDeskGroupsHtml(types, groups, deskId, {});
-        if (!types.length) {
-            body = '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>';
-        }
+        var typeListProps = findPageElementProps(opts.layout, 'desk', 'typeList');
+        var body = types.length
+            ? buildDeskGroupsHtml(types, groups, deskId, typeListProps)
+            : '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>';
         if (hasFreeform(opts.layout)) {
             return freeformShell({
                 portal: p,
@@ -721,8 +789,7 @@
                 heading: deskTitle,
                 types: types,
                 groups: groups,
-                deskId: deskId,
-                tilesHtml: body
+                deskId: deskId
             });
         }
         return shell({
@@ -1086,7 +1153,8 @@
                 { id: 'desk-tiles', type: 'typeList', x: x, y: 280, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Типы запросов',
                     props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 10, tileBg: '#ffffff',
                         tileBorder: '1px solid #e2e8f0', columns: 2, background: 'transparent',
-                        borderRadius: 0, padding: 0 } }
+                        borderRadius: 0, padding: 0, groupTabs: 'side', groupTabGap: 6,
+                        groupTabRadius: 6, groupTabFontSize: 14 } }
             ]);
         }
         if (pageName === 'create') {

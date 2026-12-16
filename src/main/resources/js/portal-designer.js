@@ -48,6 +48,7 @@
         var saving = false;
         var desks = [];
         var types = [];
+        var typeGroups = [];
         var requests = [];
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
@@ -1034,8 +1035,20 @@
                 return types;
             }
             return [
-                { id: '10', name: 'Инцидент', description: 'Что-то сломалось' },
-                { id: '11', name: 'Запрос', description: 'Нужна помощь' }
+                { id: '10', name: 'Инцидент', description: 'Что-то сломалось', groupIds: ['1'] },
+                { id: '11', name: 'Запрос', description: 'Нужна помощь', groupIds: ['1'] },
+                { id: '12', name: 'Доступ', description: 'Выдать доступ', groupIds: ['2'] },
+                { id: '13', name: 'Оборудование', description: 'Заказать технику', groupIds: ['2'] }
+            ];
+        }
+
+        function sampleGroups() {
+            if (typeGroups.length) {
+                return typeGroups;
+            }
+            return [
+                { id: '1', name: 'Общие запросы в ИТ' },
+                { id: '2', name: 'Проектный офис' }
             ];
         }
 
@@ -1092,7 +1105,8 @@
                 return window.PortalForm.renderDesk({
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     deskId: String(desk.id), deskTitle: desk.projectName || desk.name,
-                    types: typeList
+                    types: typeList,
+                    groups: sampleGroups()
                 });
             }
             if (pageId === 'create') {
@@ -1497,6 +1511,43 @@
                     + '<p class="pd-hint">Свои иконки проектов перекрывают логотип портала JSM.</p>'
                     + iconRows + '</div>';
             }
+            if (el.type === 'typeList') {
+                extraBody += ''
+                    + segField('Вкладки групп', 'el-group-tabs', [
+                        { v: 'side', label: 'Сбоку' },
+                        { v: 'top', label: 'Сверху' },
+                        { v: 'pills', label: 'Пилюли' },
+                        { v: 'underline', label: 'Линия' },
+                        { v: 'hidden', label: 'Скрыть' }
+                    ], p.groupTabs || 'side')
+                    + sliderField('Отступ вкладок', 'el-group-gap', 0, 24,
+                        p.groupTabGap != null ? p.groupTabGap : 6, 'px')
+                    + visualNumber('Скругление вкладок', 'el-group-radius', 0, 40,
+                        p.groupTabRadius != null ? p.groupTabRadius
+                            : ((p.groupTabs || 'side') === 'pills' ? 999 : 6), 'px', [
+                            { v: 0, label: 'Прямой' },
+                            { v: 8, label: 'Мягкий' },
+                            { v: 16, label: 'Круглый' },
+                            { v: 999, label: 'Капсула', range: 40 }
+                        ])
+                    + sliderField('Размер текста вкладки', 'el-group-fs', 10, 24,
+                        p.groupTabFontSize != null ? p.groupTabFontSize : 14, 'px')
+                    + colorField('Текст вкладки', 'el-group-color', p.groupTabColor || '#0052cc', '#0052cc')
+                    + colorField('Фон вкладки', 'el-group-bg', p.groupTabBg || '', '#f4f5f7')
+                    + colorField('Текст активной', 'el-group-act-color',
+                        p.groupTabActiveColor || '#172b4d', '#172b4d')
+                    + colorField('Фон активной', 'el-group-act-bg',
+                        p.groupTabActiveBg || '', '#deebff')
+                    + '<label class="pd-check"><input type="checkbox" id="el-group-act-grad"'
+                        + (p.groupTabActiveUseGradient ? ' checked' : '')
+                        + '/> Активная вкладка градиентом</label>'
+                    + '<div class="pd-row pd-row-2">'
+                    +   colorField('Градиент от', 'el-group-gfrom',
+                        p.groupTabActiveGradientFrom || portal.accentFrom || '#0047BB', '#0047BB')
+                    +   colorField('до', 'el-group-gto',
+                        p.groupTabActiveGradientTo || portal.accentTo || '#0097D2', '#0097D2')
+                    + '</div>';
+            }
             if (isList) {
                 extraBody += ''
                     + segField('Вид списка', 'el-layout', [
@@ -1768,6 +1819,41 @@
             if (auto && auto.type === 'checkbox') {
                 el.props.autoHeight = auto.checked;
             }
+            if (el.type === 'typeList') {
+                var groupTabs = document.getElementById('el-group-tabs');
+                if (groupTabs) el.props.groupTabs = groupTabs.value || 'side';
+                var groupGap = document.getElementById('el-group-gap');
+                if (groupGap) {
+                    el.props.groupTabGap = Number(groupGap.value);
+                    if (isNaN(el.props.groupTabGap)) el.props.groupTabGap = 6;
+                }
+                var groupRadius = document.getElementById('el-group-radius');
+                if (groupRadius) {
+                    el.props.groupTabRadius = Number(groupRadius.value);
+                    if (isNaN(el.props.groupTabRadius)) el.props.groupTabRadius = 6;
+                }
+                var groupFs = document.getElementById('el-group-fs');
+                if (groupFs) {
+                    el.props.groupTabFontSize = Number(groupFs.value);
+                    if (isNaN(el.props.groupTabFontSize)) el.props.groupTabFontSize = 14;
+                }
+                var groupColor = document.getElementById('el-group-color');
+                if (groupColor) el.props.groupTabColor = groupColor.value;
+                var groupBg = document.getElementById('el-group-bg');
+                if (groupBg) el.props.groupTabBg = groupBg.value;
+                var groupActColor = document.getElementById('el-group-act-color');
+                if (groupActColor) el.props.groupTabActiveColor = groupActColor.value;
+                var groupActBg = document.getElementById('el-group-act-bg');
+                if (groupActBg) el.props.groupTabActiveBg = groupActBg.value;
+                var groupActGrad = document.getElementById('el-group-act-grad');
+                if (groupActGrad && groupActGrad.type === 'checkbox') {
+                    el.props.groupTabActiveUseGradient = groupActGrad.checked;
+                }
+                var groupGfrom = document.getElementById('el-group-gfrom');
+                if (groupGfrom) el.props.groupTabActiveGradientFrom = groupGfrom.value;
+                var groupGto = document.getElementById('el-group-gto');
+                if (groupGto) el.props.groupTabActiveGradientTo = groupGto.value;
+            }
             if (el.type === 'heading' && pageId === 'home') portal.homeTitle = el.props.text;
             if (el.type === 'text' && pageId === 'home') portal.homeSubtitle = el.props.text;
             if (el.type === 'navButton' && el.props.navKey === 'home') portal.navProjects = el.props.text;
@@ -1842,28 +1928,47 @@
                     return;
                 }
                 setStatus('JSM: проектов ' + desks.length + ', типов ' + types.length
-                    + ', заявок ' + requests.length);
+                    + ', групп ' + typeGroups.length + ', заявок ' + requests.length);
                 renderCanvas();
             }
             getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (text) {
                 desks = pageValues(parseJson(text, {}));
                 if (!desks.length) {
                     types = [];
+                    typeGroups = [];
                     tick();
                     return;
                 }
-                getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(desks[0].id)
+                var deskId = desks[0].id;
+                var left = 2;
+                function deskTick() {
+                    left -= 1;
+                    if (left <= 0) {
+                        tick();
+                    }
+                }
+                getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId)
                         + '/requesttype?limit=100'),
                     function (typeText) {
                         types = pageValues(parseJson(typeText, {}));
-                        tick();
+                        deskTick();
                     }, function () {
                         types = [];
-                        tick();
+                        deskTick();
+                    });
+                getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId)
+                        + '/requesttypegroup?limit=100'),
+                    function (groupText) {
+                        typeGroups = pageValues(parseJson(groupText, {}));
+                        deskTick();
+                    }, function () {
+                        typeGroups = [];
+                        deskTick();
                     });
             }, function () {
                 desks = [];
                 types = [];
+                typeGroups = [];
                 tick();
             });
             getJson(api('/rest/servicedeskapi/request?limit=20'), function (text) {
