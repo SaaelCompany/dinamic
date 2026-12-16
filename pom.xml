@@ -182,6 +182,9 @@
                     </applications>
                     <enableQuickReload>true</enableQuickReload>
                     <skipRestDocGeneration>true</skipRestDocGeneration>
+                    <!-- Install as JAR only; OBR packaging is not used. -->
+                    <createObr>false</createObr>
+                    <extractDependencies>false</extractDependencies>
                     <instructions>
                         <Atlassian-Plugin-Key>${atlassian.plugin.key}</Atlassian-Plugin-Key>
                         <Export-Package/>
