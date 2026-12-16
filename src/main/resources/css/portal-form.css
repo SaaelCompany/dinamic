@@ -742,8 +742,9 @@
 
 .pf-req-table th {
     padding: 0.55rem 0.65rem;
-    border-bottom: 2px solid #ebecf0;
-    color: #6b778c;
+    border-bottom: 2px solid var(--pf-req-border, #ebecf0);
+    background: var(--pf-req-th-bg, transparent);
+    color: var(--pf-req-th-color, #6b778c);
     font-size: 0.75rem;
     font-weight: 600;
     text-align: left;
@@ -752,10 +753,20 @@
 
 .pf-req-table td {
     padding: 0.7rem 0.65rem;
-    border-bottom: 1px solid #ebecf0;
-    color: #172b4d;
+    border-bottom: 1px solid var(--pf-req-border, #ebecf0);
+    color: var(--pf-req-td-color, #172b4d);
     font-size: 0.92rem;
     vertical-align: middle;
+}
+
+.pf-req-table-wrap.is-compact .pf-req-table th,
+.pf-req-table-wrap.is-compact .pf-req-table td {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.82rem;
+}
+
+.pf-req-table-wrap.is-compact .pf-req-table th {
+    font-size: 0.7rem;
 }
 
 .pf-req-row {
@@ -763,7 +774,7 @@
 }
 
 .pf-req-row:hover td {
-    background: #f4f5f7;
+    background: var(--pf-req-hover, #f4f5f7);
 }
 
 .pf-req-row.is-hidden {
@@ -793,7 +804,7 @@
 }
 
 .pf-req-key {
-    color: #0052cc;
+    color: var(--pf-req-link, #0052cc);
     font-weight: 600;
     text-decoration: none;
 }
@@ -811,8 +822,8 @@
     box-sizing: border-box;
     padding: 0.2rem 0.65rem;
     border-radius: 999px;
-    background: #deebff;
-    color: #0747a6;
+    background: var(--pf-req-status-bg, #deebff);
+    color: var(--pf-req-status-color, #0747a6);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.02em;

@@ -770,22 +770,131 @@
         return layout;
     }
 
+    var REQ_COLUMN_DEFS = [
+        { id: 'type', label: 'Тип' },
+        { id: 'key', label: 'Ссылка' },
+        { id: 'summary', label: 'Сводка' },
+        { id: 'desk', label: 'Проект службы поддержки' },
+        { id: 'status', label: 'Статус' },
+        { id: 'reporter', label: 'Инициатор запроса' }
+    ];
+
+    function defaultReqColumns() {
+        var out = [];
+        var i;
+        for (i = 0; i < REQ_COLUMN_DEFS.length; i++) {
+            out.push(REQ_COLUMN_DEFS[i].id);
+        }
+        return out;
+    }
+
+    function resolveReqColumns(props) {
+        props = props || {};
+        var allowed = {};
+        var i;
+        for (i = 0; i < REQ_COLUMN_DEFS.length; i++) {
+            allowed[REQ_COLUMN_DEFS[i].id] = REQ_COLUMN_DEFS[i];
+        }
+        var raw = props.columns;
+        // Legacy requestList used numeric "columns" for tile grid — ignore that.
+        if (typeof raw === 'number' || (raw && typeof raw === 'string')) {
+            raw = null;
+        }
+        var out = [];
+        var seen = {};
+        if (raw && raw.length) {
+            for (i = 0; i < raw.length; i++) {
+                var id = String(raw[i] || '');
+                if (allowed[id] && !seen[id]) {
+                    out.push(id);
+                    seen[id] = true;
+                }
+            }
+        }
+        if (!out.length) {
+            out = defaultReqColumns();
+        }
+        return out;
+    }
+
+    function reqColumnLabel(props, colId) {
+        props = props || {};
+        var labels = props.columnLabels || {};
+        if (labels[colId]) {
+            return String(labels[colId]);
+        }
+        var i;
+        for (i = 0; i < REQ_COLUMN_DEFS.length; i++) {
+            if (REQ_COLUMN_DEFS[i].id === colId) {
+                return REQ_COLUMN_DEFS[i].label;
+            }
+        }
+        return colId;
+    }
+
+    function reqTableCssVars(props) {
+        props = props || {};
+        var parts = [];
+        if (props.headerBg) parts.push('--pf-req-th-bg:' + props.headerBg);
+        if (props.headerColor) parts.push('--pf-req-th-color:' + props.headerColor);
+        if (props.rowHoverBg) parts.push('--pf-req-hover:' + props.rowHoverBg);
+        if (props.rowColor) parts.push('--pf-req-td-color:' + props.rowColor);
+        if (props.borderColor) parts.push('--pf-req-border:' + props.borderColor);
+        if (props.linkColor) parts.push('--pf-req-link:' + props.linkColor);
+        if (props.statusBg) parts.push('--pf-req-status-bg:' + props.statusBg);
+        if (props.statusColor) parts.push('--pf-req-status-color:' + props.statusColor);
+        return parts.join(';');
+    }
+
+    function buildReqCellHtml(colId, ctx) {
+        if (colId === 'type') {
+            return ctx.icon;
+        }
+        if (colId === 'key') {
+            return '<a class="pf-req-key" href="#/request/'
+                + esc(encodeURIComponent(ctx.key)) + '">' + esc(ctx.key) + '</a>';
+        }
+        if (colId === 'summary') {
+            return esc(ctx.summary);
+        }
+        if (colId === 'desk') {
+            return esc(ctx.desk);
+        }
+        if (colId === 'status') {
+            if (ctx.statusStyle === 'text') {
+                return esc(ctx.status);
+            }
+            return '<span class="pf-req-status" title="' + esc(ctx.status) + '">'
+                + esc(ctx.status) + '</span>';
+        }
+        if (colId === 'reporter') {
+            return esc(ctx.reporter);
+        }
+        return '';
+    }
+
     function buildRequestsTableHtml(items, opts) {
         opts = opts || {};
         var deskNames = opts.deskNames || {};
         var emptyLabel = opts.emptyLabel || 'Заявок пока нет';
         var omitToolbar = !!opts.omitToolbar;
+        var tableProps = opts.tableProps || {};
         var toolbar = omitToolbar ? '' : buildReqToolbarHtml(items);
+        var columns = resolveReqColumns(tableProps);
+        var density = tableProps.density === 'compact' ? 'compact' : 'normal';
+        var showFooter = tableProps.showFooter !== false;
+        var statusStyle = tableProps.statusStyle === 'text' ? 'text' : 'pill';
+        var cssVars = reqTableCssVars(tableProps);
+        var wrapStyle = cssVars ? (' style="' + esc(cssVars) + '"') : '';
 
-        var head = ''
-            + '<thead><tr>'
-            +   '<th class="pf-req-col-type">Тип</th>'
-            +   '<th class="pf-req-col-key">Ссылка</th>'
-            +   '<th class="pf-req-col-summary">Сводка</th>'
-            +   '<th class="pf-req-col-desk">Проект службы поддержки</th>'
-            +   '<th class="pf-req-col-status">Статус</th>'
-            +   '<th class="pf-req-col-reporter">Инициатор запроса</th>'
-            + '</tr></thead>';
+        var head = '<thead><tr>';
+        var c;
+        for (c = 0; c < columns.length; c++) {
+            var colId = columns[c];
+            var label = reqColumnLabel(tableProps, colId);
+            head += '<th class="pf-req-col-' + esc(colId) + '">' + esc(label) + '</th>';
+        }
+        head += '</tr></thead>';
 
         var body = '<tbody>';
         var i;
@@ -810,18 +919,20 @@
             var reporter = requestReporterOf(it) || opts.userName || '';
             var open = requestIsOpen(it) ? '1' : '0';
             var hay = [key, summary, status, typeName, desk, reporter].join(' ').toLowerCase();
+            var cellCtx = {
+                key: key, summary: summary, status: status, desk: desk, reporter: reporter,
+                icon: icon, statusStyle: statusStyle
+            };
             body += '<tr class="pf-req-row" data-href="#/request/' + esc(encodeURIComponent(key))
                 + '" data-open="' + open + '" data-type="' + esc(typeId)
-                + '" data-hay="' + esc(hay) + '">'
-                +   '<td class="pf-req-col-type" data-label="Тип">' + icon + '</td>'
-                +   '<td class="pf-req-col-key" data-label="Ссылка"><a class="pf-req-key" href="#/request/'
-                +     esc(encodeURIComponent(key)) + '">' + esc(key) + '</a></td>'
-                +   '<td class="pf-req-col-summary" data-label="Сводка">' + esc(summary) + '</td>'
-                +   '<td class="pf-req-col-desk" data-label="Проект">' + esc(desk) + '</td>'
-                +   '<td class="pf-req-col-status" data-label="Статус"><span class="pf-req-status" title="'
-                +     esc(status) + '">' + esc(status) + '</span></td>'
-                +   '<td class="pf-req-col-reporter" data-label="Инициатор">' + esc(reporter) + '</td>'
-                + '</tr>';
+                + '" data-hay="' + esc(hay) + '">';
+            for (c = 0; c < columns.length; c++) {
+                var cid = columns[c];
+                var clabel = reqColumnLabel(tableProps, cid);
+                body += '<td class="pf-req-col-' + esc(cid) + '" data-label="' + esc(clabel) + '">'
+                    + buildReqCellHtml(cid, cellCtx) + '</td>';
+            }
+            body += '</tr>';
         }
         body += '</tbody>';
 
@@ -836,11 +947,14 @@
         return ''
             + toolbar
             + '<div class="pf-req-panel" data-req-total="' + total + '">'
-            +   '<div class="pf-req-table-wrap">'
+            +   '<div class="pf-req-table-wrap' + (density === 'compact' ? ' is-compact' : '') + '"'
+            +     wrapStyle + '>'
             +     '<table class="pf-req-table">' + head + body + '</table>'
             +   '</div>'
             +   '<p class="pf-empty pf-req-empty-filter" hidden>Ничего не найдено</p>'
-            +   '<div class="pf-req-footer">1–' + total + ' из ' + total + '</div>'
+            +   (showFooter
+                ? '<div class="pf-req-footer">1–' + total + ' из ' + total + '</div>'
+                : '<div class="pf-req-footer" hidden></div>')
             + '</div>';
     }
 
@@ -1036,11 +1150,13 @@
         var items = opts.items || [];
         var layout = opts.layout ? ensureReqControlElements(opts.layout, p) : opts.layout;
         var omitToolbar = pageHasReqControls(layout, 'requests');
+        var tableProps = findPageElementProps(layout, 'requests', 'requestList');
         var table = buildRequestsTableHtml(items, {
             deskNames: opts.deskNames || {},
             userName: opts.userName,
             emptyLabel: p.emptyRequests,
-            omitToolbar: omitToolbar
+            omitToolbar: omitToolbar,
+            tableProps: tableProps
         });
         if (hasFreeform(layout)) {
             return freeformShell({
@@ -1365,8 +1481,13 @@
                 { id: 'req-search', type: 'reqSearch', x: x, y: 316, w: W, h: 36, z: 48, locked: false, hidden: false,
                     name: 'Поиск заявок', props: reqCtrlProps({ text: 'Поиск запросов' }) },
                 { id: 'req-list', type: 'requestList', x: x, y: 368, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Список заявок',
-                    props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 8, background: 'transparent',
-                        borderRadius: 0, padding: 0 } }
+                    props: {
+                        autoHeight: true, background: 'transparent', borderRadius: 0, padding: 0,
+                        columns: ['type', 'key', 'summary', 'desk', 'status', 'reporter'],
+                        density: 'normal', showFooter: true, statusStyle: 'pill',
+                        headerBg: '', headerColor: '#6b778c', rowHoverBg: '#f4f5f7',
+                        borderColor: '#ebecf0', linkColor: '#0052cc'
+                    } }
             ]);
         }
         if (pageName === 'request') {
@@ -1718,9 +1839,11 @@
         } else if (type === 'requestList') {
             var listHtml = ctx.listHtml;
             if (!listHtml) {
-                listHtml = buildRequestsTableHtml([], {
+                listHtml = buildRequestsTableHtml(ctx.items || [], {
                     emptyLabel: p.emptyRequests,
-                    omitToolbar: !!ctx.omitReqToolbar
+                    omitToolbar: !!ctx.omitReqToolbar,
+                    tableProps: props,
+                    userName: ctx.userName
                 });
             }
             inner = '<div class="pf-req-host pf-free-host" style="' + listHostStyle(props) + '">'
@@ -2023,6 +2146,9 @@
         ensureSlaBlockElement: ensureSlaBlockElement,
         pageHasReqControls: pageHasReqControls,
         pageHasHomeSearch: pageHasHomeSearch,
+        REQ_COLUMN_DEFS: REQ_COLUMN_DEFS,
+        defaultReqColumns: defaultReqColumns,
+        resolveReqColumns: resolveReqColumns,
         requestItemIcon: requestItemIcon,
         shell: shell,
         renderHome: renderHome,

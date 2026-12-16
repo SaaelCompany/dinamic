@@ -1729,7 +1729,8 @@
                 return;
             }
             var p = el.props || (el.props = {});
-            var isList = el.type === 'projectList' || el.type === 'typeList' || el.type === 'requestList';
+            var isList = el.type === 'projectList' || el.type === 'typeList';
+            var isReqTable = el.type === 'requestList';
             var isReqCtrl = el.type === 'reqFilterStatus' || el.type === 'reqFilterScope'
                 || el.type === 'reqFilterType' || el.type === 'reqSearch' || el.type === 'homeSearch';
             var isBtn = el.type === 'button' || el.type === 'navButton';
@@ -1739,7 +1740,7 @@
             var typeLabels = {
                 button: 'Кнопка', navButton: 'Кнопка меню', heading: 'Заголовок', text: 'Текст',
                 panel: 'Панель', brand: 'Бренд', image: 'Картинка', projectList: 'Список порталов',
-                typeList: 'Типы запросов', requestList: 'Список заявок', createForm: 'Форма',
+                typeList: 'Типы запросов', requestList: 'Таблица заявок', createForm: 'Форма',
                 profileCard: 'Профиль', requestBody: 'Заявка', homeSearch: 'Поиск проектов',
                 slaBlock: 'SLA',
                 reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр автора',
@@ -1935,7 +1936,95 @@
                         p.groupTabActiveGradientTo || portal.accentTo || '#0097D2', '#0097D2')
                     + '</div>';
             }
-            if (isList) {
+            if (isReqTable) {
+                var colDefs = (window.PortalForm && window.PortalForm.REQ_COLUMN_DEFS)
+                    || [
+                        { id: 'type', label: 'Тип' },
+                        { id: 'key', label: 'Ссылка' },
+                        { id: 'summary', label: 'Сводка' },
+                        { id: 'desk', label: 'Проект службы поддержки' },
+                        { id: 'status', label: 'Статус' },
+                        { id: 'reporter', label: 'Инициатор запроса' }
+                    ];
+                var activeCols = (window.PortalForm && window.PortalForm.resolveReqColumns)
+                    ? window.PortalForm.resolveReqColumns(p)
+                    : (p.columns && p.columns.length ? p.columns : ['type', 'key', 'summary', 'desk', 'status', 'reporter']);
+                var activeMap = {};
+                var aci;
+                for (aci = 0; aci < activeCols.length; aci++) {
+                    activeMap[activeCols[aci]] = true;
+                }
+                var colRows = '';
+                for (aci = 0; aci < activeCols.length; aci++) {
+                    var colId = activeCols[aci];
+                    var defLabel = colId;
+                    var di;
+                    for (di = 0; di < colDefs.length; di++) {
+                        if (colDefs[di].id === colId) {
+                            defLabel = colDefs[di].label;
+                            break;
+                        }
+                    }
+                    var customLabel = (p.columnLabels && p.columnLabels[colId]) || '';
+                    colRows += '<div class="pd-chrome-row" data-req-col="' + esc(colId) + '">'
+                        + '<span>' + esc(defLabel) + '</span>'
+                        + '<span class="pd-chrome-btns">'
+                        +   '<button type="button" class="aui-button" data-req-col-move="-1" data-req-col="'
+                        +     esc(colId) + '" title="Выше">↑</button>'
+                        +   '<button type="button" class="aui-button" data-req-col-move="1" data-req-col="'
+                        +     esc(colId) + '" title="Ниже">↓</button>'
+                        +   '<button type="button" class="aui-button" data-req-col-hide="'
+                        +     esc(colId) + '" title="Скрыть">×</button>'
+                        + '</span></div>'
+                        + '<div class="pd-field" style="margin:0 0 0.55rem">'
+                        +   '<label>Подпись: ' + esc(defLabel) + '</label>'
+                        +   '<input class="pd-input" data-req-col-label="' + esc(colId)
+                        +     '" value="' + esc(customLabel) + '" placeholder="' + esc(defLabel) + '"/>'
+                        + '</div>';
+                }
+                var hiddenOpts = '';
+                for (di = 0; di < colDefs.length; di++) {
+                    if (!activeMap[colDefs[di].id]) {
+                        hiddenOpts += '<button type="button" class="aui-button" data-req-col-show="'
+                            + esc(colDefs[di].id) + '" style="margin:0 0.25rem 0.25rem 0">+ '
+                            + esc(colDefs[di].label) + '</button>';
+                    }
+                }
+                extraBody += ''
+                    + '<p class="pd-hint">Колонки таблицы «Мои заявки»: порядок, подписи, видимость.</p>'
+                    + '<div class="pd-chrome-order" id="pd-req-cols">' + colRows + '</div>'
+                    + (hiddenOpts
+                        ? '<div style="margin:0.4rem 0 0.75rem">' + hiddenOpts + '</div>'
+                        : '')
+                    + segField('Плотность', 'el-req-density', [
+                        { v: 'normal', label: 'Обычная' },
+                        { v: 'compact', label: 'Компактная' }
+                    ], p.density || 'normal')
+                    + segField('Статус', 'el-req-status-style', [
+                        { v: 'pill', label: 'Плашка' },
+                        { v: 'text', label: 'Текст' }
+                    ], p.statusStyle || 'pill')
+                    + '<label class="pd-check"><input type="checkbox" id="el-req-footer"'
+                        + (p.showFooter === false ? '' : ' checked') + '/> Показывать «1–N из N»</label>'
+                    + colorField('Фон заголовка', 'el-req-th-bg', p.headerBg || '#ffffff', '#ffffff')
+                    + colorField('Текст заголовка', 'el-req-th-color', p.headerColor || '#6b778c', '#6b778c')
+                    + colorField('Наведение на строку', 'el-req-hover', p.rowHoverBg || '#f4f5f7', '#f4f5f7')
+                    + colorField('Цвет текста строк', 'el-req-td-color', p.rowColor || '#172b4d', '#172b4d')
+                    + colorField('Линии таблицы', 'el-req-border', p.borderColor || '#ebecf0', '#ebecf0')
+                    + colorField('Цвет ссылки', 'el-req-link', p.linkColor || '#0052cc', '#0052cc')
+                    + colorField('Фон плашки статуса', 'el-req-status-bg', p.statusBg || '#deebff', '#deebff')
+                    + colorField('Текст плашки статуса', 'el-req-status-color',
+                        p.statusColor || '#0747a6', '#0747a6')
+                    + '<label class="pd-check"><input type="checkbox" id="el-auto"'
+                        + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>'
+                    + '<input type="hidden" id="el-layout" value="list"/>'
+                    + '<input type="hidden" id="el-cols" value="2"/>'
+                    + '<input type="hidden" id="el-gap" value="8"/>'
+                    + '<input type="hidden" id="el-tile-radius" value="0"/>'
+                    + '<input type="hidden" id="el-tile-bg" value=""/>'
+                    + '<input type="hidden" id="el-tile-border" value=""/>';
+                inspOpen.extra = true;
+            } else if (isList) {
                 extraBody += ''
                     + segField('Вид списка', 'el-layout', [
                         { v: 'list', label: 'Список' },
@@ -1972,6 +2061,8 @@
             inspOpen.fill = true;
             inspOpen.text = true;
 
+            var extraTitle = isReqTable ? 'Таблица'
+                : (isList ? 'Список' : (el.type === 'navButton' ? 'Меню' : 'Ещё'));
             host.innerHTML = ''
                 + '<div class="pd-insp-head">'
                 +   '<div class="pd-insp-type">' + esc(typeLabels[el.type] || el.type) + '</div>'
@@ -1980,7 +2071,7 @@
                 + acc('box', 'Блок', inspOpen, boxBody)
                 + acc('text', 'Текст', inspOpen, textBody)
                 + acc('fill', 'Внешний вид', inspOpen, fillBody)
-                + (extraBody ? acc('extra', isList ? 'Список' : (el.type === 'navButton' ? 'Меню' : 'Ещё'), inspOpen, extraBody) : '')
+                + (extraBody ? acc('extra', extraTitle, inspOpen, extraBody) : '')
                 + '<div class="pd-insp-actions">'
                 +   '<button type="button" class="aui-button" id="el-front">Наверх</button>'
                 +   '<button type="button" class="aui-button" id="el-hide">' + (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
@@ -1989,10 +2080,33 @@
 
             host.onclick = function (evt) {
                 var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
-                if (!tog) return;
-                var aid = tog.getAttribute('data-acc-toggle');
-                inspOpen[aid] = !inspOpen[aid];
-                renderInspector();
+                if (tog) {
+                    var aid = tog.getAttribute('data-acc-toggle');
+                    inspOpen[aid] = !inspOpen[aid];
+                    renderInspector();
+                    return;
+                }
+                if (el.type !== 'requestList') {
+                    return;
+                }
+                var moveCol = evt.target.closest ? evt.target.closest('[data-req-col-move]') : null;
+                if (moveCol) {
+                    evt.preventDefault();
+                    moveReqColumn(el, moveCol.getAttribute('data-req-col'),
+                        Number(moveCol.getAttribute('data-req-col-move')) || 0);
+                    return;
+                }
+                var hideCol = evt.target.closest ? evt.target.closest('[data-req-col-hide]') : null;
+                if (hideCol) {
+                    evt.preventDefault();
+                    setReqColumnVisible(el, hideCol.getAttribute('data-req-col-hide'), false);
+                    return;
+                }
+                var showCol = evt.target.closest ? evt.target.closest('[data-req-col-show]') : null;
+                if (showCol) {
+                    evt.preventDefault();
+                    setReqColumnVisible(el, showCol.getAttribute('data-req-col-show'), true);
+                }
             };
 
             bindVisualControls(host, applyInspector);
@@ -2121,6 +2235,119 @@
             return z;
         }
 
+        function reqColumnsOf(el) {
+            el.props = el.props || {};
+            if (window.PortalForm && window.PortalForm.resolveReqColumns) {
+                return window.PortalForm.resolveReqColumns(el.props).slice();
+            }
+            if (el.props.columns && el.props.columns.length && typeof el.props.columns[0] === 'string') {
+                return el.props.columns.slice();
+            }
+            return ['type', 'key', 'summary', 'desk', 'status', 'reporter'];
+        }
+
+        function moveReqColumn(el, colId, dir) {
+            if (!el || !colId || !dir) {
+                return;
+            }
+            var cols = reqColumnsOf(el);
+            var idx = -1;
+            var i;
+            for (i = 0; i < cols.length; i++) {
+                if (cols[i] === colId) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                return;
+            }
+            var next = idx + (dir < 0 ? -1 : 1);
+            if (next < 0 || next >= cols.length) {
+                return;
+            }
+            var tmp = cols[idx];
+            cols[idx] = cols[next];
+            cols[next] = tmp;
+            el.props.columns = cols;
+            dirty = true;
+            setStatus('Есть несохранённые изменения');
+            renderInspector();
+            renderCanvas();
+        }
+
+        function setReqColumnVisible(el, colId, visible) {
+            if (!el || !colId) {
+                return;
+            }
+            var cols = reqColumnsOf(el);
+            var idx = -1;
+            var i;
+            for (i = 0; i < cols.length; i++) {
+                if (cols[i] === colId) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (visible) {
+                if (idx >= 0) {
+                    return;
+                }
+                cols.push(colId);
+            } else {
+                if (idx < 0 || cols.length <= 1) {
+                    setStatus('Нужна хотя бы одна колонка.');
+                    return;
+                }
+                cols.splice(idx, 1);
+            }
+            el.props.columns = cols;
+            dirty = true;
+            setStatus('Есть несохранённые изменения');
+            renderInspector();
+            renderCanvas();
+        }
+
+        function applyReqTableInspector(el) {
+            var density = document.getElementById('el-req-density');
+            if (density) el.props.density = density.value || 'normal';
+            var statusStyle = document.getElementById('el-req-status-style');
+            if (statusStyle) el.props.statusStyle = statusStyle.value || 'pill';
+            var footer = document.getElementById('el-req-footer');
+            if (footer && footer.type === 'checkbox') {
+                el.props.showFooter = footer.checked;
+            }
+            var thBg = document.getElementById('el-req-th-bg');
+            if (thBg) el.props.headerBg = thBg.value || '';
+            var thColor = document.getElementById('el-req-th-color');
+            if (thColor) el.props.headerColor = thColor.value || '';
+            var hover = document.getElementById('el-req-hover');
+            if (hover) el.props.rowHoverBg = hover.value || '';
+            var tdColor = document.getElementById('el-req-td-color');
+            if (tdColor) el.props.rowColor = tdColor.value || '';
+            var border = document.getElementById('el-req-border');
+            if (border) el.props.borderColor = border.value || '';
+            var link = document.getElementById('el-req-link');
+            if (link) el.props.linkColor = link.value || '';
+            var statusBg = document.getElementById('el-req-status-bg');
+            if (statusBg) el.props.statusBg = statusBg.value || '';
+            var statusColor = document.getElementById('el-req-status-color');
+            if (statusColor) el.props.statusColor = statusColor.value || '';
+            el.props.columns = reqColumnsOf(el);
+            el.props.columnLabels = el.props.columnLabels || {};
+            var labelInputs = document.querySelectorAll('[data-req-col-label]');
+            var li;
+            for (li = 0; li < labelInputs.length; li++) {
+                var cid = labelInputs[li].getAttribute('data-req-col-label');
+                var val = String(labelInputs[li].value || '').replace(/^\s+|\s+$/g, '');
+                if (!cid) continue;
+                if (val) {
+                    el.props.columnLabels[cid] = val;
+                } else {
+                    delete el.props.columnLabels[cid];
+                }
+            }
+        }
 
         function applyInspector() {
             var el = findEl(selectedId);
@@ -2191,20 +2418,35 @@
             var actColor = document.getElementById('el-act-color');
             if (actColor) el.props.activeColor = actColor.value;
             var layoutEl = document.getElementById('el-layout');
-            if (layoutEl) el.props.layout = layoutEl.value || 'list';
+            if (layoutEl && el.type !== 'requestList') {
+                el.props.layout = layoutEl.value || 'list';
+            }
             var cols = document.getElementById('el-cols');
-            if (cols) el.props.columns = Number(cols.value) || 2;
+            if (cols && el.type !== 'requestList') {
+                el.props.columns = Number(cols.value) || 2;
+            }
             var gap = document.getElementById('el-gap');
-            if (gap) el.props.tileGap = Number(gap.value) || 0;
+            if (gap && el.type !== 'requestList') {
+                el.props.tileGap = Number(gap.value) || 0;
+            }
             var tr = document.getElementById('el-tile-radius');
-            if (tr) el.props.tileRadius = Number(tr.value) || 0;
+            if (tr && el.type !== 'requestList') {
+                el.props.tileRadius = Number(tr.value) || 0;
+            }
             var tb = document.getElementById('el-tile-bg');
-            if (tb) el.props.tileBg = tb.value;
+            if (tb && el.type !== 'requestList') {
+                el.props.tileBg = tb.value;
+            }
             var tborder = document.getElementById('el-tile-border');
-            if (tborder) el.props.tileBorder = tborder.value;
+            if (tborder && el.type !== 'requestList') {
+                el.props.tileBorder = tborder.value;
+            }
             var auto = document.getElementById('el-auto');
             if (auto && auto.type === 'checkbox') {
                 el.props.autoHeight = auto.checked;
+            }
+            if (el.type === 'requestList') {
+                applyReqTableInspector(el);
             }
             if (el.type === 'typeList') {
                 var groupTabs = document.getElementById('el-group-tabs');
