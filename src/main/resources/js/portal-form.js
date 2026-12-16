@@ -776,6 +776,155 @@
         return layout;
     }
 
+    function pageHasVisibleHost(layout, pageName, type) {
+        var els = pageElements(layout, pageName, {});
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === type && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function unhideOrDropHiddenHost(page, type) {
+        var els = (page && page.elements) || [];
+        var out = [];
+        var i;
+        var unhid = false;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === type) {
+                if (els[i].hidden) {
+                    els[i].hidden = false;
+                    unhid = true;
+                }
+                out.push(els[i]);
+            } else {
+                out.push(els[i]);
+            }
+        }
+        if (page) {
+            page.elements = out;
+        }
+        return unhid;
+    }
+
+    function ensureRequestBodyElement(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        if (pageHasVisibleHost(layout, 'request', 'requestBody')) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        if (unhideOrDropHiddenHost(page, 'requestBody')
+                && pageHasVisibleHost(layout, 'request', 'requestBody')) {
+            return layout;
+        }
+        // Drop leftover hidden hosts, then inject a fresh one.
+        var cleaned = [];
+        var els = page.elements || [];
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'requestBody') {
+                continue;
+            }
+            cleaned.push(els[i]);
+        }
+        page.elements = cleaned;
+        els = cleaned;
+        var anchor = null;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && (els[i].type === 'slaBlock' || els[i].type === 'heading')) {
+                anchor = els[i];
+            }
+        }
+        var p = mergePortal(portal || (layout && layout.portal));
+        var W = Number((layout && layout.artboardWidth) || p.cardMaxWidth || 720) || 720;
+        var x = 40;
+        var y = 356;
+        var w = Math.max(280, W - 80);
+        if (anchor) {
+            x = Number(anchor.x || x);
+            w = Number(anchor.w || w);
+            y = Number(anchor.y || 0) + Number(anchor.h || 40) + 16;
+        }
+        page.elements = els.concat([{
+            id: 'rq-body',
+            type: 'requestBody',
+            x: x,
+            y: y,
+            w: w,
+            h: 420,
+            z: 50,
+            locked: false,
+            hidden: false,
+            name: 'Тело заявки',
+            props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true }
+        }]);
+        return layout;
+    }
+
+    function ensureCreateFormElement(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.create) {
+            return layout;
+        }
+        if (pageHasVisibleHost(layout, 'create', 'createForm')) {
+            return layout;
+        }
+        var page = layout.pages.create;
+        if (unhideOrDropHiddenHost(page, 'createForm')
+                && pageHasVisibleHost(layout, 'create', 'createForm')) {
+            return layout;
+        }
+        var cleaned = [];
+        var els = page.elements || [];
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'createForm') {
+                continue;
+            }
+            cleaned.push(els[i]);
+        }
+        page.elements = cleaned;
+        els = cleaned;
+        var anchor = null;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'heading') {
+                anchor = els[i];
+            }
+        }
+        var p = mergePortal(portal || (layout && layout.portal));
+        var W = Number((layout && layout.artboardWidth) || p.cardMaxWidth || 720) || 720;
+        var x = 40;
+        var y = 280;
+        var w = Math.max(280, W - 80);
+        if (anchor) {
+            x = Number(anchor.x || x);
+            w = Number(anchor.w || w);
+            y = Number(anchor.y || 0) + Number(anchor.h || 40) + 48;
+        }
+        page.elements = els.concat([{
+            id: 'create-form',
+            type: 'createForm',
+            x: x,
+            y: y,
+            w: w,
+            h: 480,
+            z: 50,
+            locked: false,
+            hidden: false,
+            name: 'Форма',
+            props: {
+                background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
+                fieldGap: 16, labelColor: '#475569', labelSize: 13,
+                inputRadius: 14, inputBg: '#f8fafc', inputBorder: '#e2e8f0',
+                buttonRadius: 14, buttonBg: '', buttonColor: '#ffffff'
+            }
+        }]);
+        return layout;
+    }
+
     var REQ_COLUMN_DEFS = [
         { id: 'type', label: 'Тип' },
         { id: 'key', label: 'Ссылка' },
@@ -1247,10 +1396,11 @@
         var typeTitle = opts.typeTitle || 'Заявка';
         var deskId = opts.deskId || '';
         var fieldsHtml = opts.fieldsHtml || '<p class="pf-empty">Загрузка полей…</p>';
-        if (hasFreeform(opts.layout)) {
+        var layout = opts.layout ? ensureCreateFormElement(opts.layout, p) : opts.layout;
+        if (hasFreeform(layout)) {
             return freeformShell({
                 portal: p,
-                layout: opts.layout,
+                layout: layout,
                 pageName: 'create',
                 active: 'home',
                 userName: opts.userName,
@@ -1279,7 +1429,10 @@
         var p = mergePortal(opts.portal);
         var key = opts.issueKey || '';
         var body = opts.bodyHtml || '';
-        var layout = opts.layout;
+        var layout = opts.layout ? ensureRequestBodyElement(opts.layout, p) : opts.layout;
+        if (layout) {
+            layout = ensureSlaBlockElement(layout, p);
+        }
         if (hasFreeform(layout)) {
             return freeformShell({
                 portal: p,
@@ -2346,6 +2499,8 @@
         ensureReqControlElements: ensureReqControlElements,
         ensureHomeSearchElement: ensureHomeSearchElement,
         ensureSlaBlockElement: ensureSlaBlockElement,
+        ensureRequestBodyElement: ensureRequestBodyElement,
+        ensureCreateFormElement: ensureCreateFormElement,
         pageHasReqControls: pageHasReqControls,
         pageHasHomeSearch: pageHasHomeSearch,
         REQ_COLUMN_DEFS: REQ_COLUMN_DEFS,

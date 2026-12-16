@@ -189,6 +189,15 @@
             if (window.PortalForm.ensureHomeSearchElement) {
                 window.PortalForm.ensureHomeSearchElement(layout, portal);
             }
+            if (window.PortalForm.ensureRequestBodyElement) {
+                window.PortalForm.ensureRequestBodyElement(layout, portal);
+            }
+            if (window.PortalForm.ensureCreateFormElement) {
+                window.PortalForm.ensureCreateFormElement(layout, portal);
+            }
+            if (window.PortalForm.ensureSlaBlockElement) {
+                window.PortalForm.ensureSlaBlockElement(layout, portal);
+            }
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;
@@ -2653,6 +2662,10 @@
                 return;
             }
             var label = el.name || el.type || id;
+            if (el.type === 'requestBody' || el.type === 'createForm') {
+                setStatus('Блок «' + label + '» обязателен: без него страница будет пустой. Удаление отменено.');
+                return;
+            }
             var chromeNote = isChromeType(el.type)
                 ? ' Блок из общей шапки — исчезнет на всех страницах.'
                 : '';
