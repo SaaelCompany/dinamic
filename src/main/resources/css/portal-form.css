@@ -1640,12 +1640,87 @@ html {
 }
 .pf-layer[data-el-type="createForm"],
 .pf-layer[data-el-type="requestBody"],
+.pf-layer[data-el-type="requestComments"],
 .pf-layer[data-el-type="profileCard"],
 .pf-layer[data-el-type="projectList"],
 .pf-layer[data-el-type="typeList"],
-.pf-layer[data-el-type="requestList"] {
+.pf-layer[data-el-type="requestList"],
+.pf-layer[data-el-type="slaBlock"] {
     overflow: visible !important;
     height: auto !important;
+}
+
+/* Designer / freeform: every SLA variant uses the full host width.
+   Stock CSS caps several variants at 280px — looks broken on the artboard. */
+.cp-sla-canvas .psla-block,
+.cp-sla-canvas .psla-variant-plain,
+.cp-sla-canvas .psla-variant-when,
+.cp-sla-canvas .psla-variant-facts,
+.cp-sla-canvas .psla-variant-clock,
+.cp-sla-canvas .psla-variant-traffic,
+.cp-sla-canvas .psla-variant-compact,
+.cp-sla-canvas .psla-variant-timeline,
+.pf-preview-sla.psla-block {
+    max-width: none !important;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.cp-sla-canvas .psla-body,
+.pf-preview-sla .psla-body {
+    display: grid;
+    gap: 0.55rem;
+    width: 100%;
+}
+
+.cp-sla-canvas .psla-cards,
+.cp-sla-canvas .psla-progress,
+.cp-sla-canvas .psla-timeline,
+.pf-preview-sla .psla-cards,
+.pf-preview-sla .psla-progress,
+.pf-preview-sla .psla-timeline {
+    max-width: none;
+    width: 100%;
+}
+
+.cp-sla-canvas .psla-plain,
+.cp-sla-canvas .psla-when,
+.cp-sla-canvas .psla-facts,
+.cp-sla-canvas .psla-compact,
+.cp-sla-canvas .psla-clock-item,
+.cp-sla-canvas .psla-traffic-item,
+.pf-preview-sla .psla-plain,
+.pf-preview-sla .psla-when,
+.pf-preview-sla .psla-facts,
+.pf-preview-sla .psla-compact,
+.pf-preview-sla .psla-clock-item,
+.pf-preview-sla .psla-traffic-item {
+    padding: 0.65rem 0.75rem;
+    border: 1px solid #dfe1e6;
+    border-radius: var(--psla-card-radius, 10px);
+    background: #fff;
+    box-sizing: border-box;
+}
+
+.cp-sla-canvas .psla-facts,
+.pf-preview-sla .psla-facts {
+    border-left-width: 3px;
+}
+
+.cp-sla-canvas .psla-clock-item,
+.cp-sla-canvas .psla-traffic-item,
+.pf-preview-sla .psla-clock-item,
+.pf-preview-sla .psla-traffic-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.cp-sla-canvas .psla-badges,
+.cp-sla-canvas .psla-strip,
+.pf-preview-sla .psla-badges,
+.pf-preview-sla .psla-strip {
+    gap: 0.5rem;
 }
 .pf-layer .pf-logo,
 .pf-layer .pf-nav {

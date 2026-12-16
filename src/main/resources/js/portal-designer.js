@@ -2110,11 +2110,46 @@
                 }
             }
             updateHistoryButtons();
-            setTimeout(fitBoardToContent, 0);
-            setTimeout(fitBoardToContent, 50);
+            // Never refit mid-drag — board rect changes make layers jump under the cursor.
+            if (!drag) {
+                setTimeout(function () {
+                    if (!drag) fitBoardToContent();
+                }, 0);
+                setTimeout(function () {
+                    if (!drag) fitBoardToContent();
+                }, 50);
+            }
+        }
+
+        function markLayerSelected(id) {
+            var host = document.getElementById('pd-canvas');
+            if (!host) {
+                return;
+            }
+            var layers = host.querySelectorAll('.pf-layer');
+            var i;
+            for (i = 0; i < layers.length; i++) {
+                var lid = layers[i].getAttribute('data-el-id');
+                var handles = layers[i].querySelector('.pd-handles');
+                if (handles) {
+                    handles.parentNode.removeChild(handles);
+                }
+                layers[i].classList.toggle('is-selected', lid === id);
+                if (lid === id) {
+                    var layerEl = findEl(id);
+                    if (layerEl && !layerEl.locked) {
+                        layers[i].insertAdjacentHTML('beforeend', ''
+                            + '<div class="pd-handles" data-handles="' + esc(id) + '">'
+                            +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
+                            +   '<i data-handle="sw"></i><i data-handle="se"></i>'
+                            + '</div>');
+                    }
+                }
+            }
         }
 
         function fitBoardToContent() {
+            if (drag) return;
             if (layout.autoBoardHeight === false) return;
             var canvas = document.getElementById('pd-canvas');
             if (window.PortalForm && window.PortalForm.ensureFreeformAutoFit) {
@@ -2137,9 +2172,21 @@
 
         function bindCanvas() {
             var wrap = document.getElementById('pd-canvas-wrap');
-            wrap.addEventListener('mousedown', onPointerDown);
-            window.addEventListener('mousemove', onPointerMove);
-            window.addEventListener('mouseup', onPointerUp);
+            if (window.PointerEvent) {
+                wrap.addEventListener('pointerdown', onPointerDown);
+                window.addEventListener('pointermove', onPointerMove);
+                window.addEventListener('pointerup', onPointerUp);
+                window.addEventListener('pointercancel', onPointerUp);
+            } else {
+                wrap.addEventListener('mousedown', onPointerDown);
+                window.addEventListener('mousemove', onPointerMove);
+                window.addEventListener('mouseup', onPointerUp);
+            }
+            window.addEventListener('blur', function () {
+                if (drag) {
+                    onPointerUp();
+                }
+            });
             window.addEventListener('keydown', function (evt) {
                 var key = evt.key || '';
                 var tag = (evt.target && evt.target.tagName || '').toLowerCase();
@@ -2198,7 +2245,17 @@
             if (previewMode) {
                 return;
             }
+            // Ignore non-primary buttons.
+            if (evt.button != null && evt.button !== 0) {
+                return;
+            }
             var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
+            if (!handle && evt.target.closest) {
+                var handleHost = evt.target.closest('[data-handle]');
+                if (handleHost) {
+                    handle = handleHost.getAttribute('data-handle');
+                }
+            }
             var layer = evt.target.closest ? evt.target.closest('.pf-layer') : null;
             if (!layer) {
                 selectElement(null);
@@ -2220,6 +2277,11 @@
             }
             // Locked layers can still be selected (and deleted) — just not dragged.
             dragMoved = false;
+            // Do NOT rebuild the canvas here: destroying the board mid-gesture
+            // changes getBoundingClientRect and makes the layer jump / stick.
+            markLayerSelected(id);
+            renderInspector();
+            renderSide();
             if (!el.locked) {
                 beforeChange();
                 var pt = boardPoint(evt);
@@ -2229,25 +2291,34 @@
                     handle: handle || '',
                     startX: pt.x,
                     startY: pt.y,
-                    origX: el.x,
-                    origY: el.y,
-                    origW: el.w,
-                    origH: el.h
+                    origX: Number(el.x) || 0,
+                    origY: Number(el.y) || 0,
+                    origW: Number(el.w) || 40,
+                    origH: Number(el.h) || 40,
+                    pointerId: evt.pointerId
                 };
+                if (evt.target && evt.target.setPointerCapture && evt.pointerId != null) {
+                    try {
+                        evt.target.setPointerCapture(evt.pointerId);
+                    } catch (capErr) {}
+                }
             } else {
                 drag = null;
             }
-            renderCanvas();
-            renderInspector();
-            renderSide();
         }
 
         function onPointerMove(evt) {
             if (!drag) {
                 return;
             }
+            // Lost mouseup (left window / another button): stop sticking to the cursor.
+            if (evt.buttons != null && (evt.buttons & 1) === 0) {
+                onPointerUp(evt);
+                return;
+            }
             var el = findEl(drag.id);
             if (!el) {
+                drag = null;
                 return;
             }
             var pt = boardPoint(evt);
@@ -2289,7 +2360,13 @@
                 node.style.left = el.x + 'px';
                 node.style.top = el.y + 'px';
                 node.style.width = el.w + 'px';
-                node.style.height = el.h + 'px';
+                if (node.getAttribute('data-auto-height') === '1' && drag.mode === 'move') {
+                    // Keep auto-height layers from collapsing under an inline height.
+                    node.style.height = 'auto';
+                    node.style.minHeight = el.h + 'px';
+                } else {
+                    node.style.height = el.h + 'px';
+                }
             }
             var ix = document.getElementById('el-x');
             if (ix) {
@@ -2300,8 +2377,16 @@
             }
         }
 
-        function onPointerUp() {
+        function onPointerUp(evt) {
             if (drag) {
+                if (evt && evt.target && evt.target.releasePointerCapture && drag.pointerId != null) {
+                    try {
+                        if (evt.target.hasPointerCapture
+                                && evt.target.hasPointerCapture(drag.pointerId)) {
+                            evt.target.releasePointerCapture(drag.pointerId);
+                        }
+                    } catch (relErr) {}
+                }
                 if (!dragMoved && undoStack.length) {
                     // Click-select without move — drop unused history snapshot.
                     undoStack.pop();
@@ -2311,8 +2396,11 @@
                     setStatus('Есть несохранённые изменения');
                     endHistoryBatch();
                 }
+                drag = null;
+                dragMoved = false;
                 fitBoardToContent();
                 renderInspector();
+                return;
             }
             drag = null;
             dragMoved = false;

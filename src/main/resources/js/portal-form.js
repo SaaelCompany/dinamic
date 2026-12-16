@@ -1873,6 +1873,7 @@
                 breached: false,
                 paused: false,
                 completed: false,
+                customerVisible: true,
                 breachTimeMs: Date.now() + 2 * 60 * 60 * 1000
             },
             {
@@ -1884,53 +1885,134 @@
                 breached: true,
                 paused: false,
                 completed: false,
+                customerVisible: true,
                 breachTimeMs: Date.now() - 8 * 24 * 60 * 60 * 1000
             }
         ];
     }
 
-    function sampleSlaPreviewHtml(block, theme) {
-        block = block || {
-            id: 'sla-preview',
-            variant: 'portal',
-            zone: 'in-details',
-            title: 'SLA',
-            showName: true,
-            showPauseIcon: true,
-            showBreachTime: true,
-            timeMode: 'remaining',
-            timeStyle: 'precise',
+    function cloneSlaPreviewBlock(block) {
+        var src = block || {};
+        var out = {
+            id: src.id || 'sla-preview',
+            variant: src.variant || 'portal',
+            zone: src.zone || 'in-details',
+            title: src.title || 'SLA',
+            showName: src.showName !== false,
+            showStatus: !!src.showStatus,
+            showPauseIcon: src.showPauseIcon !== false,
+            showBreachTime: src.showBreachTime !== false,
+            timeMode: src.timeMode || 'remaining',
+            timeStyle: src.timeStyle || 'precise',
+            textSource: src.textSource || 'portal',
+            metricMode: 'all',
+            metricIds: [],
+            riskPercent: src.riskPercent != null ? src.riskPercent : 20,
             hideWhenEmpty: false,
-            riskPercent: 20
+            collapsed: false,
+            theme: src.theme || 'brand'
         };
-        var themeClass = 'psla-theme-' + (theme === 'jira' ? 'jira' : 'brand');
-        if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
-            var mount = document.createElement('div');
-            var model = {
-                enabled: true,
-                locale: 'ru',
-                hoursPerDay: 8,
-                daysPerWeek: 5,
-                metrics: sampleSlaMetrics()
-            };
-            var ok = window.PortalSlaRender.render(mount, block, model, {
-                editor: true,
-                embed: true,
-                hideEmbedLabel: true
-            });
-            if (ok && mount.firstChild) {
-                var root = mount.firstChild;
-                if (root.nodeType === 1) {
-                    root.className = (root.className || '') + ' ' + themeClass + ' pf-preview-sla';
-                }
-                return mount.innerHTML
-                    + '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
-                    + 'Пример: на портале видны только метрики, которые есть у этой заявки/проекта.</p>';
-            }
+        return out;
+    }
+
+    function sampleSlaFallbackHtml(variant, themeClass) {
+        var v = variant || 'portal';
+        // Lightweight static samples when PortalSlaRender is unavailable —
+        // each variant has its own markup (not only portal cards).
+        if (v === 'badges' || v === 'status-strip') {
+            return ''
+                + '<div class="psla-block psla-variant-' + esc(v) + ' psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body">'
+                +   '<div class="psla-badges">'
+                +     '<span class="psla-badge psla-state-running"><span>Отклик</span>'
+                +       '<span class="psla-time">1 ч. 59 мин.</span></span>'
+                +     '<span class="psla-badge psla-state-breached"><span>Решение</span>'
+                +       '<span class="psla-time">−1 н. 1 д.</span></span>'
+                +   '</div></div></div>';
         }
-        var variant = block.variant || 'portal';
+        if (v === 'compact') {
+            return ''
+                + '<div class="psla-block psla-variant-compact psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body">'
+                +   '<div class="psla-compact psla-state-running"><span class="psla-name">Время до первого отклика</span>'
+                +     '<span class="psla-time">1 ч. 59 мин.</span></div>'
+                +   '<div class="psla-compact psla-state-breached"><span class="psla-name">Время до решения</span>'
+                +     '<span class="psla-time">−1 н. 1 д.</span></div>'
+                + '</div></div>';
+        }
+        if (v === 'progress') {
+            return ''
+                + '<div class="psla-block psla-variant-progress psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body">'
+                +   '<div class="psla-progress"><div class="psla-progress-top">'
+                +     '<span class="psla-name">Время до первого отклика</span>'
+                +     '<span class="psla-time">1 ч. 59 мин.</span></div>'
+                +     '<div class="psla-track"><div class="psla-fill psla-state-running" style="width:8%"></div></div></div>'
+                +   '<div class="psla-progress"><div class="psla-progress-top">'
+                +     '<span class="psla-name">Время до решения</span>'
+                +     '<span class="psla-time">−1 н. 1 д.</span></div>'
+                +     '<div class="psla-track"><div class="psla-fill psla-state-breached" style="width:100%"></div></div></div>'
+                + '</div></div>';
+        }
+        if (v === 'cards') {
+            return ''
+                + '<div class="psla-block psla-variant-cards psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body"><div class="psla-cards">'
+                +   '<article class="psla-card psla-state-running"><h3>Время до первого отклика</h3>'
+                +     '<p class="psla-card-state">В срок</p><dl><div><dt>Осталось</dt><dd>1 ч. 59 мин.</dd></div>'
+                +     '<div><dt>Цель</dt><dd>2 ч.</dd></div></dl></article>'
+                +   '<article class="psla-card psla-state-breached"><h3>Время до решения</h3>'
+                +     '<p class="psla-card-state">Срок прошёл</p><dl><div><dt>Опоздание</dt><dd>1 н. 1 д.</dd></div>'
+                +     '<div><dt>Цель</dt><dd>1 н.</dd></div></dl></article>'
+                + '</div></div></div>';
+        }
+        if (v === 'facts' || v === 'when' || v === 'plain') {
+            return ''
+                + '<div class="psla-block psla-variant-' + esc(v) + ' psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body">'
+                +   '<div class="psla-facts psla-state-running"><div class="psla-name">Время до первого отклика</div>'
+                +     '<div class="psla-facts-state">В срок</div>'
+                +     '<div class="psla-fact"><span class="psla-fact-label">Осталось</span>'
+                +       '<span class="psla-time">1 ч. 59 мин.</span></div></div>'
+                +   '<div class="psla-facts psla-state-breached"><div class="psla-name">Время до решения</div>'
+                +     '<div class="psla-facts-state">Срок прошёл</div>'
+                +     '<div class="psla-fact"><span class="psla-fact-label">Опоздание</span>'
+                +       '<span class="psla-time">1 н. 1 д.</span></div></div>'
+                + '</div></div>';
+        }
+        if (v === 'traffic') {
+            return ''
+                + '<div class="psla-block psla-variant-traffic psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body">'
+                +   '<div class="psla-traffic-item psla-state-running">'
+                +     '<div class="psla-signal" aria-hidden="true">'
+                +       '<span class="psla-lamp is-red"></span><span class="psla-lamp is-yellow"></span>'
+                +       '<span class="psla-lamp is-green is-on"></span></div>'
+                +     '<div class="psla-traffic-copy"><div class="psla-portal-name">Время до первого отклика</div>'
+                +       '<div class="psla-traffic-meta"><span class="psla-time">1 ч. 59 мин.</span></div></div></div>'
+                +   '<div class="psla-traffic-item psla-state-breached">'
+                +     '<div class="psla-signal" aria-hidden="true">'
+                +       '<span class="psla-lamp is-red is-on"></span><span class="psla-lamp is-yellow"></span>'
+                +       '<span class="psla-lamp is-green"></span></div>'
+                +     '<div class="psla-traffic-copy"><div class="psla-portal-name">Время до решения</div>'
+                +       '<div class="psla-traffic-meta"><span class="psla-time">−1 н. 1 д.</span></div></div></div>'
+                + '</div></div>';
+        }
+        if (v === 'timeline') {
+            return ''
+                + '<div class="psla-block psla-variant-timeline psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body"><div class="psla-timeline">'
+                +   '<ol><li class="is-running"><div class="psla-timeline-line"><strong>Отклик</strong>'
+                +     '<span class="psla-timeline-state">В срок</span></div>'
+                +     '<p class="psla-sub">осталось 1 ч. 59 мин.</p></li>'
+                +   '<li class="is-breached"><div class="psla-timeline-line"><strong>Решение</strong>'
+                +     '<span class="psla-timeline-state">Срок прошёл</span></div>'
+                +     '<p class="psla-sub">опоздание 1 н. 1 д.</p></li></ol>'
+                + '</div></div></div>';
+        }
+        // portal + clock default to portal cards (clock needs SVG from renderer)
         return ''
-            + '<div class="psla-block psla-variant-' + esc(variant) + ' psla-embed '
+            + '<div class="psla-block psla-variant-' + esc(v) + ' psla-embed '
             + themeClass + ' pf-preview-sla">'
             +   '<div class="psla-body"><div class="psla-portal-list">'
             +     '<div class="psla-portal-item psla-state-running">'
@@ -1940,15 +2022,46 @@
             +     '</div>'
             +     '<div class="psla-portal-item psla-state-breached">'
             +       '<div class="psla-portal-top"><div class="psla-portal-name">Время до решения</div>'
-            +         '<div class="psla-portal-timewrap"><span class="psla-time">-1 н. 1 д.</span></div></div>'
+            +         '<div class="psla-portal-timewrap"><span class="psla-time">−1 н. 1 д.</span></div></div>'
             +       '<div class="psla-portal-foot">'
             +         '<span class="psla-lozenge psla-badge psla-state-breached">Срок прошёл</span>'
             +         '<span class="psla-portal-due">1 декабря, 09:00</span></div>'
             +     '</div>'
             +   '</div></div>'
-            + '</div>'
-            + '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
-            + 'Пример: на портале видны только метрики, которые есть у этой заявки/проекта.</p>';
+            + '</div>';
+    }
+
+    function sampleSlaPreviewHtml(block, theme) {
+        var previewBlock = cloneSlaPreviewBlock(block);
+        var themeClass = 'psla-theme-'
+            + ((theme || previewBlock.theme) === 'jira' ? 'jira' : 'brand');
+        var hint = '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
+            + 'Пример вида «' + esc(previewBlock.variant) + '»: на портале — только метрики этой заявки.</p>';
+        if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
+            var mount = document.createElement('div');
+            var model = {
+                enabled: true,
+                locale: 'ru',
+                hoursPerDay: 8,
+                daysPerWeek: 5,
+                metrics: sampleSlaMetrics()
+            };
+            // Canvas already has its own chrome — embed without a second "SLA" title.
+            var ok = window.PortalSlaRender.render(mount, previewBlock, model, {
+                editor: true,
+                embed: true,
+                hideEmbedLabel: true
+            });
+            if (ok && mount.firstChild) {
+                var root = mount.firstChild;
+                if (root.nodeType === 1) {
+                    root.className = (root.className || '')
+                        + ' ' + themeClass + ' pf-preview-sla psla-canvas-preview';
+                }
+                return mount.innerHTML + hint;
+            }
+        }
+        return sampleSlaFallbackHtml(previewBlock.variant, themeClass) + hint;
     }
 
     function sampleRequestDetailsHtml(issueKey, summary) {
