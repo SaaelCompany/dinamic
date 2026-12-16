@@ -3752,6 +3752,278 @@
         }
     }
 
+    function assetHubFileUrl(fileId, extra) {
+        return api('/plugins/servlet/asset-tree-file?id=' + encodeURIComponent(fileId) + (extra || ''));
+    }
+
+    function assetHubPersonHtml(label, profile) {
+        var who = profile && profile.displayName ? profile.displayName : '';
+        var html = '<div class="asset-tree-portal-person">'
+            + (label ? '<div class="asset-tree-portal-person-label">' + escapeHtml(label) + '</div>' : '');
+        if (!who) {
+            html += '<div class="asset-tree-portal-person-empty">Не назначен</div></div>';
+            return html;
+        }
+        var avatar = profile.avatarUrl
+            ? '<img class="asset-tree-portal-avatar" src="' + escapeHtml(profile.avatarUrl) + '" alt=""/>'
+            : '<span class="asset-tree-portal-avatar">'
+                + escapeHtml(String(who).charAt(0).toUpperCase()) + '</span>';
+        html += '<div class="asset-tree-portal-face">' + avatar
+            + '<div class="asset-tree-portal-person-text"><strong>' + escapeHtml(who) + '</strong>'
+            + (profile.email ? '<span>' + escapeHtml(profile.email) + '</span>' : '')
+            + '</div></div></div>';
+        return html;
+    }
+
+    function assetHubSheetSize(bytes) {
+        var n = Number(bytes) || 0;
+        if (n < 1024) return n + ' Б';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' КБ';
+        return (n / (1024 * 1024)).toFixed(1) + ' МБ';
+    }
+
+    function assetHubSheetWhen(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        var day = d.getDate();
+        var month = d.getMonth() + 1;
+        var year = d.getFullYear();
+        return (day < 10 ? '0' : '') + day + '.' + (month < 10 ? '0' : '') + month + '.' + year;
+    }
+
+    function closeAssetHubPortalCard() {
+        var open = document.getElementById('asset-tree-portal-dialog');
+        if (!open) {
+            return;
+        }
+        if (open._onKey) {
+            document.removeEventListener('keydown', open._onKey);
+        }
+        if (open.parentNode) {
+            open.parentNode.removeChild(open);
+        }
+    }
+
+    function paintAssetHubPortalSheet(dialog, card) {
+        var tone = card.statusCategory ? ('cat-' + card.statusCategory) : (card.status || '');
+        var meta = '';
+        if (card.objectKey) {
+            meta += '<span>' + escapeHtml(card.objectKey) + '</span>';
+        }
+        if (card.role) {
+            meta += '<span>' + escapeHtml(card.role) + '</span>';
+        }
+        if (card.statusLabel) {
+            meta += '<span class="asset-tree-lozenge ' + escapeHtml(tone) + '">'
+                + escapeHtml(card.statusLabel) + '</span>';
+        }
+        var iconColor = /^#[0-9a-fA-F]{3,8}$/.test(String(card.color || ''))
+            ? card.color : '#5D6B82';
+        var letter = String(card.name || '?').charAt(0).toUpperCase();
+        var facts = '';
+        var described = false;
+        var lines = card.lines || [];
+        var i;
+        for (i = 0; i < lines.length; i++) {
+            if (!lines[i] || !lines[i].value) continue;
+            facts += '<div class="asset-tree-portal-fact"><span>'
+                + escapeHtml(lines[i].label || '') + '</span><strong>'
+                + escapeHtml(lines[i].value || '') + '</strong></div>';
+            if (card.description && lines[i].value === card.description) {
+                described = true;
+            }
+        }
+        if (!facts && card.location) {
+            facts = '<div class="asset-tree-portal-fact"><span>Расположение</span><strong>'
+                + escapeHtml(card.location) + '</strong></div>';
+        }
+        var detailsInner = '';
+        if (facts) {
+            detailsInner += '<div class="asset-tree-portal-fields">' + facts + '</div>';
+        }
+        if (card.description && !described) {
+            detailsInner += '<p class="asset-tree-portal-prose">' + escapeHtml(card.description) + '</p>';
+        }
+        var photo = assetHubPhotoUrl(card);
+        var detailsHtml = '';
+        if (photo && card.photo !== false) {
+            detailsHtml = '<section class="asset-tree-portal-section"><h3>Детали</h3>'
+                + '<div class="asset-tree-portal-detail-row">'
+                + (detailsInner ? '<div class="asset-tree-portal-detail-main">' + detailsInner + '</div>' : '')
+                + '<div class="asset-tree-portal-photo-frame">'
+                + '<img class="asset-tree-portal-photo" alt="" src="' + escapeHtml(photo) + '"/>'
+                + '</div></div></section>';
+        } else if (detailsInner) {
+            detailsHtml = '<section class="asset-tree-portal-section"><h3>Детали</h3>'
+                + detailsInner + '</section>';
+        }
+
+        var shares = card.shares || [];
+        var shareHtml = '';
+        for (i = 0; i < shares.length; i++) {
+            if (!shares[i]) continue;
+            shareHtml += assetHubPersonHtml('', shares[i]);
+        }
+        if (!shareHtml) {
+            shareHtml = '<div class="asset-tree-portal-person-empty">Никого нет</div>';
+        }
+
+        var files = (card.files || []).filter(function (f) { return f && !f.slot; });
+        var filesHtml = '';
+        if (files.length) {
+            filesHtml += '<div class="asset-tree-portal-file-list">';
+            for (i = 0; i < files.length; i++) {
+                var file = files[i];
+                var kind = String(file.fileName || '').split('.').pop().toLowerCase();
+                filesHtml += '<div class="asset-tree-portal-file">'
+                    + '<a class="asset-tree-portal-file-icon is-' + escapeHtml(kind) + '" href="'
+                    + escapeHtml(assetHubFileUrl(file.id)) + '" target="_blank" rel="noopener">'
+                    + escapeHtml((kind || 'file').slice(0, 4).toUpperCase()) + '</a>'
+                    + '<a class="asset-tree-portal-file-name" href="'
+                    + escapeHtml(assetHubFileUrl(file.id)) + '" target="_blank" rel="noopener">'
+                    + escapeHtml(file.fileName || 'Файл') + '</a>'
+                    + (file.size ? '<span class="asset-tree-portal-file-meta">'
+                        + escapeHtml(assetHubSheetSize(file.size)) + '</span>' : '')
+                    + '</div>';
+            }
+            filesHtml += '</div>';
+        } else {
+            filesHtml = '<p class="asset-tree-portal-comment-empty">Вложений нет</p>';
+        }
+
+        var comments = card.comments || [];
+        var commentsHtml = '<div class="asset-tree-portal-comment-feed">';
+        if (!comments.length) {
+            commentsHtml += '<p class="asset-tree-portal-comment-empty">Пока нет комментариев</p>';
+        }
+        for (i = 0; i < comments.length; i++) {
+            var comment = comments[i] || {};
+            var author = comment.author && comment.author.displayName
+                ? comment.author.displayName : 'Участник';
+            var avatar = comment.author && comment.author.avatarUrl
+                ? '<img class="asset-tree-portal-avatar" src="'
+                    + escapeHtml(comment.author.avatarUrl) + '" alt=""/>'
+                : '<span class="asset-tree-portal-avatar">'
+                    + escapeHtml(author.charAt(0).toUpperCase()) + '</span>';
+            var when = assetHubSheetWhen(comment.created);
+            commentsHtml += '<article class="asset-tree-portal-comment">' + avatar
+                + '<div class="asset-tree-portal-comment-main">'
+                + '<header class="asset-tree-portal-comment-head">'
+                + '<span class="asset-tree-portal-comment-author">' + escapeHtml(author) + '</span>'
+                + (when ? '<time class="asset-tree-portal-comment-time">' + escapeHtml(when) + '</time>' : '')
+                + '</header>'
+                + '<div class="asset-tree-portal-comment-body">'
+                + escapeHtml(String(comment.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || '—')
+                + '</div></div></article>';
+        }
+        commentsHtml += '</div>';
+
+        dialog.className = 'asset-tree-portal-sheet';
+        dialog.innerHTML = ''
+            + '<div class="asset-tree-portal-sheet-head">'
+            +   '<span class="asset-tree-portal-mine-icon" aria-hidden="true" style="background:'
+            +     escapeHtml(iconColor) + '">' + escapeHtml(letter) + '</span>'
+            +   '<div class="asset-tree-portal-sheet-titles">'
+            +     '<h2>' + escapeHtml(card.name || 'Оборудование') + '</h2>'
+            +     (meta ? '<div class="asset-tree-portal-sheet-meta">' + meta + '</div>' : '')
+            +   '</div>'
+            +   '<div class="asset-tree-portal-head-actions">'
+            +     '<button type="button" class="asset-tree-portal-send" data-ah-create="1">Создать заявку</button>'
+            +     '<p class="asset-tree-portal-request-help" hidden></p>'
+            +   '</div>'
+            +   '<button type="button" class="asset-tree-portal-close" aria-label="Закрыть" data-ah-close="1">'
+            +     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+            +   '</button>'
+            + '</div>'
+            + '<div class="asset-tree-portal-sheet-body">'
+            +   detailsHtml
+            +   '<section class="asset-tree-portal-section"><h3>Люди</h3>'
+            +     '<div class="asset-tree-portal-people-grid">'
+            +       assetHubPersonHtml('МОЛ', card.custodian)
+            +       assetHubPersonHtml('Кому выдано', card.issued)
+            +     '</div>'
+            +     '<div class="asset-tree-portal-person">'
+            +       '<div class="asset-tree-portal-person-label">Общий доступ</div>'
+            +       shareHtml
+            +     '</div>'
+            +   '</section>'
+            +   '<section class="asset-tree-portal-section is-files"><h3>Вложения</h3>'
+            +     filesHtml
+            +   '</section>'
+            +   '<section class="asset-tree-portal-section is-comments"><h3>Комментарии</h3>'
+            +     commentsHtml
+            +   '</section>'
+            + '</div>';
+
+        var createBtn = dialog.querySelector('[data-ah-create]');
+        if (createBtn) {
+            createBtn.onclick = function () {
+                var id = String(card.id || '');
+                if (!id) return;
+                rememberAssetHubId(id);
+                sendJson('POST', assetHubApi('/portal/assets/' + encodeURIComponent(id) + '/intent'),
+                    {}, function () {
+                        closeAssetHubPortalCard();
+                        window.location.hash = '#/';
+                    });
+            };
+        }
+        var closeBtn = dialog.querySelector('[data-ah-close]');
+        if (closeBtn) {
+            closeBtn.onclick = function () {
+                closeAssetHubPortalCard();
+            };
+        }
+    }
+
+    function openAssetHubPortalCard(id) {
+        if (!id) {
+            return;
+        }
+        ensureAssetHubCss();
+        closeAssetHubPortalCard();
+        var overlay = document.createElement('div');
+        overlay.className = 'asset-tree-portal-dialog';
+        overlay.id = 'asset-tree-portal-dialog';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        var dialog = document.createElement('div');
+        dialog.className = 'asset-tree-portal-sheet';
+        dialog.innerHTML = '<p class="asset-tree-portal-loading">Загрузка карточки…</p>';
+        overlay.appendChild(dialog);
+        overlay.addEventListener('click', function (evt) {
+            if (evt.target === overlay) {
+                closeAssetHubPortalCard();
+            }
+        });
+        function onKey(evt) {
+            if (evt.key === 'Escape' || evt.keyCode === 27) {
+                closeAssetHubPortalCard();
+            }
+        }
+        overlay._onKey = onKey;
+        document.addEventListener('keydown', onKey);
+        document.body.appendChild(overlay);
+        getJson(assetHubApi('/portal/assets/' + encodeURIComponent(id)), function (st, tx) {
+            if (st < 200 || st >= 300) {
+                dialog.innerHTML = '<p class="asset-tree-portal-loading">Карточка недоступна</p>';
+                return;
+            }
+            var card = {};
+            try {
+                card = JSON.parse(tx) || {};
+            } catch (e) {
+                card = {};
+            }
+            if (!card.id) {
+                dialog.innerHTML = '<p class="asset-tree-portal-loading">Карточка недоступна</p>';
+                return;
+            }
+            paintAssetHubPortalSheet(dialog, card);
+        });
+    }
+
     function paintAssetHubMine() {
         // Place assets BELOW the profile identity card — not inside the FIO/login row.
         var board = document.querySelector('.pf-free-board');
@@ -3781,6 +4053,12 @@
             } else if (el.parentNode !== host) {
                 host.appendChild(el);
             }
+        }
+
+        function openMineCard(id) {
+            if (!id) return;
+            rememberAssetHubId(id);
+            openAssetHubPortalCard(id);
         }
 
         function wireMineUi(root) {
@@ -3829,13 +4107,16 @@
                     ? evt.target.closest('.asset-tree-portal-mine-card')
                     : null;
                 if (!btn) return;
-                var id = btn.getAttribute('data-asset-id');
-                if (!id) return;
-                rememberAssetHubId(id);
-                sendJson('POST', assetHubApi('/portal/assets/' + encodeURIComponent(id) + '/intent'),
-                    {}, function () {
-                        window.location.hash = '#/';
-                    });
+                openMineCard(btn.getAttribute('data-asset-id'));
+            };
+            root.onkeydown = function (evt) {
+                if (evt.key !== 'Enter' && evt.keyCode !== 13) return;
+                var btn = evt.target.closest
+                    ? evt.target.closest('.asset-tree-portal-mine-card')
+                    : null;
+                if (!btn) return;
+                evt.preventDefault();
+                openMineCard(btn.getAttribute('data-asset-id'));
             };
             applyMineUiFilter(root);
         }
