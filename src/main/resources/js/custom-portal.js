@@ -984,6 +984,8 @@
 
     function loadIssueAttachments(issueKey, done) {
         var index = {};
+        var list = [];
+        var seenFiles = {};
         function indexAttachment(att) {
             if (!att) {
                 return;
@@ -1009,6 +1011,11 @@
             if (filename) {
                 index[String(filename).toLowerCase()] = src;
                 index[String(filename).toLowerCase().replace(/\s+/g, '')] = src;
+                var fileKey = String(filename).toLowerCase();
+                if (!seenFiles[fileKey]) {
+                    seenFiles[fileKey] = true;
+                    list.push({ filename: filename, url: src });
+                }
             }
             if (att.id != null) {
                 index['id:' + att.id] = src;
@@ -1038,7 +1045,7 @@
                     }
                 }
                 if (hasAny) {
-                    done(index);
+                    done(index, list);
                     return;
                 }
             }
@@ -1046,16 +1053,16 @@
                 if (status2 >= 200 && status2 < 300) {
                     try {
                         var issue = JSON.parse(text2);
-                        var list = (issue.fields && issue.fields.attachment) || [];
+                        var atts = (issue.fields && issue.fields.attachment) || [];
                         var j;
-                        for (j = 0; j < list.length; j++) {
-                            indexAttachment(list[j]);
+                        for (j = 0; j < atts.length; j++) {
+                            indexAttachment(atts[j]);
                         }
                     } catch (e2) {
                         // ignore
                     }
                 }
-                done(index);
+                done(index, list);
             });
         });
     }
@@ -6269,11 +6276,68 @@
             + '<span>' + escapeHtml(label) + '</span></span>';
     }
 
-    function participantsSectionHtml(issueKey) {
+    function personCardHtml(user, roleLabel) {
+        if (!user) {
+            return '<div class="cp-person-card cp-person-card-empty">'
+                + '<span class="cp-meta">Не назначен</span></div>';
+        }
+        var label = user.displayName || user.name || 'Пользователь';
+        var email = user.emailAddress || user.email || '';
+        var role = roleLabel || user.jobTitle || '';
         return ''
-            + '<section class="cp-participants" data-issue-key="' + escapeHtml(issueKey) + '">'
-            +   '<h2 class="pf-section-title">Участники запроса</h2>'
-            +   '<div class="cp-participant-list" id="cp-participant-list">'
+            + '<div class="cp-person-card">'
+            +   '<div class="cp-person-card-head">'
+            +     avatarHtml(authorAvatarUrl(user), label, 'cp-avatar-lg')
+            +     '<div class="cp-person-card-copy">'
+            +       '<strong>' + escapeHtml(label) + '</strong>'
+            +       (role ? '<span class="cp-person-role">' + escapeHtml(role) + '</span>' : '')
+            +     '</div>'
+            +   '</div>'
+            +   (email
+                ? ('<a class="cp-person-email" href="mailto:' + escapeHtml(email) + '">'
+                    + '<span aria-hidden="true">✉</span> ' + escapeHtml(email) + '</a>')
+                : '')
+            + '</div>';
+    }
+
+    function attachmentsBlockHtml(attachmentList) {
+        var items = attachmentList || [];
+        if (!items.length) {
+            return '';
+        }
+        var links = '';
+        var i;
+        for (i = 0; i < items.length; i++) {
+            var att = items[i] || {};
+            var name = att.filename || 'файл';
+            var href = att.url || '#';
+            links += '<a class="cp-detail-attach-link" href="' + escapeHtml(href)
+                + '" target="_blank" rel="noopener noreferrer">'
+                + '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> '
+                + escapeHtml(name) + '</a>';
+        }
+        var countLabel = items.length === 1
+            ? 'Вложения: 1 файл'
+            : ('Вложения: ' + items.length + ' файла');
+        return '<div class="cp-detail-attachments">'
+            + '<span class="cp-detail-attach-label">' + escapeHtml(countLabel) + '</span>'
+            + links + '</div>';
+    }
+
+    function participantsSectionHtml(issueKey, opts) {
+        opts = opts || {};
+        var compact = !!opts.compact;
+        var title = opts.title || 'Участники запроса';
+        var titleTag = compact ? 'h3' : 'h2';
+        var titleClass = compact ? 'cp-detail-col-title' : 'pf-section-title';
+        var rootClass = compact
+            ? 'cp-detail-col cp-detail-col-people cp-participants cp-participants-compact'
+            : 'cp-participants';
+        return ''
+            + '<section class="' + rootClass + '" data-issue-key="' + escapeHtml(issueKey) + '">'
+            +   '<' + titleTag + ' class="' + titleClass + '">' + escapeHtml(title) + '</' + titleTag + '>'
+            +   '<div class="cp-participant-list' + (compact ? ' cp-participant-list-compact' : '')
+            +     '" id="cp-participant-list">'
             +     '<p class="cp-empty">Загрузка…</p>'
             +   '</div>'
             +   '<div class="cp-participant-add">'
@@ -6305,19 +6369,34 @@
             list.innerHTML = '<p class="cp-empty">Пока только автор заявки. Добавьте коллег, чтобы они видели запрос.</p>';
             return;
         }
+        var compact = list.classList.contains('cp-participant-list-compact');
         var html = '';
         var i;
         for (i = 0; i < users.length; i++) {
             var u = users[i] || {};
             var key = participantUserKey(u);
             var label = u.displayName || u.name || key || 'Участник';
-            html += '<div class="cp-participant-row" data-username="' + escapeHtml(key) + '">'
-                + personHtml(u, label)
-                + (key
-                    ? '<button type="button" class="cp-participant-remove" data-username="'
-                        + escapeHtml(key) + '" title="Удалить">×</button>'
-                    : '')
-                + '</div>';
+            var role = u.role || u.participantRole || '';
+            if (compact) {
+                html += '<div class="cp-participant-row" data-username="' + escapeHtml(key) + '">'
+                    + avatarHtml(authorAvatarUrl(u), label, 'cp-avatar-sm')
+                    + '<div class="cp-participant-copy"><strong>' + escapeHtml(label) + '</strong>'
+                    + (role ? '<span class="cp-person-role">' + escapeHtml(role) + '</span>' : '')
+                    + '</div>'
+                    + (key
+                        ? '<button type="button" class="cp-participant-remove" data-username="'
+                            + escapeHtml(key) + '" title="Удалить">×</button>'
+                        : '')
+                    + '</div>';
+            } else {
+                html += '<div class="cp-participant-row" data-username="' + escapeHtml(key) + '">'
+                    + personHtml(u, label)
+                    + (key
+                        ? '<button type="button" class="cp-participant-remove" data-username="'
+                            + escapeHtml(key) + '" title="Удалить">×</button>'
+                        : '')
+                    + '</div>';
+            }
         }
         list.innerHTML = html;
     }
@@ -6664,10 +6743,18 @@
                     for (i = 0; i < rows.length; i++) {
                         pushAttr(rows[i].label || rows[i].fieldId || '', escapeHtml(rows[i].value || ''));
                     }
-                    var details = '<div class="cp-attrs">' + attrRows.join('') + '</div>';
-                    if (descriptionText) {
-                        details += '<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>';
-                    }
+                    var bodyProps = (window.PortalForm && window.PortalForm.findPageElementProps)
+                        ? window.PortalForm.findPageElementProps(layoutDoc, 'request', 'requestBody')
+                        : {};
+                    var detailsLayout = (bodyProps && bodyProps.detailsLayout === 'columns')
+                        ? 'columns' : 'stack';
+                    var showAssigneeCol = !(bodyProps && bodyProps.showAssignee === false);
+                    var showPeopleCol = !(bodyProps && bodyProps.showPeople === false);
+                    var showAttachments = !(bodyProps && bodyProps.showAttachments === false);
+                    var showMetaAttrs = !(bodyProps && bodyProps.showMeta === false);
+                    var descTitle = (bodyProps && bodyProps.descTitle) || 'Описание';
+                    var assigneeTitle = (bodyProps && bodyProps.assigneeTitle) || 'Исполнитель';
+                    var peopleTitle = (bodyProps && bodyProps.peopleTitle) || 'Участники';
                     // Freeform slaBlock owns placement when present; otherwise use in-details slot.
                     var hasFreeSla = !!(layoutDoc && layoutDoc.pages && layoutDoc.pages.request
                         && layoutDoc.pages.request.elements
@@ -6680,15 +6767,67 @@
                             }
                             return false;
                         })(layoutDoc.pages.request.elements));
-                    if (!hasFreeSla) {
-                        details += slaSlot('in-details');
+                    function buildDetailsHtml(attachmentList) {
+                        var details = '';
+                        var attachHtml = showAttachments ? attachmentsBlockHtml(attachmentList) : '';
+                        var descHtml = descriptionText
+                            ? ('<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>')
+                            : '<div class="cp-request-body cp-meta">Без описания</div>';
+                        if (detailsLayout === 'columns') {
+                            details += '<div class="cp-detail-grid">';
+                            details += '<section class="cp-detail-col cp-detail-col-desc">'
+                                + '<h3 class="cp-detail-col-title">' + escapeHtml(descTitle) + '</h3>'
+                                + descHtml + attachHtml;
+                            if (showMetaAttrs && attrRows.length) {
+                                // In columns mode keep status/type/etc. under description, without assignee row.
+                                var metaOnly = [];
+                                var mi;
+                                for (mi = 0; mi < attrRows.length; mi++) {
+                                    if (attrRows[mi] && attrRows[mi].indexOf('>Исполнитель<') >= 0) {
+                                        continue;
+                                    }
+                                    metaOnly.push(attrRows[mi]);
+                                }
+                                if (metaOnly.length) {
+                                    details += '<div class="cp-attrs cp-attrs-compact">'
+                                        + metaOnly.join('') + '</div>';
+                                }
+                            }
+                            details += '</section>';
+                            if (showAssigneeCol) {
+                                details += '<section class="cp-detail-col cp-detail-col-assignee">'
+                                    + '<h3 class="cp-detail-col-title">' + escapeHtml(assigneeTitle) + '</h3>'
+                                    + personCardHtml(meta && meta.assignee,
+                                        (bodyProps && bodyProps.assigneeRole) || '')
+                                    + '</section>';
+                            }
+                            if (showPeopleCol) {
+                                details += participantsSectionHtml(issueKey, {
+                                    compact: true,
+                                    title: peopleTitle
+                                });
+                            }
+                            details += '</div>';
+                        } else {
+                            if (showMetaAttrs && attrRows.length) {
+                                details += '<div class="cp-attrs">' + attrRows.join('') + '</div>';
+                            }
+                            details += descHtml + attachHtml;
+                            if (showPeopleCol) {
+                                details += participantsSectionHtml(issueKey);
+                            }
+                        }
+                        if (!hasFreeSla) {
+                            details += slaSlot('in-details');
+                        }
+                        details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
+                        return details;
                     }
-                    details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
-                    details += participantsSectionHtml(issueKey);
-                    loadIssueAttachments(issueKey, function (attachmentIndex) {
+                    loadIssueAttachments(issueKey, function (attachmentIndex, attachmentList) {
                         if (!isCurrentRoute(seq, 'request')) {
                             return;
                         }
+                        var details = buildDetailsHtml(attachmentList || []);
                         loadComments(issueKey, function (comments) {
                             if (!isCurrentRoute(seq, 'request')) {
                                 return;
@@ -6741,7 +6880,9 @@
                                     fail('UI портала не загружен');
                                     return;
                                 }
-                                var detailsHtml = '<div class="cp-detail">' + details + '</div>';
+                                var detailsHtml = '<div class="cp-detail'
+                                    + (detailsLayout === 'columns' ? ' cp-detail-columns' : '')
+                                    + '">' + details + '</div>';
                                 var commentsBlockHtml = ''
                                     + '<div class="pf-comments">'
                                     +   '<h2 class="pf-section-title">Комментарии</h2>'

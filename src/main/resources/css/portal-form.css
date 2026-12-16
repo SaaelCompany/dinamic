@@ -1553,6 +1553,209 @@ html {
     gap: 0.45rem;
 }
 
+/* Request details — 3-column card (Описание / Исполнитель / Участники) */
+.cp-detail-columns .cp-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0;
+    align-items: stretch;
+    border: 1px solid var(--pf-detail-divider, #e2e8f0);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.cp-detail-col {
+    padding: 1.1rem 1.15rem 1.2rem;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.cp-detail-col + .cp-detail-col {
+    border-left: 1px solid var(--pf-detail-divider, #e2e8f0);
+}
+
+.cp-detail-col-title {
+    margin: 0 0 0.75rem;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--pf-detail-title, #0f172a);
+    letter-spacing: 0.01em;
+}
+
+.cp-detail-columns .cp-request-body {
+    margin: 0;
+    color: #334155;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.cp-detail-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid #eef2f7;
+    font-size: 0.88rem;
+}
+
+.cp-detail-attach-label {
+    color: #64748b;
+    font-weight: 500;
+}
+
+.cp-detail-attach-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.cp-detail-attach-link:hover {
+    text-decoration: underline;
+}
+
+.cp-detail-attach-ico {
+    font-size: 0.95em;
+}
+
+.cp-detail-columns .cp-attrs-compact {
+    margin: 1rem 0 0;
+    gap: 0.25rem 0;
+}
+
+.cp-detail-columns .cp-attrs-compact .cp-attr-row {
+    padding: 0.35rem 0;
+    grid-template-columns: minmax(5.5rem, 8rem) minmax(0, 1fr);
+    border-bottom-color: #f1f5f9;
+}
+
+.cp-person-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.cp-person-card-empty {
+    color: #94a3b8;
+}
+
+.cp-person-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.cp-person-card-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.cp-person-card-copy strong {
+    color: #0f172a;
+    font-size: 0.98rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.cp-person-role {
+    color: #94a3b8;
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.cp-person-email {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #2563eb;
+    text-decoration: none;
+    font-size: 0.88rem;
+    word-break: break-all;
+}
+
+.cp-person-email:hover {
+    text-decoration: underline;
+}
+
+.cp-avatar-lg {
+    width: 44px;
+    height: 44px;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.cp-avatar-sm {
+    width: 28px;
+    height: 28px;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+
+.cp-participants-compact {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.cp-participants-compact .cp-participant-add {
+    margin-top: 0.85rem;
+}
+
+.cp-participant-list-compact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.cp-participant-list-compact .cp-participant-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0;
+    border: 0;
+}
+
+.cp-participant-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.cp-participant-copy strong {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #0f172a;
+}
+
+.pf-request-host {
+    --pf-detail-gap: 0px;
+    --pf-detail-divider: #e2e8f0;
+    --pf-detail-title: #0f172a;
+}
+
+@media (max-width: 860px) {
+    .cp-detail-columns .cp-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cp-detail-col + .cp-detail-col {
+        border-left: 0;
+        border-top: 1px solid var(--pf-detail-divider, #e2e8f0);
+    }
+}
+
 .cp-ah-request {
     margin: 0.25rem 0 1.1rem;
 }

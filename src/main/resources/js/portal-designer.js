@@ -902,7 +902,15 @@
                     tileBg: '#ffffff',
                     tileBorder: '1px solid #e2e8f0',
                     columns: 2,
-                    iconMap: {}
+                    iconMap: {},
+                    detailsLayout: type === 'requestBody' ? 'columns' : undefined,
+                    showAssignee: type === 'requestBody' ? true : undefined,
+                    showPeople: type === 'requestBody' ? true : undefined,
+                    showAttachments: type === 'requestBody' ? true : undefined,
+                    showMeta: type === 'requestBody' ? true : undefined,
+                    descTitle: type === 'requestBody' ? 'Описание' : undefined,
+                    assigneeTitle: type === 'requestBody' ? 'Исполнитель' : undefined,
+                    peopleTitle: type === 'requestBody' ? 'Участники' : undefined
                 }
             };
             if (isChromeType(type)) {
@@ -2047,9 +2055,6 @@
                 });
             }
             if (pageId === 'request') {
-                var sampleDetails = window.PortalForm.sampleRequestDetailsHtml
-                    ? window.PortalForm.sampleRequestDetailsHtml('STP-1', 'Не печатает принтер')
-                    : '<div class="cp-detail"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>';
                 var slaBlockCfg = null;
                 if (slaUi.layout && slaUi.layout.blocks && slaUi.layout.blocks[0]) {
                     slaBlockCfg = slaUi.layout.blocks[0];
@@ -2059,11 +2064,12 @@
                     issueKey: 'STP-1', summary: 'Не печатает принтер',
                     previewSla: true,
                     previewComments: true,
+                    previewDetails: true,
                     slaBlock: slaBlockCfg,
                     slaTheme: slaBlockCfg && slaBlockCfg.theme,
-                    detailsHtml: sampleDetails,
+                    detailsHtml: '',
                     commentsHtml: '',
-                    bodyHtml: sampleDetails
+                    bodyHtml: ''
                 });
             }
             return window.PortalForm.renderHome({
@@ -2870,6 +2876,46 @@
                     + esc(p.tileBorder || '1px solid #e2e8f0') + '"/>'
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>';
+            } else if (el.type === 'requestBody') {
+                extraBody += ''
+                    + segField('Макет деталей', 'el-details-layout', [
+                        { v: 'stack', label: 'Список' },
+                        { v: 'columns', label: '3 колонки' }
+                    ], p.detailsLayout === 'columns' ? 'columns' : 'stack')
+                    + '<p class="pd-hint">«3 колонки» — как на макете: Описание · Исполнитель · Участники.</p>'
+                    + '<label class="pd-check"><input type="checkbox" id="el-show-assignee"'
+                    + (p.showAssignee === false ? '' : ' checked') + '/> Колонка исполнителя</label>'
+                    + '<label class="pd-check"><input type="checkbox" id="el-show-people"'
+                    + (p.showPeople === false ? '' : ' checked') + '/> Колонка участников</label>'
+                    + '<label class="pd-check"><input type="checkbox" id="el-show-attachments"'
+                    + (p.showAttachments === false ? '' : ' checked') + '/> Вложения под описанием</label>'
+                    + '<label class="pd-check"><input type="checkbox" id="el-show-meta"'
+                    + (p.showMeta === false ? '' : ' checked') + '/> Мета-поля (статус, тип…)</label>'
+                    + field('Заголовок описания',
+                        '<input class="pd-input" id="el-desc-title" value="'
+                        + esc(p.descTitle || 'Описание') + '"/>')
+                    + field('Заголовок исполнителя',
+                        '<input class="pd-input" id="el-assignee-title" value="'
+                        + esc(p.assigneeTitle || 'Исполнитель') + '"/>')
+                    + field('Заголовок участников',
+                        '<input class="pd-input" id="el-people-title" value="'
+                        + esc(p.peopleTitle || 'Участники') + '"/>')
+                    + field('Роль исполнителя (подпись)',
+                        '<input class="pd-input" id="el-assignee-role" value="'
+                        + esc(p.assigneeRole || '') + '" placeholder="Специалист IT-поддержки"/>')
+                    + colorField('Цвет разделителей', 'el-divider-color',
+                        p.dividerColor || '#e2e8f0', '#e2e8f0')
+                    + colorField('Цвет заголовков колонок', 'el-col-title-color',
+                        p.columnTitleColor || '#0f172a', '#0f172a')
+                    + '<label class="pd-check"><input type="checkbox" id="el-auto"'
+                    + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>'
+                    + '<input type="hidden" id="el-layout" value="list"/>'
+                    + '<input type="hidden" id="el-cols" value="2"/>'
+                    + '<input type="hidden" id="el-gap" value="8"/>'
+                    + '<input type="hidden" id="el-tile-radius" value="0"/>'
+                    + '<input type="hidden" id="el-tile-bg" value=""/>'
+                    + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
+                    + '<input type="hidden" id="el-tile-border" value=""/>';
             } else if (el.type === 'createForm' || el.type === 'requestComments') {
                 var isComments = el.type === 'requestComments';
                 extraBody += ''
@@ -2934,9 +2980,10 @@
                 : (isList ? 'Список'
                     : (el.type === 'createForm' ? 'Форма'
                         : (el.type === 'requestComments' ? 'Комментарии'
-                            : (el.type === 'navButton' ? 'Меню'
-                                : (el.type === 'typeList' ? 'Типы'
-                                    : (el.type === 'slaBlock' ? 'SLA' : 'Тип блока'))))));
+                            : (el.type === 'requestBody' ? 'Детали заявки'
+                                : (el.type === 'navButton' ? 'Меню'
+                                    : (el.type === 'typeList' ? 'Типы'
+                                        : (el.type === 'slaBlock' ? 'SLA' : 'Тип блока')))))));
             var hasTypeExtras = !!(extraBody && (
                 extraBody.indexOf('pd-field') >= 0
                 || extraBody.indexOf('pd-seg') >= 0
@@ -3551,6 +3598,40 @@
                 if (groupGfrom) el.props.groupTabActiveGradientFrom = groupGfrom.value;
                 var groupGto = document.getElementById('el-group-gto');
                 if (groupGto) el.props.groupTabActiveGradientTo = groupGto.value;
+            }
+            if (el.type === 'requestBody') {
+                var detailsLayoutEl = document.getElementById('el-details-layout');
+                if (detailsLayoutEl) {
+                    el.props.detailsLayout = detailsLayoutEl.value === 'columns' ? 'columns' : 'stack';
+                }
+                var showAssigneeEl = document.getElementById('el-show-assignee');
+                if (showAssigneeEl && showAssigneeEl.type === 'checkbox') {
+                    el.props.showAssignee = showAssigneeEl.checked;
+                }
+                var showPeopleEl = document.getElementById('el-show-people');
+                if (showPeopleEl && showPeopleEl.type === 'checkbox') {
+                    el.props.showPeople = showPeopleEl.checked;
+                }
+                var showAttachmentsEl = document.getElementById('el-show-attachments');
+                if (showAttachmentsEl && showAttachmentsEl.type === 'checkbox') {
+                    el.props.showAttachments = showAttachmentsEl.checked;
+                }
+                var showMetaEl = document.getElementById('el-show-meta');
+                if (showMetaEl && showMetaEl.type === 'checkbox') {
+                    el.props.showMeta = showMetaEl.checked;
+                }
+                var descTitleEl = document.getElementById('el-desc-title');
+                if (descTitleEl) el.props.descTitle = descTitleEl.value || 'Описание';
+                var assigneeTitleEl = document.getElementById('el-assignee-title');
+                if (assigneeTitleEl) el.props.assigneeTitle = assigneeTitleEl.value || 'Исполнитель';
+                var peopleTitleEl = document.getElementById('el-people-title');
+                if (peopleTitleEl) el.props.peopleTitle = peopleTitleEl.value || 'Участники';
+                var assigneeRoleEl = document.getElementById('el-assignee-role');
+                if (assigneeRoleEl) el.props.assigneeRole = assigneeRoleEl.value || '';
+                var dividerColorEl = document.getElementById('el-divider-color');
+                if (dividerColorEl) el.props.dividerColor = dividerColorEl.value;
+                var colTitleColorEl = document.getElementById('el-col-title-color');
+                if (colTitleColorEl) el.props.columnTitleColor = colTitleColorEl.value;
             }
             if (el.type === 'createForm' || el.type === 'requestComments') {
                 var fieldGap = document.getElementById('el-field-gap');

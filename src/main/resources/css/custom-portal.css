@@ -587,6 +587,21 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     border-top: 1px solid rgba(16, 42, 51, 0.08);
 }
 
+.cp-participants-compact,
+.cp-detail-columns .cp-participants-compact {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
+.cp-participant-list-compact .cp-participant-row {
+    justify-content: flex-start;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+}
+
 .cp-participant-list {
     display: grid;
     gap: 0.45rem;

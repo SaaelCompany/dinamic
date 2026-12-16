@@ -911,7 +911,20 @@
             locked: false,
             hidden: false,
             name: 'Описание заявки',
-            props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true }
+            props: {
+                background: '#ffffff',
+                borderRadius: 18,
+                padding: 16,
+                autoHeight: true,
+                detailsLayout: 'columns',
+                showAssignee: true,
+                showPeople: true,
+                showAttachments: true,
+                showMeta: true,
+                descTitle: 'Описание',
+                assigneeTitle: 'Исполнитель',
+                peopleTitle: 'Участники'
+            }
         }]);
         return layout;
     }
@@ -2078,26 +2091,106 @@
         return sampleSlaFallbackHtml(previewBlock.variant, themeClass) + hint;
     }
 
-    function sampleRequestDetailsHtml(issueKey, summary) {
+    function requestDetailsLayoutOf(props) {
+        props = props || {};
+        return props.detailsLayout === 'columns' ? 'columns' : 'stack';
+    }
+
+    function requestBodyHostStyle(props) {
+        props = props || {};
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        if (props.autoHeight !== false) {
+            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+        } else {
+            extra += 'height:100%;overflow:auto;';
+        }
+        if (props.columnGap != null && props.columnGap !== '') {
+            extra += '--pf-detail-gap:' + Number(props.columnGap) + 'px;';
+        }
+        if (props.dividerColor) {
+            extra += '--pf-detail-divider:' + props.dividerColor + ';';
+        }
+        if (props.columnTitleColor) {
+            extra += '--pf-detail-title:' + props.columnTitleColor + ';';
+        }
+        return styleFromProps(props, extra);
+    }
+
+    function sampleRequestDetailsHtml(issueKey, summary, props) {
+        props = props || {};
+        var layout = requestDetailsLayoutOf(props);
+        var descTitle = props.descTitle || 'Описание';
+        var assigneeTitle = props.assigneeTitle || 'Исполнитель';
+        var peopleTitle = props.peopleTitle || 'Участники';
+        var showAssignee = props.showAssignee !== false;
+        var showPeople = props.showPeople !== false;
+        var bodyText = summary
+            || 'Не открывается корпоративный портал. При входе появляется ошибка 500. '
+            + 'Нужна диагностика на стороне сервера приложений.';
+        if (layout === 'columns') {
+            return ''
+                + '<div class="cp-detail pf-preview-detail cp-detail-columns">'
+                +   '<p class="pd-hint" style="margin:0 0 0.65rem;font-size:11px;color:#64748b">'
+                +     'Пример карточки «Детали заявки» в 3 колонки — на портале подставятся живые данные.</p>'
+                +   '<div class="cp-detail-grid">'
+                +     '<section class="cp-detail-col cp-detail-col-desc">'
+                +       '<h3 class="cp-detail-col-title">' + esc(descTitle) + '</h3>'
+                +       '<div class="cp-request-body">' + esc(bodyText) + '</div>'
+                +       '<div class="cp-detail-attachments">'
+                +         '<span class="cp-detail-attach-label">Вложения: 1 файл</span>'
+                +         '<a class="cp-detail-attach-link" href="#">'
+                +           '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> Ошибка_500.png</a>'
+                +       '</div>'
+                +     '</section>'
+                +     (showAssignee
+                    ? ('<section class="cp-detail-col cp-detail-col-assignee">'
+                        + '<h3 class="cp-detail-col-title">' + esc(assigneeTitle) + '</h3>'
+                        + '<div class="cp-person-card">'
+                        +   '<div class="cp-person-card-head">'
+                        +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-lg" aria-hidden="true">А</span>'
+                        +     '<div class="cp-person-card-copy">'
+                        +       '<strong>Алексей Смирнов</strong>'
+                        +       '<span class="cp-person-role">Специалист IT-поддержки</span>'
+                        +     '</div>'
+                        +   '</div>'
+                        +   '<a class="cp-person-email" href="mailto:a.smirnov@example.com">'
+                        +     '<span aria-hidden="true">✉</span> a.smirnov@example.com</a>'
+                        + '</div></section>')
+                    : '')
+                +     (showPeople
+                    ? ('<section class="cp-detail-col cp-detail-col-people">'
+                        + '<h3 class="cp-detail-col-title">' + esc(peopleTitle) + '</h3>'
+                        + '<div class="cp-participant-list cp-participant-list-compact">'
+                        +   '<div class="cp-participant-row">'
+                        +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-sm" aria-hidden="true">И</span>'
+                        +     '<div class="cp-participant-copy"><strong>Иван Петров</strong>'
+                        +       '<span class="cp-person-role">Инициатор</span></div></div>'
+                        +   '<div class="cp-participant-row">'
+                        +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-sm" aria-hidden="true">М</span>'
+                        +     '<div class="cp-participant-copy"><strong>Мария Кузнецова</strong>'
+                        +       '<span class="cp-person-role">Наблюдатель</span></div></div>'
+                        + '</div>'
+                        + '<div class="cp-participant-add">'
+                        +   '<label class="cp-participant-add-label">Добавить участника</label>'
+                        +   '<input disabled placeholder="Начните вводить имя…"/>'
+                        + '</div></section>')
+                    : '')
+                +   '</div>'
+                + '</div>';
+        }
         return ''
             + '<div class="cp-detail pf-preview-detail">'
             +   '<p class="pd-hint" style="margin:0 0 0.65rem;font-size:11px;color:#64748b">'
             +     'Пример оформления карточки — на портале будут данные выбранной заявки.</p>'
-            +   '<dl>'
-            +     '<dt>Статус</dt><dd><span class="pf-preview-pill">Открыто</span></dd>'
-            +     '<dt>Автор</dt><dd>—</dd>'
-            +     '<dt>Исполнитель</dt><dd>Не назначен</dd>'
-            +     '<dt>Создано</dt><dd>—</dd>'
-            +     '<dt>Тип</dt><dd>Инцидент</dd>'
-            +     '<dt>Описание</dt><dd>'
-            +       esc(summary || 'Краткое описание заявки')
-            +     '</dd>'
-            +   '</dl>'
-            +   '<div class="cp-ah-request pf-preview-asset">'
-            +     '<h2 class="pf-section-title">Актив</h2>'
-            +     '<p class="pd-hint" style="font-size:12px;color:#64748b;margin:0">'
-            +       'Если к заявке привязан актив, он появится здесь.</p>'
+            +   '<div class="cp-attrs">'
+            +     '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
+            +       '<div class="cp-attr-value"><span class="pf-preview-pill">Открыто</span></div></div>'
+            +     '<div class="cp-attr-row"><div class="cp-attr-label">Исполнитель</div>'
+            +       '<div class="cp-attr-value">Не назначен</div></div>'
+            +     '<div class="cp-attr-row"><div class="cp-attr-label">Тип</div>'
+            +       '<div class="cp-attr-value">Инцидент</div></div>'
             +   '</div>'
+            +   '<div class="cp-request-body">' + esc(bodyText) + '</div>'
             +   '<div class="cp-participants">'
             +     '<h2 class="pf-section-title">Участники запроса</h2>'
             +     '<p class="pd-hint" style="font-size:12px;color:#64748b;margin:0 0 0.5rem">'
@@ -2123,8 +2216,8 @@
             + '</div>';
     }
 
-    function sampleRequestBodyHtml(issueKey, summary) {
-        return sampleRequestDetailsHtml(issueKey, summary) + sampleRequestCommentsHtml();
+    function sampleRequestBodyHtml(issueKey, summary, props) {
+        return sampleRequestDetailsHtml(issueKey, summary, props) + sampleRequestCommentsHtml();
     }
 
     function emptyHostHint(label) {
@@ -2688,11 +2781,13 @@
                 + (ctx.profileHtml || '') + '</div>';
         } else if (type === 'requestBody') {
             var details = ctx.detailsHtml;
-            if (details == null || details === '') {
+            if (ctx.previewDetails) {
+                details = sampleRequestDetailsHtml(ctx.issueKey, ctx.summary, props);
+            } else if (details == null || details === '') {
                 // Old layouts without a comments host still get the full bodyHtml.
                 details = ctx.hasRequestComments ? '' : (ctx.bodyHtml || '');
             }
-            inner = '<div class="pf-request-host pf-free-host" style="' + listHostStyle(props) + '">'
+            inner = '<div class="pf-request-host pf-free-host" style="' + requestBodyHostStyle(props) + '">'
                 + (details || emptyHostHint('Описание заявки')) + '</div>';
         } else if (type === 'requestComments') {
             var commentsInner = ctx.commentsHtml;
@@ -3120,6 +3215,7 @@
         sampleRequestCommentsHtml: sampleRequestCommentsHtml,
         sampleSlaPreviewHtml: sampleSlaPreviewHtml,
         sampleSlaMetrics: sampleSlaMetrics,
+        requestDetailsLayoutOf: requestDetailsLayoutOf,
         liveSendButtonHtml: liveSendButtonHtml,
         findPageElementProps: findPageElementProps,
         createHostStyle: createHostStyle,

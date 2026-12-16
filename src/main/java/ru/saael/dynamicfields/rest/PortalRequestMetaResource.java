@@ -122,6 +122,14 @@ public class PortalRequestMetaResource {
         node.put("name", subject.getName() == null ? "" : subject.getName());
         node.put("key", subject.getKey() == null ? "" : subject.getKey());
         node.put("displayName", subject.getDisplayName() == null ? subject.getName() : subject.getDisplayName());
+        try {
+            String email = subject.getEmailAddress();
+            if (email != null && !email.isEmpty()) {
+                node.put("emailAddress", email);
+            }
+        } catch (RuntimeException ignored) {
+            // Some user directories hide email for the viewer.
+        }
         ObjectNode avatars = MAPPER.createObjectNode();
         try {
             AvatarService avatarService = ComponentAccessor.getAvatarService();
