@@ -649,8 +649,22 @@
     function buildReqSearchControlHtml(props) {
         props = props || {};
         var ph = props.placeholder || props.text || 'Поиск запросов';
-        var style = styleFromProps(props,
-            'box-sizing:border-box;width:100%;height:100%;min-height:36px;');
+        var pad = props.padding != null && props.padding !== '' ? Number(props.padding) : 0;
+        if (isNaN(pad) || pad < 0) {
+            pad = 0;
+        }
+        // Keep readable horizontal inset even when designer padding is 0.
+        var padX = Math.max(pad, 12);
+        var styleProps = {};
+        var key;
+        for (key in props) {
+            if (props.hasOwnProperty(key) && key !== 'padding') {
+                styleProps[key] = props[key];
+            }
+        }
+        var style = styleFromProps(styleProps,
+            'box-sizing:border-box;width:100%;height:100%;min-height:36px;'
+            + 'padding:0 ' + padX + 'px;--pf-ctrl-pad-x:' + padX + 'px;');
         return '<input type="search" class="pf-req-search pf-req-control" data-req-search="1"'
             + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '" style="' + style + '"/>';
     }

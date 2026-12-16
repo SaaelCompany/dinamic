@@ -781,6 +781,16 @@ html {
     padding: 0 0.75rem;
 }
 
+.pf-req-control.pf-req-search,
+.pf-layer[data-el-type="reqSearch"] .pf-req-search {
+    height: 100%;
+    min-height: 36px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: max(0.75rem, var(--pf-ctrl-pad-x, 0.75rem));
+    padding-right: max(0.75rem, var(--pf-ctrl-pad-x, 0.75rem));
+}
+
 .pf-req-search:focus,
 .pf-req-filter:focus {
     border-color: var(--pf-accent-to, #0097D2);
