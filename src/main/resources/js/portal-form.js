@@ -1442,7 +1442,8 @@
                 userName: opts.userName,
                 userAvatarUrl: opts.userAvatarUrl,
                 heading: key,
-                bodyHtml: body
+                bodyHtml: body,
+                previewSla: !!opts.previewSla
             });
         }
         return shell({
@@ -1621,17 +1622,55 @@
             + '</form>';
     }
 
+    function sampleSlaPreviewHtml() {
+        return ''
+            + '<div class="psla-block psla-variant-portal psla-embed psla-theme-brand pf-preview-sla">'
+            +   '<div class="psla-body"><div class="psla-portal-list">'
+            +     '<div class="psla-portal-item psla-state-running">'
+            +       '<div class="psla-portal-top"><div class="psla-portal-name">Время до первого отклика</div>'
+            +         '<div class="psla-portal-timewrap"><span class="psla-time">1 ч. 59 мин.</span></div></div>'
+            +       '<div class="psla-portal-foot"><span class="psla-lozenge psla-badge psla-state-running">В срок</span></div>'
+            +     '</div>'
+            +     '<div class="psla-portal-item psla-state-breached">'
+            +       '<div class="psla-portal-top"><div class="psla-portal-name">Время до решения</div>'
+            +         '<div class="psla-portal-timewrap"><span class="psla-time">-1 н. 1 д.</span></div></div>'
+            +       '<div class="psla-portal-foot">'
+            +         '<span class="psla-lozenge psla-badge psla-state-breached">Срок прошёл</span>'
+            +         '<span class="psla-portal-due">1 декабря, 09:00</span></div>'
+            +     '</div>'
+            +   '</div></div>'
+            + '</div>'
+            + '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
+            + 'Пример: на портале видны только метрики, которые есть у этой заявки/проекта.</p>';
+    }
+
     function sampleRequestBodyHtml(issueKey, summary) {
         return ''
             + '<div class="cp-detail pf-preview-detail">'
-            +   '<div class="pf-preview-kicker">' + esc(issueKey || 'STP-1') + '</div>'
-            +   '<h2 class="pf-preview-summary">' + esc(summary || 'Пример заявки') + '</h2>'
             +   '<dl>'
             +     '<dt>Статус</dt><dd><span class="pf-preview-pill">Открыто</span></dd>'
-            +     '<dt>Тип</dt><dd>Инцидент</dd>'
             +     '<dt>Автор</dt><dd>admin</dd>'
-            +     '<dt>Описание</dt><dd>В кабинете 214 перестал печатать сетевой принтер. Нужна диагностика.</dd>'
+            +     '<dt>Исполнитель</dt><dd>Не назначен</dd>'
+            +     '<dt>Создано</dt><dd>16/12/2026 12:00</dd>'
+            +     '<dt>Тип</dt><dd>Инцидент</dd>'
+            +     '<dt>Описание</dt><dd>'
+            +       esc(summary || 'В кабинете 214 перестал печатать сетевой принтер. Нужна диагностика.')
+            +     '</dd>'
             +   '</dl>'
+            +   '<div class="cp-ah-request pf-preview-asset">'
+            +     '<h2 class="pf-section-title">Актив</h2>'
+            +     '<div class="cp-ah-card"><div class="cp-ah-card-copy">'
+            +       '<strong>GE MPT RMO-3</strong><span>Усть-Лабинск / ОЛД</span></div>'
+            +       '<span class="pf-preview-pill" style="background:#fff3bf;color:#172b4d">НА ОБСЛУЖИВАНИИ</span>'
+            +     '</div>'
+            +   '</div>'
+            +   '<div class="cp-participants">'
+            +     '<h2 class="pf-section-title">Участники запроса</h2>'
+            +     '<p class="pd-hint" style="font-size:12px;color:#64748b;margin:0 0 0.5rem">'
+            +       'Участники видят заявку и получают уведомления.</p>'
+            +     '<div class="cp-field"><label>Добавить участника</label>'
+            +       '<input disabled placeholder="Начните вводить имя…"/></div>'
+            +   '</div>'
             + '</div>'
             + '<div class="pf-comments pf-preview-comments">'
             +   '<h2 class="pf-section-title">Комментарии</h2>'
@@ -2127,8 +2166,10 @@
         } else if (type === 'homeSearch') {
             inner = buildHomeSearchControlHtml(props);
         } else if (type === 'slaBlock') {
+            var slaPreview = ctx.previewSla ? sampleSlaPreviewHtml() : '';
             inner = '<div class="cp-sla-host cp-sla-canvas pf-free-host" data-cp-sla-slot="canvas"'
-                + ' style="' + listHostStyle(props) + '" aria-live="polite"></div>';
+                + ' style="' + listHostStyle(props) + '" aria-live="polite">'
+                + slaPreview + '</div>';
         } else if (type === 'typeList') {
             var typeHtml = ctx.tilesHtml;
             if (!typeHtml && ctx.types) {
@@ -2367,6 +2408,67 @@
         return max;
     }
 
+    /**
+     * When a heading/text grows (long project title), push overlapping layers down
+     * so content does not stack on top of the next block.
+     */
+    function reflowFreeformLayers(board) {
+        if (!board || !board.querySelectorAll) {
+            return;
+        }
+        var nodes = board.querySelectorAll('.pf-layer');
+        var items = [];
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            var type = node.getAttribute('data-el-type') || '';
+            if (type === 'brand' || type === 'nav' || type === 'navButton') {
+                continue;
+            }
+            if (node.getAttribute('data-sla-empty') === '1') {
+                continue;
+            }
+            var style = window.getComputedStyle ? window.getComputedStyle(node) : null;
+            if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+                continue;
+            }
+            var top = parseFloat(node.style.top);
+            if (isNaN(top)) {
+                top = node.offsetTop || 0;
+            }
+            var left = parseFloat(node.style.left);
+            if (isNaN(left)) {
+                left = node.offsetLeft || 0;
+            }
+            var height = Math.max(node.offsetHeight || 0, node.scrollHeight || 0);
+            var width = node.offsetWidth || 0;
+            if (height <= 0 || width <= 0) {
+                continue;
+            }
+            items.push({ node: node, top: top, left: left, height: height, width: width });
+        }
+        items.sort(function (a, b) {
+            return a.top - b.top || a.left - b.left;
+        });
+        var gap = 14;
+        var j;
+        for (j = 1; j < items.length; j++) {
+            var prev = items[j - 1];
+            var cur = items[j];
+            var overlapX = !(cur.left >= prev.left + prev.width - 12
+                || prev.left >= cur.left + cur.width - 12);
+            if (!overlapX) {
+                continue;
+            }
+            var prevBottom = prev.top + prev.height;
+            if (cur.top < prevBottom + gap) {
+                var nextTop = prevBottom + gap;
+                cur.node.style.top = nextTop + 'px';
+                cur.top = nextTop;
+            }
+        }
+    }
+
     /** Grow white board so every page's content stays inside the card. */
     function fitFreeformBoard(root) {
         if (fitBoardBusy) {
@@ -2386,6 +2488,7 @@
                         && board.getAttribute('data-force-fit') !== '1') {
                     continue;
                 }
+                reflowFreeformLayers(board);
                 var max = boardContentBottom(board);
                 if (max <= 0) {
                     continue;
@@ -2536,6 +2639,8 @@
         renderRequest: renderRequest,
         sampleCreateFieldsHtml: sampleCreateFieldsHtml,
         sampleRequestBodyHtml: sampleRequestBodyHtml,
+        sampleSlaPreviewHtml: sampleSlaPreviewHtml,
+        reflowFreeformLayers: reflowFreeformLayers,
         // legacy single-form render kept for demos
         render: function (config, opts) {
             opts = opts || {};

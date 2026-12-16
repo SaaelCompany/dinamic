@@ -1306,7 +1306,9 @@
             }
             return ''
                 + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
-                + 'Один вид SLA для всех проектов. Блок на холсте «Карточка заявки» задаёт место.</p>'
+                + 'Встроено в этот плагин (отдельный SLA-плагин не нужен). Один вид для всех проектов: '
+                + 'на заявке показываются только те метрики, которые у неё есть '
+                + '(если нет «времени до решения» — карточка просто не появится).</p>'
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-enabled"'
                     + (slaUi.layout && slaUi.layout.enabled ? ' checked' : '') 
                     + '/> Показывать клиентам</label>'
@@ -1822,6 +1824,7 @@
                 return window.PortalForm.renderRequest({
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     issueKey: 'STP-1', summary: 'Не печатает принтер',
+                    previewSla: true,
                     bodyHtml: window.PortalForm.sampleRequestBodyHtml
                         ? window.PortalForm.sampleRequestBodyHtml('STP-1', 'Не печатает принтер')
                         : '<div class="cp-detail"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'

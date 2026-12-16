@@ -159,8 +159,10 @@
 
     <web-resource key="portal-designer-resources" name="Custom portal form constructor resources">
         <dependency>com.atlassian.auiplugin:ajs</dependency>
-        <!-- Same HTML-form markup/CSS as the live portal -->
+        <!-- Same markup/CSS as the live portal so preview matches production -->
         <resource type="download" name="portal-form.css" location="/css/portal-form.css"/>
+        <resource type="download" name="custom-portal.css" location="/css/custom-portal.css"/>
+        <resource type="download" name="portal-sla.css" location="/css/portal-sla.css"/>
         <resource type="download" name="portal-form.js" location="/js/portal-form.js"/>
         <resource type="download" name="portal-designer.js" location="/js/portal-designer.js"/>
         <resource type="download" name="portal-designer.css" location="/css/portal-designer.css"/>

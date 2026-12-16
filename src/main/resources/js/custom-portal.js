@@ -1420,7 +1420,12 @@
                     hideWhenEmpty: true
                 });
             } else if (block.zone === 'in-details' || host.getAttribute('data-cp-sla-slot') === 'canvas') {
-                renderBlock = cloneSlaBlock(block, { collapsed: false });
+                // Hide empty metric slots so projects without "time to resolution"
+                // do not show blank SLA cards.
+                renderBlock = cloneSlaBlock(block, {
+                    collapsed: false,
+                    hideWhenEmpty: block.hideWhenEmpty !== false
+                });
             }
             var onCanvas = host.getAttribute('data-cp-sla-slot') === 'canvas';
             var mount = document.createElement('div');
