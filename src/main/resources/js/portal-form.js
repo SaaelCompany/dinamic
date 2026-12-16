@@ -1302,15 +1302,60 @@
 
 
 
+    function clampAlpha(value, fallback) {
+        var n = Number(value);
+        if (isNaN(n)) {
+            n = fallback == null ? 100 : Number(fallback);
+        }
+        if (n < 0) {
+            return 0;
+        }
+        if (n > 100) {
+            return 100;
+        }
+        return n;
+    }
+
+    /** Hex/#rgb/#rrggbb/rgb() → rgba(..., a). Leaves gradients and unknowns untouched. */
+    function colorWithAlpha(color, alpha01) {
+        var raw = String(color == null ? '' : color).trim();
+        if (!raw || alpha01 == null || alpha01 >= 0.999) {
+            return raw;
+        }
+        if (alpha01 <= 0) {
+            return 'rgba(0,0,0,0)';
+        }
+        var a = Math.round(alpha01 * 1000) / 1000;
+        var hex = raw.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+        if (hex) {
+            var h = hex[1];
+            if (h.length === 3) {
+                h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+            }
+            return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16)
+                + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')';
+        }
+        var rgb = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+        if (rgb) {
+            return 'rgba(' + rgb[1] + ',' + rgb[2] + ',' + rgb[3] + ',' + a + ')';
+        }
+        return raw;
+    }
+
     function resolveBackground(props) {
         props = props || {};
+        var alpha = clampAlpha(props.bgAlpha, 100) / 100;
         if (props.useGradient) {
             var angle = props.gradientAngle != null ? props.gradientAngle : 135;
-            var from = props.gradientFrom || props.background || '#0047BB';
-            var to = props.gradientTo || '#0097D2';
+            var from = colorWithAlpha(props.gradientFrom || props.background || '#0047BB', alpha);
+            var to = colorWithAlpha(props.gradientTo || '#0097D2', alpha);
             return 'linear-gradient(' + angle + 'deg, ' + from + ', ' + to + ')';
         }
-        return props.background || '';
+        var bg = props.background || '';
+        if (!bg) {
+            return '';
+        }
+        return colorWithAlpha(bg, alpha);
     }
 
     function resolveBorder(props) {
@@ -1342,7 +1387,8 @@
         if (props.padding != null && props.padding !== '') {
             parts.push('padding:' + Number(props.padding) + 'px');
         }
-        if (props.opacity != null && props.opacity !== 1) parts.push('opacity:' + props.opacity);
+        // Opacity is applied on the layer wrapper (see renderElement) so text and
+        // children stay controllable via bgAlpha separately.
         if (props.lineHeight) parts.push('line-height:' + props.lineHeight);
         var border = resolveBorder(props);
         if (border) parts.push('border:' + border);
@@ -1597,7 +1643,8 @@
     function styledTile(href, title, lead, iconUrl, letter, tileProps, fallbackUrl) {
         tileProps = tileProps || {};
         var radius = tileProps.tileRadius != null ? tileProps.tileRadius : 16;
-        var bg = tileProps.tileBg || '#ffffff';
+        var bg = colorWithAlpha(tileProps.tileBg || '#ffffff',
+            clampAlpha(tileProps.tileBgAlpha, 100) / 100);
         var border = tileProps.tileBorder || '1px solid #e2e8f0';
         return ''
             + '<a class="' + tileClass(tileProps.layout) + '" href="' + esc(href) + '" style="'
@@ -1869,6 +1916,15 @@
         } else {
             box += 'height:' + Number(el.h || 40) + 'px;';
         }
+        var layerOpacity = props.opacity != null && props.opacity !== ''
+            ? Number(props.opacity)
+            : 1;
+        if (!isNaN(layerOpacity) && layerOpacity < 0.999) {
+            if (layerOpacity < 0) {
+                layerOpacity = 0;
+            }
+            box += 'opacity:' + layerOpacity + ';';
+        }
         return '<div class="pf-layer" data-el-id="' + esc(el.id) + '" data-el-type="' + esc(type)
             + '" data-auto-height="' + (autoH ? '1' : '0') + '" style="' + box + '">' + inner + '</div>';
     }
@@ -1900,12 +1956,19 @@
         if (autoBoard) {
             boardH = Math.max(boardH, bottom);
         }
+        var boardAlpha = clampAlpha(layout && layout.boardBgAlpha, 100) / 100;
         var boardBg = (layout && layout.boardBackground) || p.cardBg || '#ffffff';
         if (layout && layout.boardUseGradient) {
             boardBg = 'linear-gradient(' + (layout.boardGradientAngle || 160) + 'deg, '
-                + (layout.boardGradientFrom || '#ffffff') + ', ' + (layout.boardGradientTo || '#f0f5fc') + ')';
+                + colorWithAlpha(layout.boardGradientFrom || '#ffffff', boardAlpha) + ', '
+                + colorWithAlpha(layout.boardGradientTo || '#f0f5fc', boardAlpha) + ')';
+        } else {
+            boardBg = colorWithAlpha(boardBg, boardAlpha);
         }
         var boardRadius = (layout && layout.boardRadius != null) ? layout.boardRadius : (p.cardRadius || 28);
+        var boardShadow = boardAlpha < 0.15
+            ? 'none'
+            : '0 18px 50px rgba(15,23,42,' + (0.08 * boardAlpha) + ')';
         ensureCustomCss(p);
         var stageStyle = portalStyleVars(p);
         if (p.pageBg) {
@@ -1914,7 +1977,7 @@
         var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
             + '<div class="pf-container pf-free-board" data-pf-board="1" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
             + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
-            + 'border-radius:' + Number(boardRadius) + 'px;box-shadow:0 18px 50px rgba(15,23,42,0.08);'
+            + 'border-radius:' + Number(boardRadius) + 'px;box-shadow:' + boardShadow + ';'
             + 'overflow:visible;padding-bottom:24px;">';
         var i;
         var sorted = els.slice().sort(function (a, b) {

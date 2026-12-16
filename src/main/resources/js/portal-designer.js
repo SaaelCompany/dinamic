@@ -831,6 +831,8 @@
                     + '/> Подстраивать высоту автоматически</label>'
                 + sliderField('Скругление карточки', 'pf-board-radius', 0, 48, boardRadius, 'px')
                 + colorField('Цвет карточки', 'pf-board-bg', boardBg, '#ffffff')
+                + sliderField('Прозрачность карточки', 'pf-board-bg-alpha', 0, 100,
+                    layout.boardBgAlpha != null ? layout.boardBgAlpha : 100, '%')
                 + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
                     + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент карточки</label>'
                 + '<div class="pd-row pd-row-2">'
@@ -1296,6 +1298,11 @@
             layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
             layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
             layout.boardBackground = document.getElementById('pf-board-bg').value;
+            var boardAlphaEl = document.getElementById('pf-board-bg-alpha');
+            if (boardAlphaEl) {
+                var boardAlpha = Number(boardAlphaEl.value);
+                layout.boardBgAlpha = isNaN(boardAlpha) ? 100 : Math.max(0, Math.min(100, boardAlpha));
+            }
             layout.boardUseGradient = document.getElementById('pf-board-grad').checked;
             layout.boardGradientFrom = document.getElementById('pf-board-gfrom').value;
             layout.boardGradientTo = document.getElementById('pf-board-gto').value;
@@ -1783,6 +1790,19 @@
             var borderParts = parseBorderParts(p);
             var bgVal = p.background || '';
             var bgColorVal = /^#[0-9a-fA-F]{6}$/.test(bgVal) ? bgVal : '#ffffff';
+            var opacityPct = 100;
+            if (p.opacity != null && p.opacity !== '') {
+                var opN = Number(p.opacity);
+                if (!isNaN(opN)) {
+                    opacityPct = opN > 1 ? Math.round(opN) : Math.round(opN * 100);
+                }
+            }
+            if (opacityPct < 0) opacityPct = 0;
+            if (opacityPct > 100) opacityPct = 100;
+            var bgAlphaPct = p.bgAlpha != null && p.bgAlpha !== '' ? Number(p.bgAlpha) : 100;
+            if (isNaN(bgAlphaPct)) bgAlphaPct = 100;
+            if (bgAlphaPct < 0) bgAlphaPct = 0;
+            if (bgAlphaPct > 100) bgAlphaPct = 100;
             var fillBody = ''
                 + visualNumber(isBtn ? 'Скругление кнопки' : 'Скругление', 'el-radius', 0, 40, radiusVal, 'px', [
                         { v: 0, label: 'Прямой', range: 0 },
@@ -1793,6 +1813,8 @@
                 + sliderField('Внутренний отступ', 'el-pad', 0, 40, padVal, 'px')
                 + colorField('Цвет фона', 'el-bg', bgVal || bgColorVal, bgColorVal)
                 + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
+                + sliderField('Прозрачность фона', 'el-bg-alpha', 0, 100, bgAlphaPct, '%')
+                + sliderField('Прозрачность блока', 'el-opacity', 0, 100, opacityPct, '%')
                 + visualNumber('Обводка', 'el-bw', 0, 8, borderParts.width, 'px', [
                     { v: 0, label: 'Нет' },
                     { v: 1, label: 'Тонкая' },
@@ -2067,6 +2089,8 @@
                             { v: 24, label: 'Очень круглый' }
                         ])
                     + colorField('Фон плитки', 'el-tile-bg', p.tileBg || '#ffffff', '#ffffff')
+                    + sliderField('Прозрачность плитки', 'el-tile-bg-alpha', 0, 100,
+                        p.tileBgAlpha != null ? p.tileBgAlpha : 100, '%')
                     + '<input type="hidden" id="el-tile-border" value="'
                     + esc(p.tileBorder || '1px solid #e2e8f0') + '"/>'
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
@@ -2078,6 +2102,8 @@
                     + '<input type="hidden" id="el-gap" value="' + esc(p.tileGap != null ? p.tileGap : 10) + '"/>'
                     + '<input type="hidden" id="el-tile-radius" value="' + esc(p.tileRadius != null ? p.tileRadius : 16) + '"/>'
                     + '<input type="hidden" id="el-tile-bg" value="' + esc(p.tileBg || '#ffffff') + '"/>'
+                    + '<input type="hidden" id="el-tile-bg-alpha" value="'
+                    + esc(p.tileBgAlpha != null ? p.tileBgAlpha : 100) + '"/>'
                     + '<input type="hidden" id="el-tile-border" value="' + esc(p.tileBorder || '') + '"/>'
                     + '<input type="hidden" id="el-auto" value="1"/>';
             }
@@ -2415,6 +2441,18 @@
                 if (isNaN(el.props.padding)) el.props.padding = 0;
             }
             el.props.background = document.getElementById('el-bg').value;
+            var bgAlphaEl = document.getElementById('el-bg-alpha');
+            if (bgAlphaEl) {
+                var bgAlpha = Number(bgAlphaEl.value);
+                el.props.bgAlpha = isNaN(bgAlpha) ? 100 : Math.max(0, Math.min(100, bgAlpha));
+            }
+            var opacityEl = document.getElementById('el-opacity');
+            if (opacityEl) {
+                var opacityPctVal = Number(opacityEl.value);
+                if (isNaN(opacityPctVal)) opacityPctVal = 100;
+                opacityPctVal = Math.max(0, Math.min(100, opacityPctVal));
+                el.props.opacity = Math.round(opacityPctVal) / 100;
+            }
             var bw = document.getElementById('el-bw');
             var bs = document.getElementById('el-bs');
             var bc = document.getElementById('el-bc');
@@ -2479,6 +2517,11 @@
             var tb = document.getElementById('el-tile-bg');
             if (tb && el.type !== 'requestList') {
                 el.props.tileBg = tb.value;
+            }
+            var tba = document.getElementById('el-tile-bg-alpha');
+            if (tba && el.type !== 'requestList') {
+                var tileAlpha = Number(tba.value);
+                el.props.tileBgAlpha = isNaN(tileAlpha) ? 100 : Math.max(0, Math.min(100, tileAlpha));
             }
             var tborder = document.getElementById('el-tile-border');
             if (tborder && el.type !== 'requestList') {
