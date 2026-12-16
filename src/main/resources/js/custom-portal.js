@@ -1418,6 +1418,8 @@
             paintSlaHost(host, model, false);
             reflowArtboardOverlaps();
             armSlaTimers(issueKey, model);
+            refitPortalBoard();
+            setTimeout(refitPortalBoard, 50);
         });
     }
 
@@ -5368,6 +5370,322 @@
         });
     }
 
+    function loadRequestMeta(issueKey, done) {
+        getJson(api('/rest/dynamic-fields/1.0/portal-request/'
+            + encodeURIComponent(issueKey) + '/meta'), function (status, text) {
+            if (status < 200 || status >= 300) {
+                done(null);
+                return;
+            }
+            try {
+                done(JSON.parse(text) || null);
+            } catch (e) {
+                done(null);
+            }
+        });
+    }
+
+    function personHtml(user, fallbackLabel) {
+        if (!user) {
+            return escapeHtml(fallbackLabel || '—');
+        }
+        var label = user.displayName || user.name || fallbackLabel || 'Пользователь';
+        return '<span class="cp-person">'
+            + avatarHtml(authorAvatarUrl(user), label, 'cp-avatar-inline')
+            + '<span>' + escapeHtml(label) + '</span></span>';
+    }
+
+    function participantsSectionHtml(issueKey) {
+        return ''
+            + '<section class="cp-participants" data-issue-key="' + escapeHtml(issueKey) + '">'
+            +   '<h2 class="pf-section-title">Участники запроса</h2>'
+            +   '<div class="cp-participant-list" id="cp-participant-list">'
+            +     '<p class="cp-empty">Загрузка…</p>'
+            +   '</div>'
+            +   '<div class="cp-participant-add">'
+            +     '<label class="cp-participant-add-label" for="cp-participant-input">Добавить участника</label>'
+            +     '<div class="cp-picker" data-picker="user" data-participant-add="1">'
+            +       '<input id="cp-participant-input" class="cp-picker-input" type="text"'
+            +       ' placeholder="Имя или логин" autocomplete="off"/>'
+            +       '<div class="cp-picker-results" hidden></div>'
+            +       '<div class="cp-picker-chips" hidden></div>'
+            +     '</div>'
+            +     '<div class="cp-participant-status" id="cp-participant-status" hidden></div>'
+            +   '</div>'
+            + '</section>';
+    }
+
+    function participantUserKey(user) {
+        if (!user) {
+            return '';
+        }
+        return String(user.name || user.key || user.accountId || '');
+    }
+
+    function renderParticipantList(users) {
+        var list = document.getElementById('cp-participant-list');
+        if (!list) {
+            return;
+        }
+        if (!users || !users.length) {
+            list.innerHTML = '<p class="cp-empty">Пока только автор заявки. Добавьте коллег, чтобы они видели запрос.</p>';
+            return;
+        }
+        var html = '';
+        var i;
+        for (i = 0; i < users.length; i++) {
+            var u = users[i] || {};
+            var key = participantUserKey(u);
+            var label = u.displayName || u.name || key || 'Участник';
+            html += '<div class="cp-participant-row" data-username="' + escapeHtml(key) + '">'
+                + personHtml(u, label)
+                + (key
+                    ? '<button type="button" class="cp-participant-remove" data-username="'
+                        + escapeHtml(key) + '" title="Удалить">×</button>'
+                    : '')
+                + '</div>';
+        }
+        list.innerHTML = html;
+    }
+
+    function setParticipantStatus(message, isError) {
+        var el = document.getElementById('cp-participant-status');
+        if (!el) {
+            return;
+        }
+        if (!message) {
+            el.hidden = true;
+            el.textContent = '';
+            el.className = 'cp-participant-status';
+            return;
+        }
+        el.hidden = false;
+        el.textContent = message;
+        el.className = 'cp-participant-status' + (isError ? ' is-error' : '');
+    }
+
+    function loadRequestParticipants(issueKey, done) {
+        getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/participant'),
+            function (status, text) {
+                var values = [];
+                if (status >= 200 && status < 300) {
+                    try {
+                        values = pageValues(JSON.parse(text));
+                    } catch (e) {
+                        values = [];
+                    }
+                }
+                if (typeof done === 'function') {
+                    done(status, values);
+                }
+            });
+    }
+
+    function wireRequestParticipants(issueKey) {
+        var root = document.querySelector('.cp-participants[data-issue-key="'
+            + String(issueKey || '').replace(/"/g, '') + '"]');
+        if (!root || root.getAttribute('data-wired') === '1') {
+            return;
+        }
+        root.setAttribute('data-wired', '1');
+        var picker = root.querySelector('.cp-picker[data-participant-add="1"]');
+        var input = picker && picker.querySelector('.cp-picker-input');
+        var results = picker && picker.querySelector('.cp-picker-results');
+
+        function refresh() {
+            loadRequestParticipants(issueKey, function (status, values) {
+                if (status < 200 || status >= 300) {
+                    renderParticipantList([]);
+                    if (status !== 404) {
+                        setParticipantStatus('Не удалось загрузить участников (' + status + ')', true);
+                    }
+                    refitPortalBoard();
+                    return;
+                }
+                setParticipantStatus('', false);
+                renderParticipantList(values);
+                refitPortalBoard();
+            });
+        }
+
+        function addUser(username, label) {
+            if (!username) {
+                return;
+            }
+            setParticipantStatus('Добавление…', false);
+            sendJson('POST',
+                api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/participant'),
+                { usernames: [username] },
+                function (status) {
+                    if (status >= 200 && status < 300) {
+                        setParticipantStatus(label ? ('Добавлен: ' + label) : 'Участник добавлен', false);
+                        if (input) {
+                            input.value = '';
+                        }
+                        if (results) {
+                            results.hidden = true;
+                            results.innerHTML = '';
+                        }
+                        refresh();
+                        return;
+                    }
+                    setParticipantStatus('Не удалось добавить участника (' + status + ')', true);
+                });
+        }
+
+        function removeUser(username) {
+            if (!username) {
+                return;
+            }
+            setParticipantStatus('Удаление…', false);
+            sendJson('DELETE',
+                api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey) + '/participant'),
+                { usernames: [username] },
+                function (status) {
+                    if (status >= 200 && status < 300) {
+                        setParticipantStatus('Участник удалён', false);
+                        refresh();
+                        return;
+                    }
+                    setParticipantStatus('Не удалось удалить участника (' + status + ')', true);
+                });
+        }
+
+        root.addEventListener('click', function (evt) {
+            var btn = evt.target.closest ? evt.target.closest('.cp-participant-remove') : null;
+            if (btn) {
+                evt.preventDefault();
+                removeUser(btn.getAttribute('data-username') || '');
+            }
+        });
+
+        if (picker && input && results) {
+            var timer = null;
+            var seq = 0;
+
+            function hideResults() {
+                results.hidden = true;
+                results.innerHTML = '';
+            }
+
+            function showResults(items) {
+                results.innerHTML = '';
+                if (!items || !items.length) {
+                    results.innerHTML = '<div class="cp-picker-empty">Ничего не найдено</div>';
+                    results.hidden = false;
+                    return;
+                }
+                var i;
+                for (i = 0; i < items.length; i++) {
+                    (function (item) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'cp-picker-option';
+                        btn.setAttribute('data-value', item.value);
+                        btn.appendChild(document.createTextNode(item.label));
+                        btn.addEventListener('click', function (evt) {
+                            evt.preventDefault();
+                            addUser(item.value, item.label);
+                            hideResults();
+                        });
+                        results.appendChild(btn);
+                    })(items[i]);
+                }
+                results.hidden = false;
+            }
+
+            function searchUsers(query) {
+                var my = ++seq;
+                getJson(api('/rest/api/2/user/picker?query=' + encodeURIComponent(query) + '&maxResults=8'),
+                    function (st, tx) {
+                        if (my !== seq) {
+                            return;
+                        }
+                        var mapped = [];
+                        if (st >= 200 && st < 300) {
+                            try {
+                                var body = JSON.parse(tx) || {};
+                                mapped = (body.users || []).map(function (u) {
+                                    return {
+                                        value: u.name || u.key || '',
+                                        label: (u.displayName || u.name || '')
+                                            + (u.emailAddress ? ' (' + u.emailAddress + ')' : '')
+                                    };
+                                }).filter(function (x) { return x.value; });
+                            } catch (e) {
+                                mapped = [];
+                            }
+                        }
+                        if (mapped.length) {
+                            showResults(mapped);
+                            return;
+                        }
+                        getJson(api('/rest/api/2/user/search?username=' + encodeURIComponent(query)
+                            + '&maxResults=8'), function (st2, tx2) {
+                            if (my !== seq) {
+                                return;
+                            }
+                            var list = [];
+                            if (st2 >= 200 && st2 < 300) {
+                                try {
+                                    list = JSON.parse(tx2) || [];
+                                } catch (e2) {
+                                    list = [];
+                                }
+                            }
+                            showResults((list || []).map(function (u) {
+                                return {
+                                    value: u.name || u.key || '',
+                                    label: (u.displayName || u.name || '')
+                                        + (u.emailAddress ? ' (' + u.emailAddress + ')' : '')
+                                };
+                            }).filter(function (x) { return x.value; }));
+                        });
+                    });
+            }
+
+            input.addEventListener('input', function () {
+                var q = trim(input.value);
+                if (timer) {
+                    clearTimeout(timer);
+                }
+                if (q.length < 2) {
+                    hideResults();
+                    return;
+                }
+                timer = setTimeout(function () {
+                    searchUsers(q);
+                }, 220);
+            });
+            input.addEventListener('keydown', function (evt) {
+                if (evt.key === 'Escape') {
+                    hideResults();
+                    return;
+                }
+                if (evt.key === 'Enter' || evt.keyCode === 13) {
+                    evt.preventDefault();
+                    var first = results.querySelector('.cp-picker-option');
+                    if (first && !results.hidden) {
+                        addUser(first.getAttribute('data-value') || '', first.textContent || '');
+                        hideResults();
+                        return;
+                    }
+                    var q = trim(input.value);
+                    if (q) {
+                        addUser(q, q);
+                    }
+                }
+            });
+            document.addEventListener('click', function (evt) {
+                if (!picker.contains(evt.target)) {
+                    hideResults();
+                }
+            });
+        }
+
+        refresh();
+    }
+
     function renderRequest(issueKey, seq) {
         loading('Загрузка заявки…');
         getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey)), function (status, text) {
@@ -5397,6 +5715,10 @@
                         rows = [];
                     }
                 }
+                loadRequestMeta(issueKey, function (meta) {
+                if (!isCurrentRoute(seq, 'request')) {
+                    return;
+                }
                 var title = requestTitle(item, issueKey);
                 var summaryText = requestSummaryText(item);
                 var descriptionText = requestDescriptionText(item);
@@ -5424,9 +5746,12 @@
                     var reporter = item.reporter || null;
                     if (reporter) {
                         var reporterLabel = reporter.displayName || reporter.name || 'Автор';
-                        pushAttr('Автор', '<span class="cp-person">'
-                            + avatarHtml(authorAvatarUrl(reporter), reporterLabel, 'cp-avatar-inline')
-                            + '<span>' + escapeHtml(reporterLabel) + '</span></span>');
+                        pushAttr('Автор', personHtml(reporter, reporterLabel));
+                    }
+                    if (meta && meta.assignee) {
+                        pushAttr('Исполнитель', personHtml(meta.assignee, 'Исполнитель'));
+                    } else {
+                        pushAttr('Исполнитель', '<span class="cp-meta">Не назначен</span>');
                     }
                     if (item.createdDate && item.createdDate.friendly) {
                         pushAttr('Создано', escapeHtml(item.createdDate.friendly));
@@ -5469,7 +5794,9 @@
                     if (descriptionText) {
                         details += '<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>';
                     }
+                    details += slaSlot('in-details');
                     details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
+                    details += participantsSectionHtml(issueKey);
                     loadIssueAttachments(issueKey, function (attachmentIndex) {
                         if (!isCurrentRoute(seq, 'request')) {
                             return;
@@ -5541,10 +5868,14 @@
                                     form.addEventListener('submit', onCommentSubmit);
                                 }
                                 paintRequestAssets(issueKey, item, assetIds);
+                                wireRequestParticipants(issueKey);
                                 loadRequestSla(issueKey, false);
+                                setTimeout(refitPortalBoard, 80);
+                                setTimeout(refitPortalBoard, 400);
                             });
                         });
                     });
+                });
                 });
             });
         });

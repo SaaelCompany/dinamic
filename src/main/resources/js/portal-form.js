@@ -1277,7 +1277,7 @@
             + '.cp-ah-list, .cp-ah-card, .cp-dd-panel, .cp-picker-results,'
             + '.cp-ah-mine, .cp-ah-mine-block, .asset-tree-portal-mine,'
             + '.pf-home-search-wrap, .pf-home-search-hits,'
-            + '.pf-comments, .cp-detail, .cp-attrs'
+            + '.pf-comments, .cp-detail, .cp-attrs, .cp-sla-host, .cp-participants'
         );
         for (i = 0; i < extra.length; i++) {
             consider(extra[i]);
