@@ -1345,6 +1345,23 @@
         return copy;
     }
 
+    function syncSlaFreeformLayer(host, visible) {
+        if (!host || !host.closest) {
+            return;
+        }
+        var layer = host.closest('.pf-layer[data-el-type="slaBlock"]');
+        if (!layer) {
+            return;
+        }
+        if (visible) {
+            layer.style.display = '';
+            layer.removeAttribute('data-sla-empty');
+        } else {
+            layer.style.display = 'none';
+            layer.setAttribute('data-sla-empty', '1');
+        }
+    }
+
     function paintSlaHost(host, model, dense) {
         if (!host) {
             return;
@@ -1352,6 +1369,7 @@
         if (!model || !model.enabled || !slaRenderAvailable()) {
             clear(host);
             host.style.display = 'none';
+            syncSlaFreeformLayer(host, false);
             return;
         }
         var blocks = model.blocks || [];
@@ -1398,7 +1416,9 @@
                 }
             }
         }
-        host.style.display = host.firstChild ? '' : 'none';
+        var hasContent = !!host.firstChild;
+        host.style.display = hasContent ? '' : 'none';
+        syncSlaFreeformLayer(host, hasContent);
     }
 
     function slaSlot(zone) {
@@ -5163,9 +5183,33 @@
         }
         var tabs = layout.querySelectorAll('[data-desk-group]');
         var panels = layout.querySelectorAll('[data-desk-group-panel]');
+        var typesHost = layout.querySelector('.pf-desk-types');
         if (!tabs.length) {
             return;
         }
+
+        function lockTypesHeight() {
+            if (!typesHost || !panels.length) {
+                return;
+            }
+            var max = 0;
+            var i;
+            var states = [];
+            for (i = 0; i < panels.length; i++) {
+                states.push(!!panels[i].hidden);
+                panels[i].hidden = false;
+            }
+            for (i = 0; i < panels.length; i++) {
+                max = Math.max(max, panels[i].offsetHeight || 0);
+            }
+            for (i = 0; i < panels.length; i++) {
+                panels[i].hidden = states[i];
+            }
+            if (max > 0) {
+                typesHost.style.minHeight = Math.ceil(max) + 'px';
+            }
+        }
+
         function activate(groupId) {
             var i;
             for (i = 0; i < tabs.length; i++) {
@@ -5182,7 +5226,7 @@
                 var panelId = panels[i].getAttribute('data-desk-group-panel') || '';
                 panels[i].hidden = panelId !== groupId;
             }
-            // Panels are CSS-stacked to the tallest height — skip refit to avoid page jump.
+            // Height is pre-locked to the tallest panel — no page jump, no empty CSS stack.
         }
         var t;
         for (t = 0; t < tabs.length; t++) {
@@ -5192,6 +5236,9 @@
                 });
             })(tabs[t]);
         }
+        lockTypesHeight();
+        setTimeout(lockTypesHeight, 80);
+        setTimeout(lockTypesHeight, 400);
     }
 
     function renderDesk(deskId, seq) {
@@ -6289,7 +6336,7 @@
                     if (descriptionText) {
                         details += '<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>';
                     }
-                    // Freeform slaBlock on the request page owns placement; keep a fallback slot.
+                    // Freeform slaBlock owns placement when present; otherwise use in-details slot.
                     var hasFreeSla = !!(layoutDoc && layoutDoc.pages && layoutDoc.pages.request
                         && layoutDoc.pages.request.elements
                         && (function (els) {
@@ -6303,10 +6350,6 @@
                         })(layoutDoc.pages.request.elements));
                     if (!hasFreeSla) {
                         details += slaSlot('in-details');
-                        details += slaSlot('after-details');
-                        details += slaSlot('after-title');
-                        details += slaSlot('before-comments');
-                        details += slaSlot('after-comments');
                     }
                     details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
                     details += participantsSectionHtml(issueKey);

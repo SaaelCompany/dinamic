@@ -169,9 +169,6 @@
             if (window.PortalForm.ensureHomeSearchElement) {
                 window.PortalForm.ensureHomeSearchElement(layout, portal);
             }
-            if (window.PortalForm.ensureSlaBlockElement) {
-                window.PortalForm.ensureSlaBlockElement(layout, portal);
-            }
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;
