@@ -1623,6 +1623,9 @@
             slaUi.dirty = true;
             slaUi.notice = '';
             slaUi.error = '';
+            if (pageId === 'request') {
+                renderCanvas();
+            }
         }
 
         function loadSlaProjects() {
@@ -1964,11 +1967,11 @@
                 },
                 {
                     issueKey: 'STP-2',
-                    summary: 'Что я просматриваю?',
+                    summary: 'Уведомление участнику',
                     currentStatus: { status: 'В процессе', statusCategory: 'INDETERMINATE' },
                     requestType: { id: '10', name: 'Инцидент' },
                     serviceDeskName: 'Служба технической поддержки',
-                    reporter: { displayName: 'admin' }
+                    reporter: { displayName: 'коллега', name: 'colleague' }
                 }
             ];
         }
@@ -2003,10 +2006,8 @@
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     deskId: String(desk.id), deskTitle: desk.projectName || 'Проект',
                     typeTitle: (typeList[0] && typeList[0].name) || 'Заявка',
-                    fieldsHtml: window.PortalForm.sampleCreateFieldsHtml
-                        ? window.PortalForm.sampleCreateFieldsHtml(p.submitLabel)
-                        : '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
-                            + '<input value="Пример" disabled/></div></div>'
+                    previewCreate: true,
+                    fieldsHtml: ''
                 });
             }
             if (pageId === 'requests') {
@@ -2028,16 +2029,20 @@
                 var sampleDetails = window.PortalForm.sampleRequestDetailsHtml
                     ? window.PortalForm.sampleRequestDetailsHtml('STP-1', 'Не печатает принтер')
                     : '<div class="cp-detail"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>';
-                var sampleComments = window.PortalForm.sampleRequestCommentsHtml
-                    ? window.PortalForm.sampleRequestCommentsHtml()
-                    : '';
+                var slaBlockCfg = null;
+                if (slaUi.layout && slaUi.layout.blocks && slaUi.layout.blocks[0]) {
+                    slaBlockCfg = slaUi.layout.blocks[0];
+                }
                 return window.PortalForm.renderRequest({
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     issueKey: 'STP-1', summary: 'Не печатает принтер',
                     previewSla: true,
+                    previewComments: true,
+                    slaBlock: slaBlockCfg,
+                    slaTheme: slaBlockCfg && slaBlockCfg.theme,
                     detailsHtml: sampleDetails,
-                    commentsHtml: sampleComments,
-                    bodyHtml: sampleDetails + sampleComments
+                    commentsHtml: '',
+                    bodyHtml: sampleDetails
                 });
             }
             return window.PortalForm.renderHome({
@@ -2381,7 +2386,7 @@
                 profileCard: 'Профиль', requestBody: 'Описание заявки',
                 requestComments: 'Комментарии', homeSearch: 'Поиск проектов',
                 slaBlock: 'SLA',
-                reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр автора',
+                reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр связи',
                 reqFilterType: 'Фильтр типа', reqSearch: 'Поиск заявок'
             };
 
@@ -2435,8 +2440,16 @@
 
             if (el.type === 'slaBlock') {
                 contentBody += ''
-                    + '<p class="pd-hint">Размер и место блока — на холсте. Вид SLA настраивается во вкладке «Портал».</p>'
-                    + '<button type="button" class="aui-button aui-button-compact" id="el-open-sla" style="width:100%">Открыть настройки SLA</button>';
+                    + '<p class="pd-hint">Размер и место блока — на холсте. Вариант/тема/время — во вкладке «Портал» → SLA (превью обновляется сразу).</p>'
+                    + '<button type="button" class="aui-button aui-button-compact" id="el-open-sla" style="width:100%">Открыть настройки SLA</button>'
+                    + sliderField('Скругление карточек SLA', 'el-sla-card-radius', 0, 28,
+                        p.cardRadius != null ? p.cardRadius : (p.borderRadius != null ? p.borderRadius : 10), 'px')
+                    + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
+                    + colorField('Обводка карточки', 'el-sla-card-border', p.cardBorder || '#DFE1E6', '#DFE1E6')
+                    + colorField('В срок · обводка', 'el-sla-ok-border', p.okBorder || 'rgba(54,179,126,0.45)', '#36B37E')
+                    + colorField('В срок · фон', 'el-sla-ok-bg', p.okBg || '#F4FFF9', '#F4FFF9')
+                    + colorField('Просрочено · обводка', 'el-sla-bad-border', p.badBorder || 'rgba(255,86,48,0.45)', '#FF5630')
+                    + colorField('Просрочено · фон', 'el-sla-bad-bg', p.badBg || '#FFF8F7', '#FFF8F7');
             }
 
             var radiusDefault = defaultRadiusFor(el);
@@ -2718,22 +2731,45 @@
                     + esc(p.tileBorder || '1px solid #e2e8f0') + '"/>'
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>';
-            } else if (el.type === 'createForm') {
+            } else if (el.type === 'createForm' || el.type === 'requestComments') {
+                var isComments = el.type === 'requestComments';
                 extraBody += ''
-                    + sliderField('Отступ между полями', 'el-field-gap', 4, 40,
-                        p.fieldGap != null ? p.fieldGap : 16, 'px')
-                    + colorField('Цвет подписи', 'el-label-color', p.labelColor || '#475569', '#475569')
-                    + sliderField('Размер подписи', 'el-label-size', 11, 20,
-                        p.labelSize != null ? p.labelSize : 13, 'px')
-                    + sliderField('Скругление полей', 'el-input-radius', 0, 28,
+                    + (isComments
+                        ? (sliderField('Скругление пузыря', 'el-comment-radius', 0, 28,
+                            p.commentRadius != null ? p.commentRadius : 14, 'px')
+                            + colorField('Фон пузыря', 'el-comment-bg',
+                                p.commentBg || '#f3f7f8', '#f3f7f8')
+                            + sliderField('Отступ пузыря по X', 'el-comment-pad-x', 0, 28,
+                                p.commentPadX != null ? p.commentPadX : 16, 'px')
+                            + sliderField('Отступ пузыря по Y', 'el-comment-pad-y', 0, 28,
+                                p.commentPadY != null ? p.commentPadY : 14, 'px'))
+                        : (sliderField('Отступ между полями', 'el-field-gap', 4, 40,
+                            p.fieldGap != null ? p.fieldGap : 16, 'px')
+                            + colorField('Цвет подписи', 'el-label-color', p.labelColor || '#475569', '#475569')
+                            + sliderField('Размер подписи', 'el-label-size', 11, 20,
+                                p.labelSize != null ? p.labelSize : 13, 'px')))
+                    + sliderField(isComments ? 'Скругление поля ввода' : 'Скругление полей',
+                        'el-input-radius', 0, 28,
                         p.inputRadius != null ? p.inputRadius : 14, 'px')
-                    + colorField('Фон поля', 'el-input-bg', p.inputBg || '#f8fafc', '#f8fafc')
-                    + colorField('Обводка поля', 'el-input-border', p.inputBorder || '#e2e8f0', '#e2e8f0')
+                    + colorField(isComments ? 'Фон поля ввода' : 'Фон поля',
+                        'el-input-bg', p.inputBg || '#f8fafc', '#f8fafc')
+                    + colorField(isComments ? 'Обводка поля ввода' : 'Обводка поля',
+                        'el-input-border', p.inputBorder || '#e2e8f0', '#e2e8f0')
                     + sliderField('Скругление кнопки', 'el-btn-radius', 0, 28,
                         p.buttonRadius != null ? p.buttonRadius : 14, 'px')
                     + colorField('Цвет кнопки', 'el-btn-bg',
                         p.buttonBg || portal.accentFrom || '#0047BB', portal.accentFrom || '#0047BB')
                     + colorField('Текст кнопки', 'el-btn-color', p.buttonColor || '#ffffff', '#ffffff')
+                    + (isComments
+                        ? (segField('Кнопка отправки', 'el-btn-mode', [
+                            { v: 'text', label: 'Текст' },
+                            { v: 'icon', label: 'Иконка' },
+                            { v: 'both', label: 'Оба' }
+                        ], p.buttonMode || 'text')
+                            + field('Подпись кнопки',
+                                '<input class="pd-input" id="el-btn-text" value="'
+                                + esc(p.buttonText || 'Отправить') + '"/>'))
+                        : '')
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>'
                     + '<input type="hidden" id="el-layout" value="list"/>'
@@ -2758,8 +2794,10 @@
             var typeTitle = isReqTable ? 'Таблица'
                 : (isList ? 'Список'
                     : (el.type === 'createForm' ? 'Форма'
-                        : (el.type === 'navButton' ? 'Меню'
-                            : (el.type === 'typeList' ? 'Типы' : 'Тип блока'))));
+                        : (el.type === 'requestComments' ? 'Комментарии'
+                            : (el.type === 'navButton' ? 'Меню'
+                                : (el.type === 'typeList' ? 'Типы'
+                                    : (el.type === 'slaBlock' ? 'SLA' : 'Тип блока'))))));
             var hasTypeExtras = !!(extraBody && (
                 extraBody.indexOf('pd-field') >= 0
                 || extraBody.indexOf('pd-seg') >= 0
@@ -2841,11 +2879,10 @@
             };
 
             bindVisualControls(host, function () {
+                applyInspector();
                 if (el.type === 'slaBlock') {
                     onSlaEdit();
-                    return;
                 }
-                applyInspector();
             });
 
             var nodes = host.querySelectorAll('input, textarea, select');
@@ -3376,7 +3413,7 @@
                 var groupGto = document.getElementById('el-group-gto');
                 if (groupGto) el.props.groupTabActiveGradientTo = groupGto.value;
             }
-            if (el.type === 'createForm') {
+            if (el.type === 'createForm' || el.type === 'requestComments') {
                 var fieldGap = document.getElementById('el-field-gap');
                 if (fieldGap) {
                     el.props.fieldGap = Number(fieldGap.value);
@@ -3388,6 +3425,23 @@
                 if (labelSize) {
                     el.props.labelSize = Number(labelSize.value);
                     if (isNaN(el.props.labelSize)) el.props.labelSize = 13;
+                }
+                var commentRadius = document.getElementById('el-comment-radius');
+                if (commentRadius) {
+                    el.props.commentRadius = Number(commentRadius.value);
+                    if (isNaN(el.props.commentRadius)) el.props.commentRadius = 14;
+                }
+                var commentBg = document.getElementById('el-comment-bg');
+                if (commentBg) el.props.commentBg = commentBg.value;
+                var commentPadX = document.getElementById('el-comment-pad-x');
+                if (commentPadX) {
+                    el.props.commentPadX = Number(commentPadX.value);
+                    if (isNaN(el.props.commentPadX)) el.props.commentPadX = 16;
+                }
+                var commentPadY = document.getElementById('el-comment-pad-y');
+                if (commentPadY) {
+                    el.props.commentPadY = Number(commentPadY.value);
+                    if (isNaN(el.props.commentPadY)) el.props.commentPadY = 14;
                 }
                 var inputRadius = document.getElementById('el-input-radius');
                 if (inputRadius) {
@@ -3407,6 +3461,29 @@
                 if (btnBg) el.props.buttonBg = btnBg.value;
                 var btnColor = document.getElementById('el-btn-color');
                 if (btnColor) el.props.buttonColor = btnColor.value;
+                var btnMode = document.getElementById('el-btn-mode');
+                if (btnMode) el.props.buttonMode = btnMode.value || 'text';
+                var btnText = document.getElementById('el-btn-text');
+                if (btnText) el.props.buttonText = btnText.value || 'Отправить';
+            }
+            if (el.type === 'slaBlock') {
+                var slaCardRadius = document.getElementById('el-sla-card-radius');
+                if (slaCardRadius) {
+                    el.props.cardRadius = Number(slaCardRadius.value);
+                    if (isNaN(el.props.cardRadius)) el.props.cardRadius = 10;
+                }
+                var slaCardBg = document.getElementById('el-sla-card-bg');
+                if (slaCardBg) el.props.cardBg = slaCardBg.value;
+                var slaCardBorder = document.getElementById('el-sla-card-border');
+                if (slaCardBorder) el.props.cardBorder = slaCardBorder.value;
+                var slaOkBorder = document.getElementById('el-sla-ok-border');
+                if (slaOkBorder) el.props.okBorder = slaOkBorder.value;
+                var slaOkBg = document.getElementById('el-sla-ok-bg');
+                if (slaOkBg) el.props.okBg = slaOkBg.value;
+                var slaBadBorder = document.getElementById('el-sla-bad-border');
+                if (slaBadBorder) el.props.badBorder = slaBadBorder.value;
+                var slaBadBg = document.getElementById('el-sla-bad-bg');
+                if (slaBadBg) el.props.badBg = slaBadBg.value;
             }
             if (el.type === 'heading' && pageId === 'home') portal.homeTitle = el.props.text;
             if (el.type === 'text' && pageId === 'home') portal.homeSubtitle = el.props.text;

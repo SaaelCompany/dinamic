@@ -587,8 +587,22 @@
 
     function buildReqFilterControlHtml(kind, props) {
         props = props || {};
-        var style = styleFromProps(props,
-            'box-sizing:border-box;width:100%;height:100%;min-height:36px;cursor:pointer;');
+        var pad = props.padding != null && props.padding !== '' ? Number(props.padding) : 0;
+        if (isNaN(pad) || pad < 0) {
+            pad = 0;
+        }
+        // Keep readable horizontal inset even when designer padding is 0.
+        var padX = Math.max(pad, 10);
+        var styleProps = {};
+        var key;
+        for (key in props) {
+            if (props.hasOwnProperty(key) && key !== 'padding') {
+                styleProps[key] = props[key];
+            }
+        }
+        var style = styleFromProps(styleProps,
+            'box-sizing:border-box;width:100%;height:100%;min-height:36px;cursor:pointer;'
+            + 'padding:0 ' + padX + 'px;--pf-ctrl-pad-x:' + padX + 'px;');
         if (kind === 'status') {
             return '<select class="pf-req-filter pf-req-control" data-req-filter="status"'
                 + ' aria-label="Статус запросов" style="' + style + '">'
@@ -599,7 +613,8 @@
         }
         if (kind === 'scope') {
             return '<select class="pf-req-filter pf-req-control" data-req-filter="scope"'
-                + ' aria-label="Автор запросов" style="' + style + '">'
+                + ' aria-label="Связь с запросами" style="' + style + '">'
+                +   '<option value="involved">Связанные со мной</option>'
                 +   '<option value="mine">Созданные мной</option>'
                 + '</select>';
         }
@@ -1127,7 +1142,19 @@
                     + esc(typeName || '') + '" aria-hidden="true">'
                     + esc(String(letter).charAt(0)) + '</div>';
             var desk = requestDeskNameOf(it, deskNames);
-            var reporter = requestReporterOf(it) || opts.userName || '';
+            var reporter = requestReporterOf(it) || '';
+            var reporterKey = '';
+            if (it.reporter) {
+                reporterKey = String(it.reporter.name || it.reporter.accountId
+                    || it.reporter.key || it.reporter.displayName || '').toLowerCase();
+            } else if (it.reporterAccount) {
+                reporterKey = String(it.reporterAccount.name || it.reporterAccount.accountId
+                    || it.reporterAccount.key || it.reporterAccount.displayName || '').toLowerCase();
+            }
+            var meKey = String(opts.userName || opts.userKey || '').toLowerCase();
+            var isMine = meKey && (reporterKey === meKey
+                || String(reporter).toLowerCase() === meKey) ? '1' : '0';
+            // Portal API already returns requests related to the current user.
             var open = requestIsOpen(it) ? '1' : '0';
             var hay = [key, summary, status, typeName, desk, reporter].join(' ').toLowerCase();
             var cellCtx = {
@@ -1136,7 +1163,7 @@
             };
             body += '<tr class="pf-req-row" data-href="#/request/' + esc(encodeURIComponent(key))
                 + '" data-open="' + open + '" data-type="' + esc(typeId)
-                + '" data-hay="' + esc(hay) + '">';
+                + '" data-mine="' + isMine + '" data-hay="' + esc(hay) + '">';
             for (c = 0; c < columns.length; c++) {
                 var cid = columns[c];
                 var clabel = reqColumnLabel(tableProps, cid);
@@ -1342,7 +1369,7 @@
             { id: 'req-filter-status', type: 'reqFilterStatus', x: x, y: y, w: Math.min(200, w), h: 36, z: 45,
                 locked: false, hidden: false, name: 'Фильтр статуса', props: ctrl() },
             { id: 'req-filter-scope', type: 'reqFilterScope', x: x + Math.min(212, w * 0.33), y: y,
-                w: Math.min(180, w), h: 36, z: 46, locked: false, hidden: false, name: 'Фильтр автора', props: ctrl() },
+                w: Math.min(180, w), h: 36, z: 46, locked: false, hidden: false, name: 'Фильтр связи', props: ctrl() },
             { id: 'req-filter-type', type: 'reqFilterType', x: x + Math.min(404, w * 0.66), y: y,
                 w: Math.min(236, w), h: 36, z: 47, locked: false, hidden: false, name: 'Фильтр типа', props: ctrl() },
             { id: 'req-search', type: 'reqSearch', x: x, y: y + 48, w: w, h: 36, z: 48,
@@ -1365,6 +1392,7 @@
         var table = buildRequestsTableHtml(items, {
             deskNames: opts.deskNames || {},
             userName: opts.userName,
+            userKey: opts.userKey || opts.userName,
             emptyLabel: p.emptyRequests,
             omitToolbar: omitToolbar,
             tableProps: tableProps
@@ -1376,6 +1404,7 @@
                 pageName: 'requests',
                 active: 'requests',
                 userName: opts.userName,
+                userKey: opts.userKey || opts.userName,
                 userAvatarUrl: opts.userAvatarUrl,
                 heading: p.requestsTitle,
                 listHtml: table,
@@ -1462,7 +1491,8 @@
                 userName: opts.userName,
                 userAvatarUrl: opts.userAvatarUrl,
                 heading: typeTitle,
-                fieldsHtml: fieldsHtml
+                fieldsHtml: fieldsHtml,
+                previewCreate: !!opts.previewCreate
             });
         }
         return shell({
@@ -1518,7 +1548,10 @@
                 detailsHtml: detailsHtml,
                 commentsHtml: commentsHtml,
                 hasRequestComments: hasComments,
-                previewSla: !!opts.previewSla
+                previewSla: !!opts.previewSla,
+                previewComments: !!opts.previewComments,
+                slaBlock: opts.slaBlock || null,
+                slaTheme: opts.slaTheme || null
             });
         }
         return shell({
@@ -1671,19 +1704,130 @@
         if (props.inputBorder) {
             extra += '--pf-input-border:' + props.inputBorder + ';';
         }
-        if (props.buttonRadius != null && props.buttonRadius !== '') {
-            extra += '--pf-btn-radius:' + Number(props.buttonRadius) + 'px;';
+        var btnRadius = props.buttonRadius != null && props.buttonRadius !== ''
+            ? Number(props.buttonRadius) : null;
+        if (btnRadius != null && !isNaN(btnRadius)) {
+            extra += '--pf-btn-radius:' + btnRadius + 'px;';
+            extra += '--cp-btn-radius:' + btnRadius + 'px;';
         }
-        if (props.buttonBg) {
-            extra += '--pf-btn-bg:' + props.buttonBg + ';';
+        var btnBg = props.buttonBg || '';
+        if (btnBg) {
+            extra += '--pf-btn-bg:' + btnBg + ';';
+            extra += '--cp-btn-bg:' + btnBg + ';';
+            extra += '--cp-accent:' + btnBg + ';';
         }
-        if (props.buttonColor) {
-            extra += '--pf-btn-color:' + props.buttonColor + ';';
+        var btnColor = props.buttonColor || '';
+        if (btnColor) {
+            extra += '--pf-btn-color:' + btnColor + ';';
+            extra += '--cp-btn-color:' + btnColor + ';';
+        }
+        var commentRadius = props.commentRadius != null && props.commentRadius !== ''
+            ? Number(props.commentRadius)
+            : (props.bubbleRadius != null && props.bubbleRadius !== ''
+                ? Number(props.bubbleRadius) : null);
+        if (commentRadius != null && !isNaN(commentRadius)) {
+            extra += '--pf-comment-radius:' + commentRadius + 'px;';
+        }
+        if (props.commentBg) {
+            extra += '--pf-comment-bg:' + props.commentBg + ';';
+        }
+        if (props.commentPadX != null && props.commentPadX !== '') {
+            extra += '--pf-comment-pad-x:' + Number(props.commentPadX) + 'px;';
+        }
+        if (props.commentPadY != null && props.commentPadY !== '') {
+            extra += '--pf-comment-pad-y:' + Number(props.commentPadY) + 'px;';
         }
         return styleFromProps(props, extra);
     }
 
-    function sampleCreateFieldsHtml(submitLabel) {
+    function tileGridCssVars(props) {
+        props = props || {};
+        var layoutMode = props.layout || 'list';
+        var gap = props.tileGap != null ? props.tileGap : 10;
+        var cols = Number(props.columns || 2) || 2;
+        if (layoutMode === 'list') {
+            cols = 1;
+        }
+        return '--pf-tile-cols:' + cols + ';--pf-tile-gap:' + Number(gap) + 'px;';
+    }
+
+    function slaHostStyle(props) {
+        props = props || {};
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        if (props.autoHeight !== false) {
+            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+        } else {
+            extra += 'height:100%;overflow:auto;';
+        }
+        var radius = props.cardRadius != null && props.cardRadius !== ''
+            ? Number(props.cardRadius)
+            : (props.borderRadius != null && props.borderRadius !== ''
+                ? Number(props.borderRadius) : null);
+        if (radius != null && !isNaN(radius)) {
+            extra += '--psla-card-radius:' + radius + 'px;';
+        }
+        if (props.cardBg) {
+            extra += '--psla-card-bg:' + props.cardBg + ';';
+        }
+        if (props.cardBorder) {
+            extra += '--psla-card-border:' + props.cardBorder + ';';
+        }
+        if (props.okBorder) {
+            extra += '--psla-ok-border:' + props.okBorder + ';';
+        }
+        if (props.okBg) {
+            extra += '--psla-ok-bg:' + props.okBg + ';';
+        }
+        if (props.badBorder) {
+            extra += '--psla-bad-border:' + props.badBorder + ';';
+        }
+        if (props.badBg) {
+            extra += '--psla-bad-bg:' + props.badBg + ';';
+        }
+        return styleFromProps(props, extra);
+    }
+
+    function sendButtonHtml(props, fallbackLabel) {
+        props = props || {};
+        var mode = props.buttonMode || 'text';
+        var label = props.buttonText || props.submitLabel || fallbackLabel || 'Отправить';
+        var icon = '<svg class="pf-btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            + '<path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L15 12 3.5 13.8z"/></svg>';
+        if (mode === 'icon') {
+            return '<button type="button" class="cp-btn cp-btn-primary cp-btn-icon" disabled'
+                + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">'
+                + icon + '</button>';
+        }
+        if (mode === 'icon-text' || mode === 'both') {
+            return '<button type="button" class="cp-btn cp-btn-primary" disabled>'
+                + icon + '<span>' + esc(label) + '</span></button>';
+        }
+        return '<button type="button" class="cp-btn cp-btn-primary" disabled>'
+            + esc(label) + '</button>';
+    }
+
+    function liveSendButtonHtml(props, fallbackLabel) {
+        props = props || {};
+        var mode = props.buttonMode || 'text';
+        var label = props.buttonText || props.submitLabel || fallbackLabel || 'Отправить';
+        var icon = '<svg class="pf-btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            + '<path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L15 12 3.5 13.8z"/></svg>';
+        if (mode === 'icon') {
+            return '<button type="submit" class="cp-btn cp-btn-primary cp-btn-icon"'
+                + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">'
+                + icon + '</button>';
+        }
+        if (mode === 'icon-text' || mode === 'both') {
+            return '<button type="submit" class="cp-btn cp-btn-primary">'
+                + icon + '<span>' + esc(label) + '</span></button>';
+        }
+        return '<button type="submit" class="cp-btn cp-btn-primary">'
+            + esc(label) + '</button>';
+    }
+
+    function sampleCreateFieldsHtml(submitLabel, props) {
+        props = props || {};
+        var label = props.buttonText || submitLabel || 'Отправить заявку';
         return ''
             + '<form class="cp-form pf-preview-form">'
             +   '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
@@ -1692,14 +1836,80 @@
             +     '<textarea rows="3" disabled>В кабинете 214 перестал печатать сетевой принтер.</textarea></div></div>'
             +   '<div class="cp-field"><label>Срочность</label><div class="pf-input-wrap">'
             +     '<select disabled><option>Обычная</option><option>Высокая</option></select></div></div>'
-            +   '<div class="cp-actions"><button type="button" class="cp-btn cp-btn-primary" disabled>'
-            +     esc(submitLabel || 'Отправить заявку') + '</button></div>'
+            +   '<div class="cp-actions">' + sendButtonHtml(props, label) + '</div>'
             + '</form>';
     }
 
-    function sampleSlaPreviewHtml() {
+    function sampleSlaMetrics() {
+        return [
+            {
+                id: 'time-to-first-response',
+                name: 'Время до первого отклика',
+                remainingMs: 2 * 60 * 60 * 1000 - 60 * 1000,
+                elapsedMs: 60 * 1000,
+                goalMs: 2 * 60 * 60 * 1000,
+                breached: false,
+                paused: false,
+                completed: false,
+                breachTimeMs: Date.now() + 2 * 60 * 60 * 1000
+            },
+            {
+                id: 'time-to-resolution',
+                name: 'Время до решения',
+                remainingMs: -(8 * 24 * 60 * 60 * 1000),
+                elapsedMs: 15 * 24 * 60 * 60 * 1000,
+                goalMs: 7 * 24 * 60 * 60 * 1000,
+                breached: true,
+                paused: false,
+                completed: false,
+                breachTimeMs: Date.now() - 8 * 24 * 60 * 60 * 1000
+            }
+        ];
+    }
+
+    function sampleSlaPreviewHtml(block, theme) {
+        block = block || {
+            id: 'sla-preview',
+            variant: 'portal',
+            zone: 'in-details',
+            title: 'SLA',
+            showName: true,
+            showPauseIcon: true,
+            showBreachTime: true,
+            timeMode: 'remaining',
+            timeStyle: 'precise',
+            hideWhenEmpty: false,
+            riskPercent: 20
+        };
+        var themeClass = 'psla-theme-' + (theme === 'jira' ? 'jira' : 'brand');
+        if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
+            var mount = document.createElement('div');
+            var model = {
+                enabled: true,
+                locale: 'ru',
+                hoursPerDay: 8,
+                daysPerWeek: 5,
+                metrics: sampleSlaMetrics()
+            };
+            var ok = window.PortalSlaRender.render(mount, block, model, {
+                editor: true,
+                embed: true,
+                hideEmbedLabel: true
+            });
+            if (ok && mount.firstChild) {
+                var root = mount.firstChild;
+                if (root.nodeType === 1) {
+                    root.className = (root.className || '') + ' ' + themeClass + ' pf-preview-sla';
+                }
+                return mount.innerHTML
+                    + '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
+                    + 'Пример: на портале видны только метрики, которые есть у этой заявки/проекта.</p>';
+            }
+        }
+        var variant = block.variant || 'portal';
         return ''
-            + '<div class="psla-block psla-variant-portal psla-embed psla-theme-brand pf-preview-sla">'
+            + '<div class="psla-block psla-variant-' + esc(variant) + ' psla-embed '
+            + themeClass + ' pf-preview-sla">'
             +   '<div class="psla-body"><div class="psla-portal-list">'
             +     '<div class="psla-portal-item psla-state-running">'
             +       '<div class="psla-portal-top"><div class="psla-portal-name">Время до первого отклика</div>'
@@ -1722,22 +1932,22 @@
     function sampleRequestDetailsHtml(issueKey, summary) {
         return ''
             + '<div class="cp-detail pf-preview-detail">'
+            +   '<p class="pd-hint" style="margin:0 0 0.65rem;font-size:11px;color:#64748b">'
+            +     'Пример оформления карточки — на портале будут данные выбранной заявки.</p>'
             +   '<dl>'
             +     '<dt>Статус</dt><dd><span class="pf-preview-pill">Открыто</span></dd>'
-            +     '<dt>Автор</dt><dd>admin</dd>'
+            +     '<dt>Автор</dt><dd>—</dd>'
             +     '<dt>Исполнитель</dt><dd>Не назначен</dd>'
-            +     '<dt>Создано</dt><dd>16/12/2026 12:00</dd>'
+            +     '<dt>Создано</dt><dd>—</dd>'
             +     '<dt>Тип</dt><dd>Инцидент</dd>'
             +     '<dt>Описание</dt><dd>'
-            +       esc(summary || 'В кабинете 214 перестал печатать сетевой принтер. Нужна диагностика.')
+            +       esc(summary || 'Краткое описание заявки')
             +     '</dd>'
             +   '</dl>'
             +   '<div class="cp-ah-request pf-preview-asset">'
             +     '<h2 class="pf-section-title">Актив</h2>'
-            +     '<div class="cp-ah-card"><div class="cp-ah-card-copy">'
-            +       '<strong>GE MPT RMO-3</strong><span>Усть-Лабинск / ОЛД</span></div>'
-            +       '<span class="pf-preview-pill" style="background:#fff3bf;color:#172b4d">НА ОБСЛУЖИВАНИИ</span>'
-            +     '</div>'
+            +     '<p class="pd-hint" style="font-size:12px;color:#64748b;margin:0">'
+            +       'Если к заявке привязан актив, он появится здесь.</p>'
             +   '</div>'
             +   '<div class="cp-participants">'
             +     '<h2 class="pf-section-title">Участники запроса</h2>'
@@ -1749,7 +1959,8 @@
             + '</div>';
     }
 
-    function sampleRequestCommentsHtml() {
+    function sampleRequestCommentsHtml(props) {
+        props = props || {};
         return ''
             + '<div class="pf-comments pf-preview-comments">'
             +   '<h2 class="pf-section-title">Комментарии</h2>'
@@ -1758,7 +1969,7 @@
             +   '<form class="cp-form" style="margin-top:1rem">'
             +     '<div class="cp-field"><label>Новый комментарий</label>'
             +       '<textarea rows="2" disabled placeholder="Напишите комментарий…"></textarea></div>'
-            +     '<div class="cp-actions"><button type="button" class="cp-btn cp-btn-primary" disabled>Отправить</button></div>'
+            +     '<div class="cp-actions">' + sendButtonHtml(props, 'Отправить') + '</div>'
             +   '</form>'
             + '</div>';
     }
@@ -1902,7 +2113,7 @@
                 { id: 'req-filter-status', type: 'reqFilterStatus', x: x, y: 268, w: 200, h: 36, z: 45, locked: false, hidden: false,
                     name: 'Фильтр статуса', props: reqCtrlProps() },
                 { id: 'req-filter-scope', type: 'reqFilterScope', x: x + 212, y: 268, w: 180, h: 36, z: 46, locked: false, hidden: false,
-                    name: 'Фильтр автора', props: reqCtrlProps() },
+                    name: 'Фильтр связи', props: reqCtrlProps() },
                 { id: 'req-filter-type', type: 'reqFilterType', x: x + 404, y: 268, w: 236, h: 36, z: 47, locked: false, hidden: false,
                     name: 'Фильтр типа', props: reqCtrlProps() },
                 { id: 'req-search', type: 'reqSearch', x: x, y: 316, w: W, h: 36, z: 48, locked: false, hidden: false,
@@ -2253,16 +2464,28 @@
         } else if (type === 'homeSearch') {
             inner = buildHomeSearchControlHtml(props);
         } else if (type === 'slaBlock') {
-            var slaPreview = ctx.previewSla ? sampleSlaPreviewHtml() : '';
+            var slaBlock = ctx.slaBlock || null;
+            var slaTheme = (slaBlock && slaBlock.theme) || ctx.slaTheme || 'brand';
+            var slaPreview = ctx.previewSla
+                ? sampleSlaPreviewHtml(slaBlock, slaTheme)
+                : '';
             inner = '<div class="cp-sla-host cp-sla-canvas pf-free-host" data-cp-sla-slot="canvas"'
-                + ' style="' + listHostStyle(props) + '" aria-live="polite">'
+                + ' style="' + slaHostStyle(props) + '" aria-live="polite">'
                 + slaPreview + '</div>';
         } else if (type === 'typeList') {
             var typeHtml = ctx.tilesHtml;
             if (!typeHtml && ctx.types) {
                 typeHtml = buildDeskGroupsHtml(ctx.types, ctx.groups || [], ctx.deskId || '', props);
             }
-            inner = '<div class="pf-free-host pf-desk-host" style="' + listHostStyle(props) + '">'
+            // Grid columns must land on inner .pf-tile-grid (via CSS vars), not the host.
+            var typeExtra = 'width:100%;box-sizing:border-box;overflow:visible;'
+                + tileGridCssVars(props);
+            if (props.autoHeight !== false) {
+                typeExtra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+            } else {
+                typeExtra += 'height:100%;overflow:auto;';
+            }
+            inner = '<div class="pf-free-host pf-desk-host" style="' + styleFromProps(props, typeExtra) + '">'
                 + (typeHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
         } else if (type === 'reqFilterStatus') {
             inner = buildReqFilterControlHtml('status', props);
@@ -2297,14 +2520,19 @@
                     emptyLabel: p.emptyRequests,
                     omitToolbar: !!ctx.omitReqToolbar,
                     tableProps: props,
-                    userName: ctx.userName
+                    userName: ctx.userName,
+                    userKey: ctx.userKey || ctx.userName
                 });
             }
             inner = '<div class="pf-req-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + listHtml + '</div>';
         } else if (type === 'createForm') {
+            var createFields = ctx.fieldsHtml;
+            if (ctx.previewCreate) {
+                createFields = sampleCreateFieldsHtml(p.submitLabel, props);
+            }
             inner = '<div class="pf-create-host pf-free-host" style="' + createHostStyle(props) + '">'
-                + (ctx.fieldsHtml || emptyHostHint('Форма создания заявки')) + '</div>';
+                + (createFields || emptyHostHint('Форма создания заявки')) + '</div>';
         } else if (type === 'profileCard') {
             inner = '<div class="pf-profile pf-free-host" style="' + styleFromProps(props,
                 'width:100%;box-sizing:border-box;' + (autoH ? 'height:auto;min-height:100%;' : 'height:100%;')) + '">'
@@ -2318,8 +2546,12 @@
             inner = '<div class="pf-request-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + (details || emptyHostHint('Описание заявки')) + '</div>';
         } else if (type === 'requestComments') {
-            inner = '<div class="pf-comments-host pf-free-host" style="' + listHostStyle(props) + '">'
-                + (ctx.commentsHtml || emptyHostHint('Комментарии')) + '</div>';
+            var commentsInner = ctx.commentsHtml;
+            if (ctx.previewComments) {
+                commentsInner = sampleRequestCommentsHtml(props);
+            }
+            inner = '<div class="pf-comments-host pf-free-host" style="' + createHostStyle(props) + '">'
+                + (commentsInner || emptyHostHint('Комментарии')) + '</div>';
         } else {
             inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
@@ -2738,6 +2970,10 @@
         sampleRequestDetailsHtml: sampleRequestDetailsHtml,
         sampleRequestCommentsHtml: sampleRequestCommentsHtml,
         sampleSlaPreviewHtml: sampleSlaPreviewHtml,
+        sampleSlaMetrics: sampleSlaMetrics,
+        liveSendButtonHtml: liveSendButtonHtml,
+        findPageElementProps: findPageElementProps,
+        createHostStyle: createHostStyle,
         reflowFreeformLayers: reflowFreeformLayers,
         // legacy single-form render kept for demos
         render: function (config, opts) {

@@ -449,7 +449,8 @@ html {
 
 .pf-tile-grid {
     display: grid;
-    gap: 0.75rem;
+    gap: var(--pf-tile-gap, 0.75rem);
+    grid-template-columns: repeat(var(--pf-tile-cols, 1), minmax(0, 1fr));
     width: 100%;
     max-width: 100%;
     min-width: 0;
@@ -749,6 +750,24 @@ html {
     min-width: 160px;
     padding: 0 0.65rem;
     cursor: pointer;
+    /* Inline padding:0 from designer props must not pin text to the top edge. */
+    line-height: 1.25;
+    display: inline-flex;
+    align-items: center;
+}
+
+.pf-req-control.pf-req-filter,
+.pf-layer[data-el-type^="reqFilter"] .pf-req-filter {
+    display: block;
+    height: 100%;
+    min-height: 36px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: max(0.65rem, var(--pf-ctrl-pad-x, 0.65rem));
+    padding-right: max(0.65rem, var(--pf-ctrl-pad-x, 0.65rem));
+    line-height: normal;
+    /* Vertically center select text across browsers. */
+    text-indent: 0;
 }
 
 .pf-req-search {
@@ -1247,9 +1266,9 @@ html {
     display: block;
     width: 100%;
     box-sizing: border-box;
-    border: 2px solid #e2e8f0 !important;
-    border-radius: 14px !important;
-    background: #f8fafc !important;
+    border: 2px solid var(--pf-input-border, #e2e8f0) !important;
+    border-radius: var(--pf-input-radius, 14px) !important;
+    background: var(--pf-input-bg, #f8fafc) !important;
     padding: 0.75rem 0.9rem !important;
     font: inherit;
     color: #0f172a;
@@ -1299,28 +1318,53 @@ html {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.45rem;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--pf-btn-radius, 14px) !important;
     padding: 0.9rem 1rem;
     font: inherit;
     font-weight: 700;
     text-decoration: none;
     cursor: pointer;
-}
-
-.pf-create-host .cp-btn,
-.pf-request-host .cp-btn,
-.pf-comments-host .cp-btn {
-    border-radius: var(--pf-btn-radius, 14px);
+    box-sizing: border-box;
 }
 
 .pf-create-host .cp-btn-primary,
 .pf-request-host .cp-btn-primary,
-.pf-comments-host .cp-btn-primary {
+.pf-comments-host .cp-btn-primary,
+.pf-create-host .cp-btn.cp-btn-primary,
+.pf-request-host .cp-btn.cp-btn-primary,
+.pf-comments-host .cp-btn.cp-btn-primary {
     width: 100%;
-    color: var(--pf-btn-color, #fff);
-    background: var(--pf-btn-bg, linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2)));
+    color: var(--pf-btn-color, #fff) !important;
+    background: var(--pf-btn-bg, linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2))) !important;
     box-shadow: 0 8px 20px rgba(0, 71, 187, 0.25);
+}
+
+.pf-create-host .cp-btn-primary:hover,
+.pf-request-host .cp-btn-primary:hover,
+.pf-comments-host .cp-btn-primary:hover,
+.pf-create-host .cp-btn.cp-btn-primary:hover,
+.pf-request-host .cp-btn.cp-btn-primary:hover,
+.pf-comments-host .cp-btn.cp-btn-primary:hover {
+    color: var(--pf-btn-color, #fff) !important;
+    background: var(--pf-btn-bg, linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2))) !important;
+    filter: brightness(0.96);
+    transform: none;
+}
+
+.pf-comments-host .cp-btn-icon,
+.pf-create-host .cp-btn-icon {
+    width: auto;
+    min-width: 2.75rem;
+    padding: 0.75rem 0.9rem;
+}
+
+.pf-comments-host .cp-btn-icon .pf-btn-ico,
+.pf-create-host .cp-btn-icon .pf-btn-ico {
+    display: block;
+    width: 1.15rem;
+    height: 1.15rem;
 }
 
 .pf-empty-host {
@@ -1408,8 +1452,17 @@ html {
 .pf-request-host .cp-comment,
 .pf-comments-host .cp-comment,
 .pf-comments .cp-comment {
-    padding: 0.85rem 0;
-    border-bottom: 1px solid #e2e8f0;
+    padding: var(--pf-comment-pad-y, 0.85rem) var(--pf-comment-pad-x, 1rem);
+    border-radius: var(--pf-comment-radius, 14px);
+    background: var(--pf-comment-bg, rgba(243, 247, 248, 0.95));
+    border-bottom: none;
+    box-sizing: border-box;
+}
+
+.pf-comments-host .pf-comments,
+.pf-comments.pf-preview-comments {
+    display: grid;
+    gap: 0.75rem;
 }
 
 .pf-request-host .cp-status,

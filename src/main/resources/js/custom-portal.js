@@ -15,6 +15,7 @@
     var tagline = root.getAttribute('data-tagline') || '';
     var logoUrl = root.getAttribute('data-logo-url') || '';
     var userName = root.getAttribute('data-user-name') || '';
+    var userKey = root.getAttribute('data-user-key') || '';
     var profileUrl = root.getAttribute('data-profile-url')
         || (contextPath + '/plugins/servlet/custom-portal#/profile');
     var dynamicType = root.getAttribute('data-dynamic-type') || '';
@@ -6098,6 +6099,7 @@
         }
         panel.setAttribute('data-wired', '1');
         var statusSel = root.querySelector('[data-req-filter="status"]');
+        var scopeSel = root.querySelector('[data-req-filter="scope"]');
         var typeSel = root.querySelector('[data-req-filter="type"]');
         var search = root.querySelector('[data-req-search], .pf-req-search');
         var footer = panel.querySelector('.pf-req-footer');
@@ -6106,6 +6108,7 @@
 
         function apply() {
             var statusMode = (statusSel && statusSel.value) || 'open';
+            var scopeMode = (scopeSel && scopeSel.value) || 'involved';
             var typeId = (typeSel && typeSel.value) || '';
             var query = String((search && search.value) || '').toLowerCase().replace(/\s+/g, ' ').trim();
             var rows = panel.querySelectorAll('.pf-req-row');
@@ -6117,10 +6120,12 @@
                 var statusOk = statusMode === 'all'
                     || (statusMode === 'open' && open)
                     || (statusMode === 'closed' && !open);
+                var mine = row.getAttribute('data-mine') === '1';
+                var scopeOk = scopeMode !== 'mine' || mine;
                 var typeOk = !typeId || row.getAttribute('data-type') === typeId;
                 var hay = row.getAttribute('data-hay') || '';
                 var searchOk = !query || hay.indexOf(query) >= 0;
-                var hit = statusOk && typeOk && searchOk;
+                var hit = statusOk && scopeOk && typeOk && searchOk;
                 row.classList.toggle('is-hidden', !hit);
                 if (hit) {
                     shown += 1;
@@ -6141,6 +6146,9 @@
 
         if (statusSel) {
             statusSel.addEventListener('change', apply);
+        }
+        if (scopeSel) {
+            scopeSel.addEventListener('change', apply);
         }
         if (typeSel) {
             typeSel.addEventListener('change', apply);
@@ -6221,6 +6229,7 @@
                                 portal: portalConfig(),
                                 layout: layoutDoc,
                                 userName: userName,
+                                userKey: userKey || userName,
                                 userAvatarUrl: userAvatarUrl,
                                 items: enriched,
                                 deskNames: deskNames
@@ -6705,6 +6714,12 @@
                             if (!commentsHtml) {
                                 commentsHtml = '<p class="cp-empty">Комментариев пока нет.</p>';
                             }
+                            var commentProps = (window.PortalForm && window.PortalForm.findPageElementProps)
+                                ? window.PortalForm.findPageElementProps(layoutDoc, 'request', 'requestComments')
+                                : {};
+                            var sendBtn = (window.PortalForm && window.PortalForm.liveSendButtonHtml)
+                                ? window.PortalForm.liveSendButtonHtml(commentProps, 'Отправить')
+                                : '<button type="submit" class="cp-btn cp-btn-primary">Отправить</button>';
                             var formHtml = ''
                                 + '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
                                 +   escapeHtml(issueKey) + '" data-desk="'
@@ -6716,7 +6731,7 @@
                                     'Файлы прикрепятся к комментарию.')
                                 +   '</div>'
                                 +   '<div id="cp-comment-status" class="cp-status" hidden></div>'
-                                +   '<div class="cp-actions"><button type="submit" class="cp-btn cp-btn-primary">Отправить</button></div>'
+                                +   '<div class="cp-actions">' + sendBtn + '</div>'
                                 + '</form>';
                             loadLayout(function () {
                                 if (!isCurrentRoute(seq, 'request')) {
@@ -7080,11 +7095,12 @@
                 if (me.displayName) {
                     userName = String(me.displayName);
                 }
+                userKey = String(me.name || me.key || me.accountId || userKey || '');
                 userAvatarUrl = pickAvatarUrl(me.avatarUrls) || userAvatarUrl;
             }
             var name = (me && me.displayName) || userName || 'Пользователь';
             var email = (me && (me.emailAddress || me.email)) || '';
-            var key = (me && (me.name || me.key || me.accountId)) || '';
+            var key = (me && (me.name || me.key || me.accountId)) || userKey || '';
             var avatar = pickAvatarUrl(me && me.avatarUrls) || userAvatarUrl;
             loadLayout(function () {
                 if (!isCurrentRoute(seq, 'profile')) {
@@ -7116,6 +7132,9 @@
                     var me = JSON.parse(text);
                     if (me && me.displayName) {
                         userName = String(me.displayName);
+                    }
+                    if (me) {
+                        userKey = String(me.name || me.key || me.accountId || userKey || '');
                     }
                     userAvatarUrl = pickAvatarUrl(me && me.avatarUrls) || '';
                 } catch (e) {

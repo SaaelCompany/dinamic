@@ -163,6 +163,7 @@
         <resource type="download" name="portal-form.css" location="/css/portal-form.css"/>
         <resource type="download" name="custom-portal.css" location="/css/custom-portal.css"/>
         <resource type="download" name="portal-sla.css" location="/css/portal-sla.css"/>
+        <resource type="download" name="portal-sla-render.js" location="/js/portal-sla-render.js"/>
         <resource type="download" name="portal-form.js" location="/js/portal-form.js"/>
         <resource type="download" name="portal-designer.js" location="/js/portal-designer.js"/>
         <resource type="download" name="portal-designer.css" location="/css/portal-designer.css"/>

@@ -464,31 +464,31 @@
 
 .psla-portal-item {
     padding: 0.7rem 0.85rem;
-    border: 1px solid #DFE1E6;
-    border-radius: 10px;
-    background: #FFFFFF;
+    border: 1px solid var(--psla-card-border, #DFE1E6);
+    border-radius: var(--psla-card-radius, 10px);
+    background: var(--psla-card-bg, #FFFFFF);
     box-shadow: 0 1px 0 rgba(9, 30, 66, 0.04);
 }
 
 .psla-portal-item.psla-state-running {
-    border-color: rgba(54, 179, 126, 0.45);
-    background: linear-gradient(180deg, #F4FFF9 0%, #FFFFFF 70%);
+    border-color: var(--psla-ok-border, rgba(54, 179, 126, 0.45));
+    background: var(--psla-ok-bg, linear-gradient(180deg, #F4FFF9 0%, #FFFFFF 70%));
 }
 
 .psla-portal-item.psla-state-at_risk {
-    border-color: rgba(255, 171, 0, 0.55);
-    background: linear-gradient(180deg, #FFFAE6 0%, #FFFFFF 70%);
+    border-color: var(--psla-risk-border, rgba(255, 171, 0, 0.55));
+    background: var(--psla-risk-bg, linear-gradient(180deg, #FFFAE6 0%, #FFFFFF 70%));
 }
 
 .psla-portal-item.psla-state-breached,
 .psla-portal-item.psla-state-missed {
-    border-color: rgba(255, 86, 48, 0.45);
-    background: linear-gradient(180deg, #FFF8F7 0%, #FFFFFF 70%);
+    border-color: var(--psla-bad-border, rgba(255, 86, 48, 0.45));
+    background: var(--psla-bad-bg, linear-gradient(180deg, #FFF8F7 0%, #FFFFFF 70%));
 }
 
 .psla-portal-item.psla-state-paused {
-    border-color: #DFE1E6;
-    background: #F7F8FA;
+    border-color: var(--psla-pause-border, #DFE1E6);
+    background: var(--psla-pause-bg, #F7F8FA);
 }
 
 .psla-portal-top {
