@@ -1407,9 +1407,11 @@
     }
 
     function resolveRequestSlaHost(model) {
-        // Canvas slaBlock on the artboard wins over legacy zone slots.
+        // Canvas slaBlock (artboard or freeform) wins over legacy zone slots.
         var canvas = document.querySelector('.cp-sla-canvas[data-cp-sla-slot="canvas"]')
-            || document.querySelector('.cp-layout-el[data-type="slaBlock"] .cp-sla-canvas');
+            || document.querySelector('.cp-layout-el[data-type="slaBlock"] .cp-sla-canvas')
+            || document.querySelector('.pf-layer[data-el-type="slaBlock"] .cp-sla-canvas')
+            || document.querySelector('.pf-layer[data-el-type="slaBlock"] .cp-sla-host[data-cp-sla-slot="canvas"]');
         var hosts = document.querySelectorAll('.cp-sla-host[data-cp-sla-slot], .cp-sla-canvas[data-cp-sla-slot]');
         var i;
         if (canvas) {
@@ -5180,7 +5182,7 @@
                 var panelId = panels[i].getAttribute('data-desk-group-panel') || '';
                 panels[i].hidden = panelId !== groupId;
             }
-            refitPortalBoard();
+            // Panels are CSS-stacked to the tallest height — skip refit to avoid page jump.
         }
         var t;
         for (t = 0; t < tabs.length; t++) {
@@ -6287,7 +6289,25 @@
                     if (descriptionText) {
                         details += '<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>';
                     }
-                    details += slaSlot('in-details');
+                    // Freeform slaBlock on the request page owns placement; keep a fallback slot.
+                    var hasFreeSla = !!(layoutDoc && layoutDoc.pages && layoutDoc.pages.request
+                        && layoutDoc.pages.request.elements
+                        && (function (els) {
+                            var si;
+                            for (si = 0; si < els.length; si++) {
+                                if (els[si] && els[si].type === 'slaBlock' && !els[si].hidden) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        })(layoutDoc.pages.request.elements));
+                    if (!hasFreeSla) {
+                        details += slaSlot('in-details');
+                        details += slaSlot('after-details');
+                        details += slaSlot('after-title');
+                        details += slaSlot('before-comments');
+                        details += slaSlot('after-comments');
+                    }
                     details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
                     details += participantsSectionHtml(issueKey);
                     loadIssueAttachments(issueKey, function (attachmentIndex) {

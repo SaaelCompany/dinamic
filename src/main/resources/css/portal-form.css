@@ -74,6 +74,13 @@
 
 .pf-home-search-wrap {
     margin: 0 0 0.85rem;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.pf-layer[data-el-type="homeSearch"] .pf-home-search-wrap {
+    margin: 0;
+    height: 100%;
 }
 
 .pf-home-search {
@@ -86,6 +93,22 @@
     background: #fff;
     color: #0f172a;
     font: inherit;
+}
+
+.pf-layer[data-el-type="homeSearch"] .pf-home-search.pf-home-control {
+    height: auto;
+    min-height: 36px;
+    border-width: inherit;
+    border-style: inherit;
+    border-color: inherit;
+    border-radius: inherit;
+    background: inherit;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    font-family: inherit;
+    padding: 0.65rem 0.85rem;
+    box-shadow: inherit;
 }
 
 .pf-home-search:focus {
@@ -603,6 +626,26 @@
     flex: 1 1 auto;
     min-width: 0;
     width: 100%;
+    display: grid;
+}
+
+/* Stack all group panels so switching tabs does not change page height. */
+.pf-desk-group-panel {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+.pf-desk-group-panel[hidden] {
+    display: block !important;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.pf-desk-group-panel:not([hidden]) {
+    visibility: visible;
+    z-index: 1;
+    position: relative;
 }
 
 .pf-desk-group-panel .pf-tile-grid {

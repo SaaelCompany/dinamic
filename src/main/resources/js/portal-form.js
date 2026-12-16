@@ -612,6 +612,139 @@
             + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '" style="' + style + '"/>';
     }
 
+    function buildHomeSearchControlHtml(props) {
+        props = props || {};
+        var ph = props.placeholder || props.text || 'Поиск по проектам и заявкам';
+        var style = styleFromProps(props,
+            'box-sizing:border-box;width:100%;height:100%;min-height:36px;');
+        return '<div class="pf-home-search-wrap">'
+            + '<input type="search" class="pf-home-search pf-home-control" data-home-search="1"'
+            + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '" style="' + style + '"/>'
+            + '<div class="pf-home-search-hits" hidden></div>'
+            + '</div>';
+    }
+
+    function pageHasHomeSearch(layout) {
+        var els = pageElements(layout, 'home', {});
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'homeSearch') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function ensureHomeSearchElement(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.home) {
+            return layout;
+        }
+        if (pageHasHomeSearch(layout)) {
+            return layout;
+        }
+        var page = layout.pages.home;
+        var els = page.elements || [];
+        var listEl = null;
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'projectList') {
+                listEl = els[i];
+                break;
+            }
+        }
+        var x = listEl ? Number(listEl.x || 40) : 40;
+        var y = listEl ? Number(listEl.y || 280) : 280;
+        var w = listEl ? Number(listEl.w || 640) : 640;
+        var searchEl = {
+            id: 'home-search',
+            type: 'homeSearch',
+            x: x,
+            y: y,
+            w: w,
+            h: 44,
+            z: 48,
+            locked: false,
+            hidden: false,
+            name: 'Поиск проектов',
+            props: {
+                text: 'Поиск по проектам и заявкам',
+                fontSize: 14,
+                fontWeight: 500,
+                color: '#0f172a',
+                align: 'left',
+                background: '#ffffff',
+                borderRadius: 12,
+                padding: 0,
+                borderWidth: 2,
+                borderStyle: 'solid',
+                borderColor: '#e2e8f0',
+                border: '2px solid #e2e8f0'
+            }
+        };
+        if (listEl) {
+            listEl.y = y + 56;
+        }
+        page.elements = [searchEl].concat(els);
+        return layout;
+    }
+
+    function pageHasSlaBlock(layout) {
+        var els = pageElements(layout, 'request', {});
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'slaBlock') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function ensureSlaBlockElement(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        if (pageHasSlaBlock(layout)) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        var els = page.elements || [];
+        var bodyEl = null;
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'requestBody') {
+                bodyEl = els[i];
+                break;
+            }
+        }
+        var x = bodyEl ? Number(bodyEl.x || 40) : 40;
+        var y = bodyEl ? Number(bodyEl.y || 230) : 230;
+        var w = bodyEl ? Number(bodyEl.w || 640) : 640;
+        var slaEl = {
+            id: 'rq-sla',
+            type: 'slaBlock',
+            x: x,
+            y: y,
+            w: w,
+            h: 120,
+            z: 45,
+            locked: false,
+            hidden: false,
+            name: 'SLA',
+            props: {
+                title: 'SLA',
+                background: 'transparent',
+                borderRadius: 12,
+                padding: 0,
+                autoHeight: true
+            }
+        };
+        if (bodyEl) {
+            bodyEl.y = y + 136;
+        }
+        page.elements = els.concat([slaEl]);
+        return layout;
+    }
+
     function buildRequestsTableHtml(items, opts) {
         opts = opts || {};
         var deskNames = opts.deskNames || {};
@@ -725,10 +858,11 @@
         opts = opts || {};
         var p = mergePortal(opts.portal);
         var projects = opts.projects || [];
-        if (hasFreeform(opts.layout)) {
+        var layout = opts.layout ? ensureHomeSearchElement(opts.layout, p) : opts.layout;
+        if (hasFreeform(layout)) {
             return freeformShell({
                 portal: p,
-                layout: opts.layout,
+                layout: layout,
                 pageName: 'home',
                 active: 'home',
                 userName: opts.userName,
@@ -998,10 +1132,11 @@
         var p = mergePortal(opts.portal);
         var key = opts.issueKey || '';
         var body = opts.bodyHtml || '';
-        if (hasFreeform(opts.layout)) {
+        var layout = opts.layout ? ensureSlaBlockElement(opts.layout, p) : opts.layout;
+        if (hasFreeform(layout)) {
             return freeformShell({
                 portal: p,
-                layout: opts.layout,
+                layout: layout,
                 pageName: 'request',
                 active: 'requests',
                 userName: opts.userName,
@@ -1138,7 +1273,13 @@
                 { id: 'home-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
                     props: { text: p.homeSubtitle, fontSize: 15, fontWeight: 500, color: '#475569', align: 'left',
                         background: 'transparent', accentBar: true, borderRadius: 0 } },
-                { id: 'home-tiles', type: 'projectList', x: x, y: 280, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Проекты',
+                { id: 'home-search', type: 'homeSearch', x: x, y: 268, w: W, h: 44, z: 48, locked: false, hidden: false,
+                    name: 'Поиск проектов',
+                    props: { text: 'Поиск по проектам и заявкам', fontSize: 14, fontWeight: 500, color: '#0f172a',
+                        align: 'left', background: '#ffffff', borderRadius: 12, padding: 0,
+                        borderWidth: 2, borderStyle: 'solid', borderColor: '#e2e8f0',
+                        border: '2px solid #e2e8f0' } },
+                { id: 'home-tiles', type: 'projectList', x: x, y: 328, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Проекты',
                     props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 10, tileBg: '#ffffff',
                         tileBorder: '1px solid #e2e8f0', columns: 2, background: 'transparent',
                         borderRadius: 0, padding: 0 } }
@@ -1207,7 +1348,9 @@
             return base.concat([
                 { id: 'rq-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
                     props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
-                { id: 'rq-body', type: 'requestBody', x: x, y: 230, w: W, h: 420, z: 50, locked: false, hidden: false, name: 'Тело заявки',
+                { id: 'rq-sla', type: 'slaBlock', x: x, y: 220, w: W, h: 120, z: 45, locked: false, hidden: false, name: 'SLA',
+                    props: { title: 'SLA', background: 'transparent', borderRadius: 12, padding: 0, autoHeight: true } },
+                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 420, z: 50, locked: false, hidden: false, name: 'Тело заявки',
                     props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
             ]);
         }
@@ -1386,9 +1529,11 @@
             || type === 'requestList' || type === 'createForm' || type === 'requestBody'
             || type === 'profileCard' || type === 'heading' || type === 'text'
             || type === 'reqFilterStatus' || type === 'reqFilterScope'
-            || type === 'reqFilterType' || type === 'reqSearch');
+            || type === 'reqFilterType' || type === 'reqSearch'
+            || type === 'homeSearch' || type === 'slaBlock');
         if (type === 'createForm' || type === 'requestBody' || type === 'profileCard'
-                || type === 'projectList' || type === 'typeList' || type === 'requestList') {
+                || type === 'projectList' || type === 'typeList' || type === 'requestList'
+                || type === 'slaBlock') {
             autoH = true;
         }
 
@@ -1505,13 +1650,13 @@
             if (!projHtml && ctx.projects) {
                 projHtml = buildTilesHtml(ctx.projects, props);
             }
-            inner = '<div class="pf-home-search-wrap">'
-                + '<input type="search" class="pf-home-search" placeholder="Поиск по проектам и заявкам"'
-                + ' aria-label="Поиск по проектам и заявкам"/>'
-                + '<div class="pf-home-search-hits" hidden></div>'
-                + '</div>'
-                + '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
+            inner = '<div class="pf-tile-grid pf-free-host" style="' + listHostStyle(props) + '">'
                 + (projHtml || '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>') + '</div>';
+        } else if (type === 'homeSearch') {
+            inner = buildHomeSearchControlHtml(props);
+        } else if (type === 'slaBlock') {
+            inner = '<div class="cp-sla-host cp-sla-canvas pf-free-host" data-cp-sla-slot="canvas"'
+                + ' style="' + listHostStyle(props) + '" aria-live="polite"></div>';
         } else if (type === 'typeList') {
             var typeHtml = ctx.tilesHtml;
             if (!typeHtml && ctx.types) {
@@ -1825,6 +1970,386 @@
         };
     }
 
+    function listPortalTemplates() {
+        return [
+            {
+                id: 'clinic',
+                name: 'Клиника',
+                blurb: 'Светлый медицинский портал — синий акцент, мягкие плитки.',
+                swatch: ['#0047BB', '#0097D2', '#f0f5fc']
+            },
+            {
+                id: 'night',
+                name: 'Ночная смена',
+                blurb: 'Тёмный интерфейс с бирюзовым акцентом для 24/7 поддержки.',
+                swatch: ['#0b1220', '#22d3ee', '#111827']
+            },
+            {
+                id: 'aurora',
+                name: 'Аврора',
+                blurb: 'Свежий мятно-бирюзовый тон, пилюли групп и воздушные карточки.',
+                swatch: ['#0f766e', '#34d399', '#ecfdf5']
+            },
+            {
+                id: 'studio',
+                name: 'Студия',
+                blurb: 'Широкая доска, коралловый акцент на холодном сланце.',
+                swatch: ['#1e293b', '#f97316', '#f8fafc']
+            },
+            {
+                id: 'harbor',
+                name: 'Гавань',
+                blurb: 'Глубокий navy и янтарный акцент, подчёркнутые вкладки групп.',
+                swatch: ['#0c2340', '#d4a017', '#e8eef6']
+            }
+        ];
+    }
+
+    function applyTemplateTheme(els, theme) {
+        var i;
+        for (i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (!el || !el.props) {
+                continue;
+            }
+            var t = el.type;
+            if (t === 'heading') {
+                el.props.color = theme.heading || el.props.color;
+                el.props.fontFamily = theme.fontFamily || el.props.fontFamily;
+            } else if (t === 'text') {
+                el.props.color = theme.muted || el.props.color;
+                el.props.fontFamily = theme.fontFamily || el.props.fontFamily;
+            } else if (t === 'navButton') {
+                el.props.background = theme.navIdleBg || el.props.background;
+                el.props.color = theme.navIdleColor || el.props.color;
+                el.props.inactiveBackground = theme.navIdleBg || el.props.inactiveBackground;
+                el.props.inactiveColor = theme.navIdleColor || el.props.inactiveColor;
+                el.props.activeBackground = theme.accentFrom || el.props.activeBackground;
+                el.props.activeColor = theme.navActiveColor || '#ffffff';
+                el.props.activeUseGradient = theme.navActiveGradient !== false;
+                el.props.gradientFrom = theme.accentFrom;
+                el.props.gradientTo = theme.accentTo;
+                el.props.borderRadius = theme.navRadius != null ? theme.navRadius : el.props.borderRadius;
+            } else if (t === 'brand') {
+                el.props.color = theme.heading || el.props.color;
+                el.props.fontFamily = theme.fontFamily || el.props.fontFamily;
+            } else if (t === 'projectList' || t === 'typeList' || t === 'requestList') {
+                el.props.tileBg = theme.tileBg != null ? theme.tileBg : el.props.tileBg;
+                el.props.tileBorder = theme.tileBorder != null ? theme.tileBorder : el.props.tileBorder;
+                el.props.tileRadius = theme.tileRadius != null ? theme.tileRadius : el.props.tileRadius;
+                el.props.tileGap = theme.tileGap != null ? theme.tileGap : el.props.tileGap;
+                el.props.layout = theme.listLayout || el.props.layout;
+                el.props.columns = theme.columns != null ? theme.columns : el.props.columns;
+                if (t === 'typeList') {
+                    el.props.groupTabs = theme.groupTabs || el.props.groupTabs;
+                    el.props.groupTabRadius = theme.groupTabRadius != null
+                        ? theme.groupTabRadius : el.props.groupTabRadius;
+                    el.props.groupTabColor = theme.groupTabColor || el.props.groupTabColor;
+                    el.props.groupTabBg = theme.groupTabBg != null ? theme.groupTabBg : el.props.groupTabBg;
+                    el.props.groupTabActiveColor = theme.groupTabActiveColor || el.props.groupTabActiveColor;
+                    el.props.groupTabActiveBg = theme.groupTabActiveBg != null
+                        ? theme.groupTabActiveBg : el.props.groupTabActiveBg;
+                    el.props.groupTabActiveUseGradient = !!theme.groupTabActiveUseGradient;
+                    el.props.groupTabActiveGradientFrom = theme.accentFrom;
+                    el.props.groupTabActiveGradientTo = theme.accentTo;
+                }
+            } else if (t === 'homeSearch' || t === 'reqSearch'
+                    || t === 'reqFilterStatus' || t === 'reqFilterScope' || t === 'reqFilterType') {
+                el.props.background = theme.controlBg != null ? theme.controlBg : el.props.background;
+                el.props.color = theme.controlColor || el.props.color;
+                el.props.borderColor = theme.controlBorder || el.props.borderColor;
+                el.props.border = theme.controlBorder
+                    ? ((el.props.borderWidth || 1) + 'px solid ' + theme.controlBorder)
+                    : el.props.border;
+                el.props.borderRadius = theme.controlRadius != null
+                    ? theme.controlRadius : el.props.borderRadius;
+            } else if (t === 'createForm' || t === 'requestBody' || t === 'profileCard' || t === 'slaBlock') {
+                el.props.background = theme.panelBg != null ? theme.panelBg : el.props.background;
+                el.props.borderRadius = theme.panelRadius != null
+                    ? theme.panelRadius : el.props.borderRadius;
+                if (theme.panelBorder) {
+                    el.props.border = theme.panelBorder;
+                    el.props.borderWidth = 1;
+                    el.props.borderStyle = 'solid';
+                    el.props.borderColor = theme.panelBorderColor || '#e2e8f0';
+                }
+            }
+        }
+        return els;
+    }
+
+    function themePresets() {
+        return {
+            clinic: {
+                portal: {
+                    logoText: 'Клиника',
+                    logoAccent: '«Будь Здоров»',
+                    accentFrom: '#0047BB',
+                    accentTo: '#0097D2',
+                    pageBg: 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)',
+                    cardBg: '#ffffff',
+                    fontFamily: 'Montserrat',
+                    homeTitle: 'Техническая поддержка',
+                    homeSubtitle: 'Выберите проект — заявка будет создана в Jira'
+                },
+                board: { width: 960, radius: 28, background: '#ffffff', useGradient: false },
+                theme: {
+                    fontFamily: 'Montserrat',
+                    heading: '#0f172a',
+                    muted: '#475569',
+                    accentFrom: '#0047BB',
+                    accentTo: '#0097D2',
+                    navIdleBg: '#eef2f7',
+                    navIdleColor: '#334155',
+                    navRadius: 999,
+                    tileBg: '#ffffff',
+                    tileBorder: '1px solid #e2e8f0',
+                    tileRadius: 16,
+                    tileGap: 10,
+                    listLayout: 'list',
+                    columns: 2,
+                    groupTabs: 'side',
+                    groupTabRadius: 6,
+                    groupTabColor: '#0052cc',
+                    groupTabBg: 'transparent',
+                    groupTabActiveColor: '#172b4d',
+                    groupTabActiveBg: '#ffffff',
+                    controlBg: '#ffffff',
+                    controlColor: '#0f172a',
+                    controlBorder: '#e2e8f0',
+                    controlRadius: 12,
+                    panelBg: '#ffffff',
+                    panelRadius: 18
+                }
+            },
+            night: {
+                portal: {
+                    logoText: 'Niout',
+                    logoAccent: 'Night Ops',
+                    accentFrom: '#22d3ee',
+                    accentTo: '#06b6d4',
+                    pageBg: 'radial-gradient(1200px 600px at 10% -10%, #1e293b 0%, #0b1220 55%, #020617 100%)',
+                    cardBg: '#111827',
+                    fontFamily: 'Manrope',
+                    homeTitle: 'Центр поддержки',
+                    homeSubtitle: 'Круглосуточный доступ к сервисам и заявкам'
+                },
+                board: {
+                    width: 1080, radius: 20, background: '#111827',
+                    useGradient: true, gradientFrom: '#111827', gradientTo: '#0f172a', gradientAngle: 160
+                },
+                theme: {
+                    fontFamily: 'Manrope',
+                    heading: '#f8fafc',
+                    muted: '#94a3b8',
+                    accentFrom: '#22d3ee',
+                    accentTo: '#06b6d4',
+                    navIdleBg: '#1f2937',
+                    navIdleColor: '#cbd5e1',
+                    navActiveColor: '#0b1220',
+                    navRadius: 12,
+                    tileBg: '#1f2937',
+                    tileBorder: '1px solid #334155',
+                    tileRadius: 14,
+                    tileGap: 12,
+                    listLayout: 'grid',
+                    columns: 3,
+                    groupTabs: 'pills',
+                    groupTabRadius: 999,
+                    groupTabColor: '#94a3b8',
+                    groupTabBg: '#1f2937',
+                    groupTabActiveColor: '#0b1220',
+                    groupTabActiveBg: '#22d3ee',
+                    groupTabActiveUseGradient: true,
+                    controlBg: '#1f2937',
+                    controlColor: '#e2e8f0',
+                    controlBorder: '#334155',
+                    controlRadius: 10,
+                    panelBg: '#1f2937',
+                    panelRadius: 16,
+                    panelBorder: '1px solid #334155',
+                    panelBorderColor: '#334155'
+                }
+            },
+            aurora: {
+                portal: {
+                    logoText: 'Aurora',
+                    logoAccent: 'Service',
+                    accentFrom: '#0f766e',
+                    accentTo: '#34d399',
+                    pageBg: 'linear-gradient(160deg, #ecfdf5 0%, #f0fdfa 40%, #ffffff 100%)',
+                    cardBg: '#ffffff',
+                    fontFamily: 'Manrope',
+                    homeTitle: 'Сервисный портал',
+                    homeSubtitle: 'Мягкий интерфейс для быстрых обращений'
+                },
+                board: {
+                    width: 1000, radius: 32, background: '#ffffff',
+                    useGradient: true, gradientFrom: '#ffffff', gradientTo: '#ecfdf5', gradientAngle: 180
+                },
+                theme: {
+                    fontFamily: 'Manrope',
+                    heading: '#064e3b',
+                    muted: '#047857',
+                    accentFrom: '#0f766e',
+                    accentTo: '#34d399',
+                    navIdleBg: '#d1fae5',
+                    navIdleColor: '#065f46',
+                    navRadius: 999,
+                    tileBg: '#ffffff',
+                    tileBorder: '1px solid #a7f3d0',
+                    tileRadius: 22,
+                    tileGap: 14,
+                    listLayout: 'cards',
+                    columns: 2,
+                    groupTabs: 'pills',
+                    groupTabRadius: 999,
+                    groupTabColor: '#047857',
+                    groupTabBg: '#ecfdf5',
+                    groupTabActiveColor: '#ffffff',
+                    groupTabActiveBg: '#0f766e',
+                    groupTabActiveUseGradient: true,
+                    controlBg: '#ffffff',
+                    controlColor: '#064e3b',
+                    controlBorder: '#a7f3d0',
+                    controlRadius: 999,
+                    panelBg: '#ffffff',
+                    panelRadius: 24
+                }
+            },
+            studio: {
+                portal: {
+                    logoText: 'Studio',
+                    logoAccent: 'Desk',
+                    accentFrom: '#f97316',
+                    accentTo: '#ea580c',
+                    pageBg: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
+                    cardBg: '#ffffff',
+                    fontFamily: 'Montserrat',
+                    homeTitle: 'Рабочий стол поддержки',
+                    homeSubtitle: 'Геометрия, акцент и широкий холст'
+                },
+                board: { width: 1200, radius: 8, background: '#ffffff', useGradient: false },
+                theme: {
+                    fontFamily: 'Montserrat',
+                    heading: '#0f172a',
+                    muted: '#64748b',
+                    accentFrom: '#f97316',
+                    accentTo: '#ea580c',
+                    navIdleBg: '#e2e8f0',
+                    navIdleColor: '#1e293b',
+                    navRadius: 8,
+                    tileBg: '#f8fafc',
+                    tileBorder: '1px solid #cbd5e1',
+                    tileRadius: 8,
+                    tileGap: 16,
+                    listLayout: 'cards',
+                    columns: 3,
+                    groupTabs: 'top',
+                    groupTabRadius: 8,
+                    groupTabColor: '#475569',
+                    groupTabBg: 'transparent',
+                    groupTabActiveColor: '#ea580c',
+                    groupTabActiveBg: 'transparent',
+                    controlBg: '#ffffff',
+                    controlColor: '#0f172a',
+                    controlBorder: '#cbd5e1',
+                    controlRadius: 8,
+                    panelBg: '#ffffff',
+                    panelRadius: 8,
+                    panelBorder: '1px solid #e2e8f0',
+                    panelBorderColor: '#e2e8f0'
+                }
+            },
+            harbor: {
+                portal: {
+                    logoText: 'Harbor',
+                    logoAccent: 'ITSM',
+                    accentFrom: '#0c2340',
+                    accentTo: '#d4a017',
+                    pageBg: 'linear-gradient(160deg, #e8eef6 0%, #f7f5ef 55%, #ffffff 100%)',
+                    cardBg: '#ffffff',
+                    fontFamily: 'PT Sans',
+                    homeTitle: 'Портал службы',
+                    homeSubtitle: 'Спокойный navy и янтарный акцент'
+                },
+                board: {
+                    width: 960, radius: 16, background: '#ffffff',
+                    useGradient: true, gradientFrom: '#ffffff', gradientTo: '#f7f5ef', gradientAngle: 200
+                },
+                theme: {
+                    fontFamily: 'PT Sans',
+                    heading: '#0c2340',
+                    muted: '#5c6b7a',
+                    accentFrom: '#0c2340',
+                    accentTo: '#d4a017',
+                    navIdleBg: '#e8eef6',
+                    navIdleColor: '#0c2340',
+                    navRadius: 6,
+                    tileBg: '#ffffff',
+                    tileBorder: '1px solid #c9d4e3',
+                    tileRadius: 12,
+                    tileGap: 10,
+                    listLayout: 'list',
+                    columns: 2,
+                    groupTabs: 'underline',
+                    groupTabRadius: 0,
+                    groupTabColor: '#5c6b7a',
+                    groupTabBg: 'transparent',
+                    groupTabActiveColor: '#0c2340',
+                    groupTabActiveBg: 'transparent',
+                    controlBg: '#ffffff',
+                    controlColor: '#0c2340',
+                    controlBorder: '#c9d4e3',
+                    controlRadius: 6,
+                    panelBg: '#ffffff',
+                    panelRadius: 12
+                }
+            }
+        };
+    }
+
+    function buildPortalTemplate(templateId, keepLogo) {
+        var presets = themePresets();
+        var preset = presets[templateId] || presets.clinic;
+        var portal = mergePortal(preset.portal);
+        if (keepLogo && keepLogo.logoUrl) {
+            portal.logoUrl = keepLogo.logoUrl;
+        }
+        var pages = {};
+        var names = ['home', 'desk', 'create', 'requests', 'profile', 'request'];
+        var i;
+        for (i = 0; i < names.length; i++) {
+            pages[names[i]] = {
+                elements: applyTemplateTheme(defaultPageElements(names[i], portal), preset.theme)
+            };
+        }
+        var board = preset.board || {};
+        return {
+            version: 5,
+            mode: 'html-portal',
+            freeform: true,
+            artboardWidth: Number(board.width || portal.cardMaxWidth || 960) || 960,
+            artboardHeight: 900,
+            autoBoardHeight: true,
+            boardBackground: board.background || portal.cardBg || '#ffffff',
+            boardRadius: Number(board.radius != null ? board.radius : portal.cardRadius) || 28,
+            boardUseGradient: !!board.useGradient,
+            boardGradientFrom: board.gradientFrom || '#ffffff',
+            boardGradientTo: board.gradientTo || '#f0f5fc',
+            boardGradientAngle: board.gradientAngle != null ? board.gradientAngle : 160,
+            portal: portal,
+            pages: pages,
+            chrome: {
+                elements: applyTemplateTheme(
+                    chromeDefaults('chrome', portal),
+                    preset.theme
+                )
+            },
+            templateId: templateId || 'clinic'
+        };
+    }
+
     window.PortalForm = {
         defaultPortal: defaultPortal,
         mergePortal: mergePortal,
@@ -1849,7 +2374,12 @@
         buildDeskGroupsHtml: buildDeskGroupsHtml,
         buildRequestsTableHtml: buildRequestsTableHtml,
         ensureReqControlElements: ensureReqControlElements,
+        ensureHomeSearchElement: ensureHomeSearchElement,
+        ensureSlaBlockElement: ensureSlaBlockElement,
         pageHasReqControls: pageHasReqControls,
+        pageHasHomeSearch: pageHasHomeSearch,
+        listPortalTemplates: listPortalTemplates,
+        buildPortalTemplate: buildPortalTemplate,
         requestItemIcon: requestItemIcon,
         shell: shell,
         renderHome: renderHome,

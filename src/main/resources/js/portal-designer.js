@@ -52,8 +52,22 @@
         var requests = [];
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
-        var sideOpen = { canvas: true, brand: false, portals: true, layers: true, advanced: false };
+        var sideOpen = {
+            templates: true, canvas: true, brand: false, sla: false,
+            portals: true, layers: true, advanced: false
+        };
         var inspOpen = { box: false, text: true, fill: true, extra: false, exact: false };
+        var slaUi = {
+            projectKey: '',
+            projects: [],
+            layout: null,
+            catalog: [],
+            loading: false,
+            saving: false,
+            dirty: false,
+            notice: '',
+            error: ''
+        };
 
         function esc(v) {
             return String(v == null ? '' : v)
@@ -151,6 +165,12 @@
             }
             if (window.PortalForm.ensureReqControlElements) {
                 window.PortalForm.ensureReqControlElements(layout, portal);
+            }
+            if (window.PortalForm.ensureHomeSearchElement) {
+                window.PortalForm.ensureHomeSearchElement(layout, portal);
+            }
+            if (window.PortalForm.ensureSlaBlockElement) {
+                window.PortalForm.ensureSlaBlockElement(layout, portal);
             }
             layout.freeform = true;
             layout.mode = 'html-portal';
@@ -361,37 +381,47 @@
                 + 'Текущие правки на холсте будут заменены. Чтобы применить на портале — нажмите «Сохранить».')) {
                 return;
             }
-            portal = window.PortalForm.defaultPortal();
-            // Keep logo/accent from branding admin if present.
-            if (branding.logoUrl) {
-                portal.logoUrl = branding.logoUrl;
-            }
-            if (branding.accentColor) {
-                portal.accentFrom = branding.accentColor;
-            }
-            if (branding.pageBackground) {
-                portal.pageBg = branding.pageBackground;
-            }
-            if (branding.customCss) {
-                portal.customCss = branding.customCss;
-            }
-            layout = {
-                version: 5,
-                mode: 'html-portal',
-                freeform: true,
-                artboardWidth: Number(portal.cardMaxWidth || 960) || 960,
-                artboardHeight: 900,
-                autoBoardHeight: true,
-                boardBackground: portal.cardBg || '#ffffff',
-                boardRadius: Number(portal.cardRadius || 28) || 28,
-                portal: portal,
-                pages: {},
-                chrome: {
-                    elements: window.PortalForm.chromeDefaults
-                        ? window.PortalForm.chromeDefaults('chrome', portal)
-                        : []
+            if (window.PortalForm.buildPortalTemplate) {
+                layout = window.PortalForm.buildPortalTemplate('clinic', {
+                    logoUrl: branding.logoUrl || portal.logoUrl || ''
+                });
+                portal = window.PortalForm.mergePortal(layout.portal || {});
+                if (branding.customCss) {
+                    portal.customCss = branding.customCss;
                 }
-            };
+                layout.portal = portal;
+            } else {
+                portal = window.PortalForm.defaultPortal();
+                if (branding.logoUrl) {
+                    portal.logoUrl = branding.logoUrl;
+                }
+                if (branding.accentColor) {
+                    portal.accentFrom = branding.accentColor;
+                }
+                if (branding.pageBackground) {
+                    portal.pageBg = branding.pageBackground;
+                }
+                if (branding.customCss) {
+                    portal.customCss = branding.customCss;
+                }
+                layout = {
+                    version: 5,
+                    mode: 'html-portal',
+                    freeform: true,
+                    artboardWidth: Number(portal.cardMaxWidth || 960) || 960,
+                    artboardHeight: 900,
+                    autoBoardHeight: true,
+                    boardBackground: portal.cardBg || '#ffffff',
+                    boardRadius: Number(portal.cardRadius || 28) || 28,
+                    portal: portal,
+                    pages: {},
+                    chrome: {
+                        elements: window.PortalForm.chromeDefaults
+                            ? window.PortalForm.chromeDefaults('chrome', portal)
+                            : []
+                    }
+                };
+            }
             ensurePages();
             selectedId = null;
             pageId = 'home';
@@ -411,8 +441,12 @@
                 return 999;
             }
             if (el.type === 'reqFilterStatus' || el.type === 'reqFilterScope'
-                    || el.type === 'reqFilterType' || el.type === 'reqSearch') {
+                    || el.type === 'reqFilterType' || el.type === 'reqSearch'
+                    || el.type === 'homeSearch') {
                 return 8;
+            }
+            if (el.type === 'slaBlock') {
+                return 12;
             }
             if (el.type === 'panel' || el.type === 'profileCard'
                     || el.type === 'createForm' || el.type === 'requestBody') {
@@ -485,10 +519,12 @@
                 { t: 'navButton', label: 'Кнопка меню' },
                 { t: 'panel', label: 'Панель / подложка' },
                 { t: 'brand', label: 'Бренд' },
+                { t: 'homeSearch', label: 'Поиск проектов' },
                 { t: 'reqFilterStatus', label: 'Фильтр статуса' },
                 { t: 'reqFilterScope', label: 'Фильтр автора' },
                 { t: 'reqFilterType', label: 'Фильтр типа' },
-                { t: 'reqSearch', label: 'Поиск заявок' }
+                { t: 'reqSearch', label: 'Поиск заявок' },
+                { t: 'slaBlock', label: 'Блок SLA' }
             ];
             var html = '';
             var i;
@@ -509,14 +545,16 @@
         function addElement(type) {
             var els = elements();
             var isReqCtrl = type === 'reqFilterStatus' || type === 'reqFilterScope'
-                || type === 'reqFilterType' || type === 'reqSearch';
+                || type === 'reqFilterType' || type === 'reqSearch' || type === 'homeSearch';
             var typeNames = {
                 brand: 'Бренд',
                 navButton: 'Кнопка меню',
+                homeSearch: 'Поиск проектов',
                 reqFilterStatus: 'Фильтр статуса',
                 reqFilterScope: 'Фильтр автора',
                 reqFilterType: 'Фильтр типа',
-                reqSearch: 'Поиск заявок'
+                reqSearch: 'Поиск заявок',
+                slaBlock: 'SLA'
             };
             var el = {
                 id: uid(type),
@@ -524,11 +562,12 @@
                 x: 80,
                 y: 80 + els.length * 12,
                 h: type === 'heading' ? 48
-                    : (type === 'navButton' || type === 'button' || isReqCtrl ? 40 : 80),
+                    : (type === 'slaBlock' ? 120
+                        : (type === 'navButton' || type === 'button' || isReqCtrl ? 40 : 80)),
                 w: type === 'image' ? 240
                     : (type === 'navButton' ? 140
                         : (type === 'button' ? 180
-                            : (type === 'reqSearch' ? 320
+                            : (type === 'reqSearch' || type === 'homeSearch' || type === 'slaBlock' ? 320
                                 : (isReqCtrl ? 200 : 320)))),
                 z: 100 + els.length,
                 locked: false,
@@ -538,7 +577,10 @@
                     text: type === 'heading' ? 'Новый заголовок'
                         : (type === 'text' ? 'Новый текст'
                             : (type === 'button' || type === 'navButton' ? 'Кнопка'
-                                : (type === 'reqSearch' ? 'Поиск запросов' : ''))),
+                                : (type === 'reqSearch' ? 'Поиск запросов'
+                                    : (type === 'homeSearch' ? 'Поиск по проектам и заявкам'
+                                        : (type === 'slaBlock' ? 'SLA' : ''))))),
+                    title: type === 'slaBlock' ? 'SLA' : undefined,
                     fontSize: type === 'heading' ? 28 : 14,
                     fontWeight: type === 'heading' ? 700 : 600,
                     color: type === 'navButton' || type === 'button' ? '#ffffff'
@@ -546,18 +588,20 @@
                     align: type === 'navButton' || type === 'button' ? 'center' : 'left',
                     background: type === 'panel' ? '#ffffff'
                         : (type === 'navButton' ? '#0047BB'
-                            : (isReqCtrl ? '#ffffff' : 'transparent')),
+                            : (isReqCtrl ? '#ffffff'
+                                : (type === 'slaBlock' ? 'transparent' : 'transparent'))),
                     useGradient: type === 'button' || type === 'navButton',
                     gradientFrom: portal.accentFrom || '#0047BB',
                     gradientTo: portal.accentTo || '#0097D2',
                     gradientAngle: 90,
                     borderRadius: (type === 'button' || type === 'navButton') ? 999
-                        : (isReqCtrl ? 8 : 12),
+                        : (type === 'homeSearch' ? 12 : (isReqCtrl ? 8 : 12)),
                     padding: 8,
-                    borderWidth: isReqCtrl ? 1 : 0,
+                    borderWidth: type === 'homeSearch' ? 2 : (isReqCtrl ? 1 : 0),
                     borderStyle: 'solid',
                     borderColor: '#dfe1e6',
-                    border: isReqCtrl ? '1px solid #dfe1e6' : '',
+                    border: type === 'homeSearch' ? '2px solid #e2e8f0'
+                        : (isReqCtrl ? '1px solid #dfe1e6' : ''),
                     src: '',
                     href: '#/',
                     navKey: type === 'navButton' ? 'home' : '',
@@ -832,9 +876,38 @@
                 + (portalRows || '<p class="pd-hint">Нет порталов — нажмите «Обновить JSM»</p>')
                 + '</div>';
 
+            var templates = (window.PortalForm.listPortalTemplates
+                ? window.PortalForm.listPortalTemplates() : []);
+            var tplHtml = '';
+            var ti;
+            for (ti = 0; ti < templates.length; ti++) {
+                var tpl = templates[ti];
+                var sw = '';
+                var si;
+                for (si = 0; si < (tpl.swatch || []).length; si++) {
+                    sw += '<span class="pd-tpl-swatch" style="background:'
+                        + esc(tpl.swatch[si]) + '"></span>';
+                }
+                tplHtml += '<button type="button" class="pd-tpl-card" data-apply-template="'
+                    + esc(tpl.id) + '">'
+                    + '<div class="pd-tpl-swatches">' + sw + '</div>'
+                    + '<strong>' + esc(tpl.name) + '</strong>'
+                    + '<span>' + esc(tpl.blurb || '') + '</span>'
+                    + '</button>';
+            }
+            var templatesBody = ''
+                + '<p class="pd-hint" style="margin:0 0 0.55rem;font-size:11px;color:#64748b">'
+                + 'Готовые облики портала. Применение заменит макет; логотип сохранится. '
+                + 'Чтобы увидеть на портале — нажмите «Сохранить».</p>'
+                + '<div class="pd-tpl-grid">' + tplHtml + '</div>';
+
+            var slaBody = buildSlaSideHtml();
+
             host.innerHTML = ''
+                + acc('templates', 'Шаблоны портала', sideOpen, templatesBody)
                 + acc('canvas', 'Холст', sideOpen, canvasBody)
                 + acc('brand', 'Бренд / тема', sideOpen, brandBody)
+                + acc('sla', 'SLA на портале', sideOpen, slaBody)
                 + acc('portals', 'Порядок порталов', sideOpen, portalsBody)
                 + acc('layers', 'Слои', sideOpen, layersBody);
 
@@ -859,6 +932,18 @@
                     evt.stopPropagation();
                     movePortalOrder(moveBtn.getAttribute('data-portal-id'),
                         Number(moveBtn.getAttribute('data-portal-move')) || 0);
+                    return;
+                }
+                var tplBtn = evt.target.closest ? evt.target.closest('[data-apply-template]') : null;
+                if (tplBtn) {
+                    evt.preventDefault();
+                    applyPortalTemplate(tplBtn.getAttribute('data-apply-template'));
+                    return;
+                }
+                var slaSave = evt.target.closest ? evt.target.closest('#pd-sla-save') : null;
+                if (slaSave) {
+                    evt.preventDefault();
+                    saveSlaConfig();
                     return;
                 }
                 var del = evt.target.closest ? evt.target.closest('[data-del]') : null;
@@ -891,6 +976,380 @@
                     });
                 });
             }
+            bindSlaSideControls();
+        }
+
+        function applyPortalTemplate(templateId) {
+            if (!window.PortalForm.buildPortalTemplate) {
+                setStatus('Шаблоны недоступны — обновите плагин.');
+                return;
+            }
+            if (!window.confirm('Применить шаблон «' + templateId + '»?\n'
+                + 'Текущий макет будет заменён. Логотип сохранится. '
+                + 'Чтобы увидеть на портале — нажмите «Сохранить».')) {
+                return;
+            }
+            var next = window.PortalForm.buildPortalTemplate(templateId, {
+                logoUrl: portal.logoUrl || branding.logoUrl || ''
+            });
+            layout = next;
+            portal = window.PortalForm.mergePortal(next.portal || {});
+            layout.portal = portal;
+            ensurePages();
+            selectedId = null;
+            pageId = 'home';
+            dirty = true;
+            setStatus('Шаблон «' + templateId + '» применён. Сохраните, чтобы увидеть на портале.');
+            renderTabs();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+        }
+
+        function defaultSlaBlock() {
+            return {
+                id: 'sla-main',
+                variant: 'portal',
+                zone: 'in-details',
+                title: 'SLA',
+                collapsed: false,
+                showName: true,
+                showStatus: false,
+                showPauseIcon: true,
+                showBreachTime: true,
+                timeMode: 'remaining',
+                timeStyle: 'precise',
+                textSource: 'portal',
+                metricMode: 'all',
+                metricIds: [],
+                riskPercent: 20,
+                refreshSeconds: 60,
+                hideWhenEmpty: true,
+                showInList: false,
+                theme: 'brand',
+                customSelector: '',
+                customPosition: 'after'
+            };
+        }
+
+        function ensureSlaLayoutObj() {
+            if (!slaUi.layout) {
+                slaUi.layout = {
+                    version: 1,
+                    enabled: true,
+                    hoursPerDay: 0,
+                    daysPerWeek: 0,
+                    blocks: [defaultSlaBlock()],
+                    selectors: {}
+                };
+            }
+            if (!slaUi.layout.blocks || !slaUi.layout.blocks.length) {
+                slaUi.layout.blocks = [defaultSlaBlock()];
+            }
+            return slaUi.layout.blocks[0];
+        }
+
+        function buildSlaSideHtml() {
+            var projectOpts = '<option value="">Выберите проект</option>';
+            var i;
+            for (i = 0; i < slaUi.projects.length; i++) {
+                var pr = slaUi.projects[i] || {};
+                var key = pr.key || pr.projectKey || '';
+                if (!key) continue;
+                projectOpts += '<option value="' + esc(key) + '"'
+                    + (slaUi.projectKey === key ? ' selected' : '') + '>'
+                    + esc((pr.name || pr.projectName || key) + ' (' + key + ')')
+                    + '</option>';
+            }
+            if (!slaUi.projectKey) {
+                return ''
+                    + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
+                    + 'Внешний вид SLA на карточке заявки и в списке «Мои заявки». '
+                    + 'Настройки хранятся отдельно от макета страниц.</p>'
+                    + field('Проект JSM', '<select class="pd-input" id="pd-sla-project">'
+                        + projectOpts + '</select>')
+                    + (slaUi.loading
+                        ? '<p class="pd-hint">Загрузка…</p>'
+                        : '<p class="pd-hint">Выберите проект службы поддержки.</p>')
+                    + (slaUi.error ? '<p class="pd-hint" style="color:#de350b">'
+                        + esc(slaUi.error) + '</p>' : '');
+            }
+            var block = ensureSlaLayoutObj();
+            var variants = [
+                ['plain', 'Одной фразой'], ['portal', 'Как в портале'], ['when', 'Дата срока'],
+                ['facts', 'Осталось и срок'], ['clock', 'Часы'], ['traffic', 'Светофор'],
+                ['compact', 'Компактный список'], ['badges', 'Плашки'], ['progress', 'Полоса'],
+                ['cards', 'Подробно'], ['timeline', 'Хронология'], ['status-strip', 'В одну строку']
+            ];
+            var variantOpts = '';
+            for (i = 0; i < variants.length; i++) {
+                variantOpts += '<option value="' + esc(variants[i][0]) + '"'
+                    + (block.variant === variants[i][0] ? ' selected' : '') + '>'
+                    + esc(variants[i][1]) + '</option>';
+            }
+            var zones = [
+                ['in-details', 'В деталях заявки'],
+                ['after-title', 'После заголовка'],
+                ['after-details', 'После деталей'],
+                ['before-comments', 'Перед комментариями'],
+                ['after-comments', 'После комментариев'],
+                ['my-requests', 'Только в «Мои заявки»']
+            ];
+            var zoneOpts = '';
+            for (i = 0; i < zones.length; i++) {
+                zoneOpts += '<option value="' + esc(zones[i][0]) + '"'
+                    + (block.zone === zones[i][0] ? ' selected' : '') + '>'
+                    + esc(zones[i][1]) + '</option>';
+            }
+            return ''
+                + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
+                + 'Как в отдельном плагине SLA: вариант, тема, метрики. '
+                + 'Блок на холсте «Карточка заявки» задаёт место; внешний вид — здесь.</p>'
+                + field('Проект JSM', '<select class="pd-input" id="pd-sla-project">'
+                    + projectOpts + '</select>')
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-enabled"'
+                    + (slaUi.layout && slaUi.layout.enabled ? ' checked' : '') 
+                    + '/> Показывать клиентам</label>'
+                + field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
+                    + esc(block.title || 'SLA') + '"/>')
+                + field('Как показывать', '<select class="pd-input" id="pd-sla-variant">'
+                    + variantOpts + '</select>')
+                + field('Тема', '<select class="pd-input" id="pd-sla-theme">'
+                    + '<option value="brand"' + (block.theme !== 'jira' ? ' selected' : '')
+                    + '>Цвета портала</option>'
+                    + '<option value="jira"' + (block.theme === 'jira' ? ' selected' : '')
+                    + '>Классика Jira</option></select>')
+                + field('Зона (если нет блока на холсте)', '<select class="pd-input" id="pd-sla-zone">'
+                    + zoneOpts + '</select>')
+                + field('Какое время', '<select class="pd-input" id="pd-sla-timemode">'
+                    + '<option value="remaining"' + (block.timeMode === 'remaining' ? ' selected' : '')
+                    + '>Осталось</option>'
+                    + '<option value="elapsed"' + (block.timeMode === 'elapsed' ? ' selected' : '')
+                    + '>Прошло</option>'
+                    + '<option value="goal"' + (block.timeMode === 'goal' ? ' selected' : '')
+                    + '>Цель</option></select>')
+                + field('Формат времени', '<select class="pd-input" id="pd-sla-timestyle">'
+                    + '<option value="spoken"' + (block.timeStyle === 'spoken' ? ' selected' : '')
+                    + '>Словами</option>'
+                    + '<option value="largest"' + (block.timeStyle === 'largest' ? ' selected' : '')
+                    + '>Крупная единица</option>'
+                    + '<option value="precise"' + (block.timeStyle === 'precise' ? ' selected' : '')
+                    + '>Две единицы</option></select>')
+                + field('Откуда текст', '<select class="pd-input" id="pd-sla-textsource">'
+                    + '<option value="portal"' + (block.textSource !== 'jira' ? ' selected' : '')
+                    + '>Стиль портала</option>'
+                    + '<option value="jira"' + (block.textSource === 'jira' ? ' selected' : '')
+                    + '>Формат Jira</option></select>')
+                + field('Какие SLA', '<select class="pd-input" id="pd-sla-metricmode">'
+                    + '<option value="customer-visible"'
+                    + (block.metricMode === 'customer-visible' ? ' selected' : '')
+                    + '>Отмеченные на портале</option>'
+                    + '<option value="all"' + (block.metricMode === 'all' ? ' selected' : '')
+                    + '>Все SLA проекта</option>'
+                    + '<option value="selected"' + (block.metricMode === 'selected' ? ' selected' : '')
+                    + '>Только выбранные</option></select>')
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-showname"'
+                    + (block.showName !== false ? ' checked' : '') + '/> Имена метрик</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-pause"'
+                    + (block.showPauseIcon !== false ? ' checked' : '') + '/> Значок паузы</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-breach"'
+                    + (block.showBreachTime !== false ? ' checked' : '') + '/> Дата срока</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-collapsed"'
+                    + (block.collapsed ? ' checked' : '') + '/> Свёрнут по умолчанию</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-hideempty"'
+                    + (block.hideWhenEmpty !== false ? ' checked' : '') + '/> Скрывать, если SLA нет</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-inlist"'
+                    + (block.showInList ? ' checked' : '') + '/> Показывать в «Мои заявки»</label>'
+                + sliderField('Порог «истекает», %', 'pd-sla-risk', 5, 50,
+                    block.riskPercent != null ? block.riskPercent : 20, '%')
+                + sliderField('Обновление, сек', 'pd-sla-refresh', 15, 300,
+                    block.refreshSeconds != null ? block.refreshSeconds : 60, 'с')
+                + '<button type="button" class="aui-button aui-button-primary" id="pd-sla-save"'
+                + ' style="width:100%;margin-top:0.55rem">Сохранить SLA</button>'
+                + (slaUi.notice ? '<p class="pd-hint" style="color:#006644">'
+                    + esc(slaUi.notice) + '</p>' : '')
+                + (slaUi.error ? '<p class="pd-hint" style="color:#de350b">'
+                    + esc(slaUi.error) + '</p>' : '');
+        }
+
+        function bindSlaSideControls() {
+            var projectEl = document.getElementById('pd-sla-project');
+            if (projectEl) {
+                projectEl.addEventListener('change', function () {
+                    slaUi.projectKey = projectEl.value || '';
+                    if (slaUi.projectKey) {
+                        loadSlaConfig(slaUi.projectKey);
+                    } else {
+                        slaUi.layout = null;
+                        renderSide();
+                    }
+                });
+            }
+            var ids = [
+                'pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
+                'pd-sla-timemode', 'pd-sla-timestyle', 'pd-sla-textsource', 'pd-sla-metricmode',
+                'pd-sla-showname', 'pd-sla-pause', 'pd-sla-breach', 'pd-sla-collapsed',
+                'pd-sla-hideempty', 'pd-sla-inlist', 'pd-sla-risk', 'pd-sla-refresh'
+            ];
+            var i;
+            for (i = 0; i < ids.length; i++) {
+                var node = document.getElementById(ids[i]);
+                if (!node) continue;
+                node.addEventListener('change', onSlaEdit);
+                if (node.type !== 'checkbox' && node.type !== 'range') {
+                    node.addEventListener('input', onSlaEdit);
+                }
+            }
+            var side = document.getElementById('pd-side');
+            var slaRanges = side ? side.querySelectorAll('#pd-sla-risk-range, #pd-sla-refresh-range') : [];
+            var sri;
+            for (sri = 0; sri < slaRanges.length; sri++) {
+                (function (range) {
+                    range.addEventListener('input', function () {
+                        var id = range.id.replace(/-range$/, '');
+                        var input = document.getElementById(id);
+                        var readout = side.querySelector('[data-for="' + id + '"]');
+                        if (input) input.value = range.value;
+                        if (readout) {
+                            readout.textContent = range.value
+                                + (readout.getAttribute('data-unit') || '');
+                        }
+                        onSlaEdit();
+                    });
+                })(slaRanges[sri]);
+            }
+        }
+
+        function onSlaEdit() {
+            if (!slaUi.projectKey) {
+                return;
+            }
+            var block = ensureSlaLayoutObj();
+            var enabled = document.getElementById('pd-sla-enabled');
+            if (enabled) slaUi.layout.enabled = !!enabled.checked;
+            var title = document.getElementById('pd-sla-title');
+            if (title) block.title = title.value || 'SLA';
+            var variant = document.getElementById('pd-sla-variant');
+            if (variant) block.variant = variant.value || 'portal';
+            var theme = document.getElementById('pd-sla-theme');
+            if (theme) block.theme = theme.value || 'brand';
+            var zone = document.getElementById('pd-sla-zone');
+            if (zone) block.zone = zone.value || 'in-details';
+            var timeMode = document.getElementById('pd-sla-timemode');
+            if (timeMode) block.timeMode = timeMode.value || 'remaining';
+            var timeStyle = document.getElementById('pd-sla-timestyle');
+            if (timeStyle) block.timeStyle = timeStyle.value || 'precise';
+            var textSource = document.getElementById('pd-sla-textsource');
+            if (textSource) block.textSource = textSource.value || 'portal';
+            var metricMode = document.getElementById('pd-sla-metricmode');
+            if (metricMode) block.metricMode = metricMode.value || 'all';
+            var showName = document.getElementById('pd-sla-showname');
+            if (showName) block.showName = !!showName.checked;
+            var pause = document.getElementById('pd-sla-pause');
+            if (pause) block.showPauseIcon = !!pause.checked;
+            var breach = document.getElementById('pd-sla-breach');
+            if (breach) block.showBreachTime = !!breach.checked;
+            var collapsed = document.getElementById('pd-sla-collapsed');
+            if (collapsed) block.collapsed = !!collapsed.checked;
+            var hideEmpty = document.getElementById('pd-sla-hideempty');
+            if (hideEmpty) block.hideWhenEmpty = !!hideEmpty.checked;
+            var inList = document.getElementById('pd-sla-inlist');
+            if (inList) block.showInList = !!inList.checked;
+            var risk = document.getElementById('pd-sla-risk');
+            if (risk) block.riskPercent = Number(risk.value) || 20;
+            var refresh = document.getElementById('pd-sla-refresh');
+            if (refresh) block.refreshSeconds = Number(refresh.value) || 60;
+            slaUi.dirty = true;
+            slaUi.notice = '';
+            slaUi.error = '';
+        }
+
+        function loadSlaProjects() {
+            getJson(api('/rest/dynamic-fields/1.0/portal-sla/projects'), function (text) {
+                var body = parseJson(text, {});
+                var list = body.values || body.projects || body.items || body;
+                slaUi.projects = Array.isArray(list) ? list : [];
+                if (!slaUi.projectKey && slaUi.projects.length) {
+                    var first = slaUi.projects[0];
+                    slaUi.projectKey = first.key || first.projectKey || '';
+                }
+                if (slaUi.projectKey) {
+                    loadSlaConfig(slaUi.projectKey);
+                } else if (sideOpen.sla) {
+                    renderSide();
+                }
+            }, function () {
+                slaUi.projects = [];
+                slaUi.error = 'Не удалось загрузить проекты SLA';
+                if (sideOpen.sla) {
+                    renderSide();
+                }
+            });
+        }
+
+        function loadSlaConfig(projectKey) {
+            if (!projectKey) {
+                return;
+            }
+            slaUi.loading = true;
+            slaUi.error = '';
+            slaUi.notice = '';
+            getJson(api('/rest/dynamic-fields/1.0/portal-sla/config?projectKey='
+                + encodeURIComponent(projectKey)), function (text) {
+                slaUi.loading = false;
+                var body = parseJson(text, {});
+                slaUi.layout = body.layout || body;
+                slaUi.catalog = body.catalog || [];
+                slaUi.dirty = false;
+                ensureSlaLayoutObj();
+                if (sideOpen.sla) {
+                    renderSide();
+                }
+            }, function (status) {
+                slaUi.loading = false;
+                slaUi.error = 'Не удалось загрузить SLA (' + status + ')';
+                slaUi.layout = {
+                    version: 1,
+                    enabled: true,
+                    hoursPerDay: 0,
+                    daysPerWeek: 0,
+                    blocks: [defaultSlaBlock()],
+                    selectors: {}
+                };
+                if (sideOpen.sla) {
+                    renderSide();
+                }
+            });
+        }
+
+        function saveSlaConfig() {
+            if (!slaUi.projectKey || !slaUi.layout || slaUi.saving) {
+                return;
+            }
+            onSlaEdit();
+            slaUi.saving = true;
+            slaUi.notice = '';
+            slaUi.error = '';
+            sendJson('PUT',
+                api('/rest/dynamic-fields/1.0/portal-sla/config?projectKey='
+                    + encodeURIComponent(slaUi.projectKey)),
+                slaUi.layout,
+                function (text) {
+                    slaUi.saving = false;
+                    var body = parseJson(text, {});
+                    if (body.layout) {
+                        slaUi.layout = body.layout;
+                    }
+                    slaUi.dirty = false;
+                    slaUi.notice = 'SLA сохранено. Клиенты увидят новый вид на портале.';
+                    renderSide();
+                },
+                function (status, text) {
+                    slaUi.saving = false;
+                    var body = parseJson(text, {});
+                    slaUi.error = (body && body.message) || ('Ошибка сохранения SLA (' + status + ')');
+                    renderSide();
+                });
         }
 
         function readImageFile(file, done) {
@@ -1345,16 +1804,17 @@
             var p = el.props || (el.props = {});
             var isList = el.type === 'projectList' || el.type === 'typeList' || el.type === 'requestList';
             var isReqCtrl = el.type === 'reqFilterStatus' || el.type === 'reqFilterScope'
-                || el.type === 'reqFilterType' || el.type === 'reqSearch';
+                || el.type === 'reqFilterType' || el.type === 'reqSearch' || el.type === 'homeSearch';
             var isBtn = el.type === 'button' || el.type === 'navButton';
             var isTextual = el.type === 'heading' || el.type === 'text' || isBtn || el.type === 'panel'
-                || el.type === 'reqSearch';
+                || el.type === 'reqSearch' || el.type === 'homeSearch';
             var showMedia = el.type === 'image' || el.type === 'brand' || el.type === 'button';
             var typeLabels = {
                 button: 'Кнопка', navButton: 'Кнопка меню', heading: 'Заголовок', text: 'Текст',
                 panel: 'Панель', brand: 'Бренд', image: 'Картинка', projectList: 'Список порталов',
                 typeList: 'Типы запросов', requestList: 'Список заявок', createForm: 'Форма',
-                profileCard: 'Профиль', requestBody: 'Заявка',
+                profileCard: 'Профиль', requestBody: 'Заявка', homeSearch: 'Поиск проектов',
+                slaBlock: 'SLA',
                 reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр автора',
                 reqFilterType: 'Фильтр типа', reqSearch: 'Поиск заявок'
             };
@@ -2011,6 +2471,7 @@
             }
             buildUi();
             loadJsmData();
+            loadSlaProjects();
             setStatus(dirty ? 'Новый макет — сохраните после правок' : 'Готово к редактированию');
         }
 
