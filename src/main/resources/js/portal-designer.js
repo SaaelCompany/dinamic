@@ -53,7 +53,7 @@
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
         var sideOpen = {
-            templates: true, canvas: true, brand: false, sla: false,
+            canvas: true, brand: false, sla: false,
             portals: true, layers: true, advanced: false
         };
         var inspOpen = { box: false, text: true, fill: true, extra: false, exact: false };
@@ -378,47 +378,36 @@
                 + 'Текущие правки на холсте будут заменены. Чтобы применить на портале — нажмите «Сохранить».')) {
                 return;
             }
-            if (window.PortalForm.buildPortalTemplate) {
-                layout = window.PortalForm.buildPortalTemplate('clinic', {
-                    logoUrl: branding.logoUrl || portal.logoUrl || ''
-                });
-                portal = window.PortalForm.mergePortal(layout.portal || {});
-                if (branding.customCss) {
-                    portal.customCss = branding.customCss;
-                }
-                layout.portal = portal;
-            } else {
-                portal = window.PortalForm.defaultPortal();
-                if (branding.logoUrl) {
-                    portal.logoUrl = branding.logoUrl;
-                }
-                if (branding.accentColor) {
-                    portal.accentFrom = branding.accentColor;
-                }
-                if (branding.pageBackground) {
-                    portal.pageBg = branding.pageBackground;
-                }
-                if (branding.customCss) {
-                    portal.customCss = branding.customCss;
-                }
-                layout = {
-                    version: 5,
-                    mode: 'html-portal',
-                    freeform: true,
-                    artboardWidth: Number(portal.cardMaxWidth || 960) || 960,
-                    artboardHeight: 900,
-                    autoBoardHeight: true,
-                    boardBackground: portal.cardBg || '#ffffff',
-                    boardRadius: Number(portal.cardRadius || 28) || 28,
-                    portal: portal,
-                    pages: {},
-                    chrome: {
-                        elements: window.PortalForm.chromeDefaults
-                            ? window.PortalForm.chromeDefaults('chrome', portal)
-                            : []
-                    }
-                };
+            portal = window.PortalForm.defaultPortal();
+            if (branding.logoUrl) {
+                portal.logoUrl = branding.logoUrl;
             }
+            if (branding.accentColor) {
+                portal.accentFrom = branding.accentColor;
+            }
+            if (branding.pageBackground) {
+                portal.pageBg = branding.pageBackground;
+            }
+            if (branding.customCss) {
+                portal.customCss = branding.customCss;
+            }
+            layout = {
+                version: 5,
+                mode: 'html-portal',
+                freeform: true,
+                artboardWidth: Number(portal.cardMaxWidth || 960) || 960,
+                artboardHeight: 900,
+                autoBoardHeight: true,
+                boardBackground: portal.cardBg || '#ffffff',
+                boardRadius: Number(portal.cardRadius || 28) || 28,
+                portal: portal,
+                pages: {},
+                chrome: {
+                    elements: window.PortalForm.chromeDefaults
+                        ? window.PortalForm.chromeDefaults('chrome', portal)
+                        : []
+                }
+            };
             ensurePages();
             selectedId = null;
             pageId = 'home';
@@ -873,35 +862,9 @@
                 + (portalRows || '<p class="pd-hint">Нет порталов — нажмите «Обновить JSM»</p>')
                 + '</div>';
 
-            var templates = (window.PortalForm.listPortalTemplates
-                ? window.PortalForm.listPortalTemplates() : []);
-            var tplHtml = '';
-            var ti;
-            for (ti = 0; ti < templates.length; ti++) {
-                var tpl = templates[ti];
-                var sw = '';
-                var si;
-                for (si = 0; si < (tpl.swatch || []).length; si++) {
-                    sw += '<span class="pd-tpl-swatch" style="background:'
-                        + esc(tpl.swatch[si]) + '"></span>';
-                }
-                tplHtml += '<button type="button" class="pd-tpl-card" data-apply-template="'
-                    + esc(tpl.id) + '">'
-                    + '<div class="pd-tpl-swatches">' + sw + '</div>'
-                    + '<strong>' + esc(tpl.name) + '</strong>'
-                    + '<span>' + esc(tpl.blurb || '') + '</span>'
-                    + '</button>';
-            }
-            var templatesBody = ''
-                + '<p class="pd-hint" style="margin:0 0 0.55rem;font-size:11px;color:#64748b">'
-                + 'Готовые облики портала. Применение заменит макет; логотип сохранится. '
-                + 'Чтобы увидеть на портале — нажмите «Сохранить».</p>'
-                + '<div class="pd-tpl-grid">' + tplHtml + '</div>';
-
             var slaBody = buildSlaSideHtml();
 
             host.innerHTML = ''
-                + acc('templates', 'Шаблоны портала', sideOpen, templatesBody)
                 + acc('canvas', 'Холст', sideOpen, canvasBody)
                 + acc('brand', 'Бренд / тема', sideOpen, brandBody)
                 + acc('sla', 'SLA на портале', sideOpen, slaBody)
@@ -929,12 +892,6 @@
                     evt.stopPropagation();
                     movePortalOrder(moveBtn.getAttribute('data-portal-id'),
                         Number(moveBtn.getAttribute('data-portal-move')) || 0);
-                    return;
-                }
-                var tplBtn = evt.target.closest ? evt.target.closest('[data-apply-template]') : null;
-                if (tplBtn) {
-                    evt.preventDefault();
-                    applyPortalTemplate(tplBtn.getAttribute('data-apply-template'));
                     return;
                 }
                 var slaSave = evt.target.closest ? evt.target.closest('#pd-sla-save') : null;
@@ -974,33 +931,6 @@
                 });
             }
             bindSlaSideControls();
-        }
-
-        function applyPortalTemplate(templateId) {
-            if (!window.PortalForm.buildPortalTemplate) {
-                setStatus('Шаблоны недоступны — обновите плагин.');
-                return;
-            }
-            if (!window.confirm('Применить шаблон «' + templateId + '»?\n'
-                + 'Текущий макет будет заменён. Логотип сохранится. '
-                + 'Чтобы увидеть на портале — нажмите «Сохранить».')) {
-                return;
-            }
-            var next = window.PortalForm.buildPortalTemplate(templateId, {
-                logoUrl: portal.logoUrl || branding.logoUrl || ''
-            });
-            layout = next;
-            portal = window.PortalForm.mergePortal(next.portal || {});
-            layout.portal = portal;
-            ensurePages();
-            selectedId = null;
-            pageId = 'home';
-            dirty = true;
-            setStatus('Шаблон «' + templateId + '» применён. Сохраните, чтобы увидеть на портале.');
-            renderTabs();
-            renderSide();
-            renderCanvas();
-            renderInspector();
         }
 
         function defaultSlaBlock() {
