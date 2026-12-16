@@ -196,10 +196,58 @@
 }
 .pd-viz-grid {
     display: grid;
-    grid-template-columns: 252px minmax(0, 1fr) 280px;
+    grid-template-columns: 220px minmax(0, 1fr) minmax(300px, 340px);
     gap: 0.6rem;
     align-items: stretch;
     min-height: calc(100vh - 210px);
+}
+.pd-props-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    border-bottom: 1px solid var(--pd-line);
+    flex: 0 0 auto;
+}
+.pd-props-tabs button {
+    border: 0;
+    background: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0.65rem 0.5rem;
+    color: var(--pd-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+}
+.pd-props-tabs button.is-on {
+    color: var(--pd-accent);
+    border-bottom-color: var(--pd-accent);
+    background: #f7faff;
+}
+.pd-props-tabs button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.pd-props-scroll {
+    flex: 1 1 auto;
+    overflow: auto;
+    min-height: 0;
+}
+.pd-side-head {
+    padding: 0.65rem 0.7rem 0.35rem;
+    border-bottom: 1px solid var(--pd-line);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--pd-muted);
+}
+.pd-side-body {
+    padding: 0.55rem 0.65rem 0.75rem;
+    overflow: auto;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 .pd-canvas-wrap {
     background: #e8eef5;
@@ -355,8 +403,8 @@
 .pd-layer-list {
     display: grid;
     gap: 0.2rem;
-    max-height: 180px;
-    overflow: auto;
+    max-height: none;
+    overflow: visible;
 }
 .pd-layer-row {
     display: flex;
@@ -406,8 +454,9 @@
     background: #ffebe6;
 }
 .pd-insp-head {
-    padding: 0.65rem 0.7rem 0.35rem;
+    padding: 0.55rem 0.7rem 0.4rem;
     border-bottom: 1px solid var(--pd-line);
+    flex: 0 0 auto;
 }
 .pd-insp-title {
     font-size: 13px;

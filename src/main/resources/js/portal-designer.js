@@ -58,11 +58,10 @@
         var redoStack = [];
         var historyLock = false;
         var historyBatch = false;
-        var sideOpen = {
-            canvas: true, brand: false, sla: true,
-            portals: true, layers: true, advanced: false
-        };
-        var inspOpen = { box: false, text: true, fill: true, extra: false, exact: false, sla: true };
+        // Left = layers only. Right = one properties panel with Портал | Блок.
+        var propsMode = 'portal';
+        var portalOpen = { canvas: true, brand: false, sla: false, portals: false, advanced: false };
+        var inspOpen = { content: true, look: false, type: false };
         var SLA_VARIANTS = [
             { v: 'plain', label: 'Одной фразой' },
             { v: 'portal', label: 'Как в портале' },
@@ -430,8 +429,8 @@
                 +   '<header class="pd-form-top">'
                 +     '<div>'
                 +       '<strong>Конструктор портала</strong>'
-                +       '<div class="pd-form-hint">Шапка общая для всех страниц. Сетка, стекло, фон-картинки. '
-                +         'Ctrl+Z / Ctrl+Y — отмена и повтор. «Превью» — вид без рамок конструктора.</div>'
+                +       '<div class="pd-form-hint">Слева — слои. Справа — свойства: вкладка «Портал» (тема, холст, SLA) '
+                +         'или «Блок» (выбранный элемент). Ctrl+Z / Ctrl+Y — отмена. «Превью» — без рамок.</div>'
                 +     '</div>'
                 +     '<div class="pd-form-actions">'
                 +       '<button type="button" class="aui-button" id="pd-undo" title="Отменить (Ctrl+Z)" disabled>↩</button>'
@@ -825,9 +824,14 @@
                 layout.pages[pageId].elements.push(el);
             }
             selectedId = el.id;
+            propsMode = 'block';
+            inspOpen.content = true;
+            inspOpen.look = false;
+            inspOpen.type = true;
             dirty = true;
             setStatus('Есть несохранённые изменения');
             endHistoryBatch();
+            renderSide();
             renderCanvas();
             renderInspector();
             updateHistoryButtons();
@@ -985,10 +989,248 @@
             });
         }
 
+        function buildCanvasPropsHtml() {
+            var boardW = layout.artboardWidth || 720;
+            var boardH = layout.artboardHeight || 900;
+            var boardRadius = layout.boardRadius != null ? layout.boardRadius : 28;
+            var boardBg = layout.boardBackground || portal.cardBg || '#ffffff';
+            return ''
+                + field('Ширина холста',
+                    presetRow('pf-board-w', [
+                        { v: 720, label: '720' },
+                        { v: 960, label: '960' },
+                        { v: 1200, label: '1200' },
+                        { v: 1440, label: '1440' }
+                    ], boardW)
+                    + '<div class="pd-inline-px">'
+                    +   '<input class="pd-input" type="number" id="pf-board-w" min="480" max="2400" step="10" value="'
+                    +     esc(boardW) + '"/>'
+                    +   '<span class="pd-px-unit">px</span>'
+                    + '</div>')
+                + field('Мин. высота',
+                    '<div class="pd-inline-px">'
+                    +   '<input class="pd-input" type="number" id="pf-board-h" min="400" max="5000" step="10" value="'
+                    +     esc(boardH) + '"/>'
+                    +   '<span class="pd-px-unit">px</span>'
+                    + '</div>')
+                + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
+                    + (layout.autoBoardHeight === false ? '' : ' checked')
+                    + '/> Автовысота по контенту</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pf-snap-grid"'
+                    + (layout.snapToGrid === false ? '' : ' checked')
+                    + '/> Сетка</label>'
+                + sliderField('Шаг сетки', 'pf-grid-size', 4, 32, gridSize(), 'px')
+                + sliderField('Скругление карточки', 'pf-board-radius', 0, 48, boardRadius, 'px')
+                + colorField('Цвет карточки', 'pf-board-bg', boardBg, '#ffffff')
+                + sliderField('Прозрачность карточки', 'pf-board-bg-alpha', 0, 100,
+                    layout.boardBgAlpha != null ? layout.boardBgAlpha : 100, '%')
+                + sliderField('Стекло карточки', 'pf-board-blur', 0, 40,
+                    layout.boardBlur != null ? layout.boardBlur : 0, 'px')
+                + field('Фон-картинка карточки',
+                    '<input class="pd-input pd-file" type="file" id="pf-board-bg-file" accept="image/*"/>'
+                    + (layout.boardBgImage
+                        ? '<button type="button" class="aui-button" id="pf-board-bg-clear" style="margin-top:0.35rem;width:100%">Убрать</button>'
+                        : ''))
+                + '<input type="hidden" id="pf-board-bg-image" value="'
+                + esc(layout.boardBgImage && layout.boardBgImage.indexOf('data:') === 0
+                    ? '…загружено…' : (layout.boardBgImage || '')) + '"/>'
+                + segField('Масштаб картинки', 'pf-board-bg-size', [
+                    { v: 'cover', label: 'Cover' },
+                    { v: 'contain', label: 'Contain' },
+                    { v: 'auto', label: 'Авто' }
+                ], layout.boardBgSize || 'cover')
+                + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
+                    + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент карточки</label>'
+                + '<div class="pd-row pd-row-2">'
+                +   colorField('От', 'pf-board-gfrom', layout.boardGradientFrom || '#ffffff', '#ffffff')
+                +   colorField('До', 'pf-board-gto', layout.boardGradientTo || '#f0f5fc', '#f0f5fc')
+                + '</div>'
+                + sliderField('Угол', 'pf-board-gangle', 0, 360,
+                    layout.boardGradientAngle != null ? layout.boardGradientAngle : 160, '°');
+        }
+
+        function buildBrandPropsHtml() {
+            return ''
+                + field('Название', '<input class="pd-input" id="pf-logo-text" value="' + esc(portal.logoText || '') + '"/>')
+                + field('Подпись', '<input class="pd-input" id="pf-logo-accent" value="' + esc(portal.logoAccent || '') + '"/>')
+                + field('Логотип', '<input class="pd-input pd-file" type="file" id="pf-logo-file" accept="image/*"/>')
+                + '<input type="hidden" id="pf-logo-url" value="' + esc(portal.logoUrl || '') + '"/>'
+                + '<div class="pd-row pd-row-2">'
+                +   colorField('Цвет 1', 'pf-accent-from', portal.accentFrom || '#0047BB', '#0047BB')
+                +   colorField('Цвет 2', 'pf-accent-to', portal.accentTo || '#0097D2', '#0097D2')
+                + '</div>'
+                + colorField('Фон страницы', 'pf-page-bg',
+                    /^#/.test(portal.pageBg || '') ? portal.pageBg : '#f0f5fc', '#f0f5fc')
+                + field('Фон-картинка страницы',
+                    '<input class="pd-input pd-file" type="file" id="pf-page-bg-file" accept="image/*"/>'
+                    + (portal.pageBgImage
+                        ? '<button type="button" class="aui-button" id="pf-page-bg-clear" style="margin-top:0.35rem;width:100%">Убрать</button>'
+                        : ''))
+                + '<input type="hidden" id="pf-page-bg-image" value="'
+                + esc(portal.pageBgImage && portal.pageBgImage.indexOf('data:') === 0
+                    ? '…загружено…' : (portal.pageBgImage || '')) + '"/>'
+                + segField('Масштаб фона', 'pf-page-bg-size', [
+                    { v: 'cover', label: 'Cover' },
+                    { v: 'contain', label: 'Contain' },
+                    { v: 'auto', label: 'Авто' }
+                ], portal.pageBgSize || 'cover')
+                + field('Шрифт', '<select class="pd-input" id="pf-font-family">'
+                    + opt('Montserrat', portal.fontFamily || 'Montserrat', 'Montserrat')
+                    + opt('Manrope', portal.fontFamily, 'Manrope')
+                    + opt('PT Sans', portal.fontFamily, 'PT Sans')
+                    + opt('Georgia', portal.fontFamily, 'Georgia')
+                    + '</select>')
+                + acc('advanced', 'Свой CSS', portalOpen,
+                    field('CSS', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="3">'
+                        + esc(portal.customCss || '') + '</textarea>'));
+        }
+
+        function buildPortalsOrderHtml() {
+            var portalRows = '';
+            var portalItems = sampleProjects();
+            normalizePortalOrder(portalItems);
+            var pi;
+            for (pi = 0; pi < portalItems.length; pi++) {
+                var portalItem = portalItems[pi];
+                portalRows += '<div class="pd-chrome-row" data-portal-id="' + esc(portalItem.id) + '">'
+                    + '<span>' + esc(portalItem.projectName || portalItem.name || ('Портал ' + portalItem.id)) + '</span>'
+                    + '<span class="pd-chrome-btns">'
+                    +   '<button type="button" class="aui-button" data-portal-move="-1" data-portal-id="'
+                    +     esc(portalItem.id) + '" title="Выше">↑</button>'
+                    +   '<button type="button" class="aui-button" data-portal-move="1" data-portal-id="'
+                    +     esc(portalItem.id) + '" title="Ниже">↓</button>'
+                    + '</span>'
+                    + '</div>';
+            }
+            return ''
+                + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
+                + 'Порядок на главной. Сохраните макет после правок.</p>'
+                + '<div class="pd-chrome-order" id="pd-portal-order">'
+                + (portalRows || '<p class="pd-hint">Нет порталов — «Обновить JSM» слева</p>')
+                + '</div>';
+        }
+
+        function bindPortalPropControls(host) {
+            if (!host) {
+                return;
+            }
+            var nodes = host.querySelectorAll('input, textarea, select');
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                if (nodes[i].type === 'file' || nodes[i].type === 'range' || nodes[i].type === 'color') {
+                    continue;
+                }
+                if ((nodes[i].id || '').indexOf('pd-sla-') === 0) {
+                    continue;
+                }
+                nodes[i].addEventListener('input', onThemeEdit);
+                nodes[i].addEventListener('change', onThemeEdit);
+            }
+            bindVisualControls(host, function () {
+                onThemeEdit();
+                onSlaEdit();
+            });
+            var logoFile = host.querySelector('#pf-logo-file');
+            if (logoFile) {
+                logoFile.addEventListener('change', function () {
+                    readImageFile(logoFile.files && logoFile.files[0], function (dataUrl) {
+                        beforeChange();
+                        portal.logoUrl = dataUrl;
+                        var url = document.getElementById('pf-logo-url');
+                        if (url) url.value = dataUrl;
+                        dirty = true;
+                        setStatus('Логотип загружен. Сохраните.');
+                        endHistoryBatch();
+                        renderCanvas();
+                        updateHistoryButtons();
+                    });
+                });
+            }
+            var pageBgFile = host.querySelector('#pf-page-bg-file');
+            if (pageBgFile) {
+                pageBgFile.addEventListener('change', function () {
+                    readImageFile(pageBgFile.files && pageBgFile.files[0], function (dataUrl) {
+                        beforeChange();
+                        portal.pageBgImage = dataUrl;
+                        dirty = true;
+                        setStatus('Фон страницы загружен. Сохраните.');
+                        endHistoryBatch();
+                        renderInspector();
+                        renderCanvas();
+                        updateHistoryButtons();
+                    });
+                });
+            }
+            var pageBgClear = host.querySelector('#pf-page-bg-clear');
+            if (pageBgClear) {
+                pageBgClear.addEventListener('click', function () {
+                    beforeChange();
+                    portal.pageBgImage = '';
+                    dirty = true;
+                    setStatus('Фон-картинка страницы убрана.');
+                    endHistoryBatch();
+                    renderInspector();
+                    renderCanvas();
+                    updateHistoryButtons();
+                });
+            }
+            var boardBgFile = host.querySelector('#pf-board-bg-file');
+            if (boardBgFile) {
+                boardBgFile.addEventListener('change', function () {
+                    readImageFile(boardBgFile.files && boardBgFile.files[0], function (dataUrl) {
+                        beforeChange();
+                        layout.boardBgImage = dataUrl;
+                        dirty = true;
+                        setStatus('Фон карточки загружен. Сохраните.');
+                        endHistoryBatch();
+                        renderInspector();
+                        renderCanvas();
+                        updateHistoryButtons();
+                    });
+                });
+            }
+            var boardBgClear = host.querySelector('#pf-board-bg-clear');
+            if (boardBgClear) {
+                boardBgClear.addEventListener('click', function () {
+                    beforeChange();
+                    layout.boardBgImage = '';
+                    dirty = true;
+                    setStatus('Фон-картинка карточки убрана.');
+                    endHistoryBatch();
+                    renderInspector();
+                    renderCanvas();
+                    updateHistoryButtons();
+                });
+            }
+            bindSlaSideControls(host);
+        }
+
+        function selectElement(id) {
+            selectedId = id || null;
+            if (!selectedId) {
+                propsMode = 'portal';
+                renderSide();
+                renderCanvas();
+                renderInspector();
+                return;
+            }
+            propsMode = 'block';
+            inspOpen.content = true;
+            inspOpen.look = false;
+            inspOpen.type = true;
+            var picked = findEl(selectedId);
+            if (picked && picked.type === 'slaBlock' && !slaUi.layout && !slaUi.loading) {
+                loadSlaConfig();
+            }
+            renderSide();
+            renderCanvas();
+            renderInspector();
+        }
+
         function renderSide() {
             var host = document.getElementById('pd-side');
             if (previewMode) {
-                host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">Превью включено. Панель настроек скрыта.</div>';
+                host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">Превью: слои скрыты.</div>';
                 return;
             }
             var els = elements();
@@ -1009,170 +1251,14 @@
                     + esc(els[i].id) + '" title="Удалить">×</button>'
                     + '</div>';
             }
-
-            var boardW = layout.artboardWidth || 720;
-            var boardH = layout.artboardHeight || 900;
-            var boardRadius = layout.boardRadius != null ? layout.boardRadius : 28;
-            var boardBg = layout.boardBackground || portal.cardBg || '#ffffff';
-            var canvasBody = ''
-                + field('Ширина холста, px',
-                    presetRow('pf-board-w', [
-                        { v: 720, label: '720' },
-                        { v: 960, label: '960' },
-                        { v: 1200, label: '1200' },
-                        { v: 1440, label: '1440' }
-                    ], boardW)
-                    + '<div class="pd-inline-px">'
-                    +   '<input class="pd-input" type="number" id="pf-board-w" min="480" max="2400" step="10" value="'
-                    +     esc(boardW) + '"/>'
-                    +   '<span class="pd-px-unit">px</span>'
-                    + '</div>')
-                + field('Мин. высота холста, px',
-                    '<div class="pd-inline-px">'
-                    +   '<input class="pd-input" type="number" id="pf-board-h" min="400" max="5000" step="10" value="'
-                    +     esc(boardH) + '"/>'
-                    +   '<span class="pd-px-unit">px</span>'
-                    + '</div>'
-                    + '<p class="pd-hint" style="margin:0.25rem 0 0;font-size:11px;color:#64748b">'
-                    + 'При автоподстройке высота не меньше этого значения и растёт с контентом.</p>')
-                + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
-                    + (layout.autoBoardHeight === false ? '' : ' checked')
-                    + '/> Подстраивать высоту автоматически</label>'
-                + '<label class="pd-check"><input type="checkbox" id="pf-snap-grid"'
-                    + (layout.snapToGrid === false ? '' : ' checked')
-                    + '/> Выравнивание по сетке</label>'
-                + sliderField('Шаг сетки', 'pf-grid-size', 4, 32, gridSize(), 'px')
-                + sliderField('Скругление карточки', 'pf-board-radius', 0, 48, boardRadius, 'px')
-                + colorField('Цвет карточки', 'pf-board-bg', boardBg, '#ffffff')
-                + sliderField('Прозрачность карточки', 'pf-board-bg-alpha', 0, 100,
-                    layout.boardBgAlpha != null ? layout.boardBgAlpha : 100, '%')
-                + sliderField('Размытие стекла (карточка)', 'pf-board-blur', 0, 40,
-                    layout.boardBlur != null ? layout.boardBlur : 0, 'px')
-                + field('Фон-картинка карточки',
-                    '<input class="pd-input pd-file" type="file" id="pf-board-bg-file" accept="image/*"/>'
-                    + (layout.boardBgImage
-                        ? '<button type="button" class="aui-button" id="pf-board-bg-clear" style="margin-top:0.35rem;width:100%">Убрать картинку</button>'
-                        : ''))
-                + '<input type="hidden" id="pf-board-bg-image" value="'
-                + esc(layout.boardBgImage && layout.boardBgImage.indexOf('data:') === 0
-                    ? '…загружено…' : (layout.boardBgImage || '')) + '"/>'
-                + segField('Масштаб картинки', 'pf-board-bg-size', [
-                    { v: 'cover', label: 'Cover' },
-                    { v: 'contain', label: 'Contain' },
-                    { v: 'auto', label: 'Авто' }
-                ], layout.boardBgSize || 'cover')
-                + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
-                    + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент карточки</label>'
-                + '<div class="pd-row pd-row-2">'
-                +   colorField('От', 'pf-board-gfrom', layout.boardGradientFrom || '#ffffff', '#ffffff')
-                +   colorField('До', 'pf-board-gto', layout.boardGradientTo || '#f0f5fc', '#f0f5fc')
-                + '</div>'
-                + sliderField('Угол градиента', 'pf-board-gangle', 0, 360,
-                    layout.boardGradientAngle != null ? layout.boardGradientAngle : 160, '°');
-
-            var brandBody = ''
-                + field('Название', '<input class="pd-input" id="pf-logo-text" value="' + esc(portal.logoText || '') + '"/>')
-                + field('Подпись', '<input class="pd-input" id="pf-logo-accent" value="' + esc(portal.logoAccent || '') + '"/>')
-                + field('Логотип', '<input class="pd-input pd-file" type="file" id="pf-logo-file" accept="image/*"/>')
-                + '<input type="hidden" id="pf-logo-url" value="' + esc(portal.logoUrl || '') + '"/>'
-                + '<div class="pd-row pd-row-2">'
-                +   colorField('Цвет 1', 'pf-accent-from', portal.accentFrom || '#0047BB', '#0047BB')
-                +   colorField('Цвет 2', 'pf-accent-to', portal.accentTo || '#0097D2', '#0097D2')
-                + '</div>'
-                + colorField('Фон страницы', 'pf-page-bg',
-                    /^#/.test(portal.pageBg || '') ? portal.pageBg : '#f0f5fc', '#f0f5fc')
-                + field('Фон-картинка страницы',
-                    '<input class="pd-input pd-file" type="file" id="pf-page-bg-file" accept="image/*"/>'
-                    + (portal.pageBgImage
-                        ? '<button type="button" class="aui-button" id="pf-page-bg-clear" style="margin-top:0.35rem;width:100%">Убрать картинку</button>'
-                        : ''))
-                + '<input type="hidden" id="pf-page-bg-image" value="'
-                + esc(portal.pageBgImage && portal.pageBgImage.indexOf('data:') === 0
-                    ? '…загружено…' : (portal.pageBgImage || '')) + '"/>'
-                + segField('Масштаб фона', 'pf-page-bg-size', [
-                    { v: 'cover', label: 'Cover' },
-                    { v: 'contain', label: 'Contain' },
-                    { v: 'auto', label: 'Авто' }
-                ], portal.pageBgSize || 'cover')
-                + field('Шрифт', '<select class="pd-input" id="pf-font-family">'
-                    + opt('Montserrat', portal.fontFamily || 'Montserrat', 'Montserrat')
-                    + opt('Manrope', portal.fontFamily, 'Manrope')
-                    + opt('PT Sans', portal.fontFamily, 'PT Sans')
-                    + opt('Georgia', portal.fontFamily, 'Georgia')
-                    + '</select>')
-                + acc('advanced', 'Для специалистов', sideOpen,
-                    field('Свой CSS', '<textarea class="pd-input pd-textarea" id="pf-custom-css" rows="3">'
-                        + esc(portal.customCss || '') + '</textarea>'));
-
-            var layersBody = ''
-                + '<div class="pd-layer-list">' + layers + '</div>'
-                + '<button type="button" class="aui-button" id="pf-refresh-jsm" style="width:100%;margin-top:0.4rem;font-size:11px">'
-                + 'Обновить JSM</button>';
-
-            var portalRows = '';
-            var portalItems = sampleProjects();
-            normalizePortalOrder(portalItems);
-            var pi;
-            for (pi = 0; pi < portalItems.length; pi++) {
-                var portalItem = portalItems[pi];
-                portalRows += '<div class="pd-chrome-row" data-portal-id="' + esc(portalItem.id) + '">'
-                    + '<span>' + esc(portalItem.projectName || portalItem.name || ('Портал ' + portalItem.id)) + '</span>'
-                    + '<span class="pd-chrome-btns">'
-                    +   '<button type="button" class="aui-button" data-portal-move="-1" data-portal-id="'
-                    +     esc(portalItem.id) + '" title="Выше">↑</button>'
-                    +   '<button type="button" class="aui-button" data-portal-move="1" data-portal-id="'
-                    +     esc(portalItem.id) + '" title="Ниже">↓</button>'
-                    + '</span>'
-                    + '</div>';
-            }
-            var portalsBody = ''
-                + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
-                + 'Порядок списка на главной. Сохраните макет после правок.</p>'
-                + '<div class="pd-chrome-order" id="pd-portal-order">'
-                + (portalRows || '<p class="pd-hint">Нет порталов — нажмите «Обновить JSM»</p>')
-                + '</div>';
-
-            var slaBody = buildSlaSideHtml();
-
             host.innerHTML = ''
-                + acc('canvas', 'Холст', sideOpen, canvasBody)
-                + acc('brand', 'Бренд / тема', sideOpen, brandBody)
-                + acc('sla', 'SLA на портале', sideOpen, slaBody)
-                + acc('portals', 'Порядок порталов', sideOpen, portalsBody)
-                + acc('layers', 'Слои', sideOpen, layersBody);
-
-            var nodes = host.querySelectorAll('input, textarea, select');
-            for (i = 0; i < nodes.length; i++) {
-                if (nodes[i].type === 'file' || nodes[i].type === 'range' || nodes[i].type === 'color') continue;
-                nodes[i].addEventListener('input', onThemeEdit);
-                nodes[i].addEventListener('change', onThemeEdit);
-            }
-            bindVisualControls(host, function () {
-                onThemeEdit();
-                onSlaEdit();
-            });
+                + '<div class="pd-side-head">Слои</div>'
+                + '<div class="pd-side-body">'
+                +   '<div class="pd-layer-list">' + (layers || '<p class="pd-hint">Нет блоков</p>') + '</div>'
+                +   '<button type="button" class="aui-button" id="pf-refresh-jsm" style="width:100%;margin-top:0.55rem;font-size:11px">'
+                +     'Обновить JSM</button>'
+                + '</div>';
             host.onclick = function (evt) {
-                var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
-                if (tog) {
-                    var aid = tog.getAttribute('data-acc-toggle');
-                    sideOpen[aid] = !sideOpen[aid];
-                    renderSide();
-                    return;
-                }
-                var moveBtn = evt.target.closest ? evt.target.closest('[data-portal-move]') : null;
-                if (moveBtn) {
-                    evt.preventDefault();
-                    evt.stopPropagation();
-                    movePortalOrder(moveBtn.getAttribute('data-portal-id'),
-                        Number(moveBtn.getAttribute('data-portal-move')) || 0);
-                    return;
-                }
-                var slaSave = evt.target.closest ? evt.target.closest('#pd-sla-save') : null;
-                if (slaSave) {
-                    evt.preventDefault();
-                    saveSlaConfig();
-                    return;
-                }
                 var del = evt.target.closest ? evt.target.closest('[data-del]') : null;
                 if (del) {
                     evt.preventDefault();
@@ -1182,91 +1268,10 @@
                 }
                 var btn = evt.target.closest ? evt.target.closest('[data-select]') : null;
                 if (!btn) return;
-                selectedId = btn.getAttribute('data-select');
-                inspOpen.text = true;
-                inspOpen.fill = true;
-                var picked = findEl(selectedId);
-                if (picked && picked.type === 'slaBlock') {
-                    focusSlaSettings();
-                }
-                renderSide();
-                renderCanvas();
-                renderInspector();
+                selectElement(btn.getAttribute('data-select'));
             };
             var refresh = document.getElementById('pf-refresh-jsm');
             if (refresh) refresh.addEventListener('click', loadJsmData);
-            var logoFile = document.getElementById('pf-logo-file');
-            if (logoFile) {
-                logoFile.addEventListener('change', function () {
-                    readImageFile(logoFile.files && logoFile.files[0], function (dataUrl) {
-                        beforeChange();
-                        portal.logoUrl = dataUrl;
-                        document.getElementById('pf-logo-url').value = dataUrl;
-                        dirty = true;
-                        setStatus('Логотип загружен. Сохраните.');
-                        endHistoryBatch();
-                        renderCanvas();
-                        updateHistoryButtons();
-                    });
-                });
-            }
-            var pageBgFile = document.getElementById('pf-page-bg-file');
-            if (pageBgFile) {
-                pageBgFile.addEventListener('change', function () {
-                    readImageFile(pageBgFile.files && pageBgFile.files[0], function (dataUrl) {
-                        beforeChange();
-                        portal.pageBgImage = dataUrl;
-                        dirty = true;
-                        setStatus('Фон страницы загружен. Сохраните.');
-                        endHistoryBatch();
-                        renderSide();
-                        renderCanvas();
-                        updateHistoryButtons();
-                    });
-                });
-            }
-            var pageBgClear = document.getElementById('pf-page-bg-clear');
-            if (pageBgClear) {
-                pageBgClear.addEventListener('click', function () {
-                    beforeChange();
-                    portal.pageBgImage = '';
-                    dirty = true;
-                    setStatus('Фон-картинка страницы убрана.');
-                    endHistoryBatch();
-                    renderSide();
-                    renderCanvas();
-                    updateHistoryButtons();
-                });
-            }
-            var boardBgFile = document.getElementById('pf-board-bg-file');
-            if (boardBgFile) {
-                boardBgFile.addEventListener('change', function () {
-                    readImageFile(boardBgFile.files && boardBgFile.files[0], function (dataUrl) {
-                        beforeChange();
-                        layout.boardBgImage = dataUrl;
-                        dirty = true;
-                        setStatus('Фон карточки загружен. Сохраните.');
-                        endHistoryBatch();
-                        renderSide();
-                        renderCanvas();
-                        updateHistoryButtons();
-                    });
-                });
-            }
-            var boardBgClear = document.getElementById('pf-board-bg-clear');
-            if (boardBgClear) {
-                boardBgClear.addEventListener('click', function () {
-                    beforeChange();
-                    layout.boardBgImage = '';
-                    dirty = true;
-                    setStatus('Фон-картинка карточки убрана.');
-                    endHistoryBatch();
-                    renderSide();
-                    renderCanvas();
-                    updateHistoryButtons();
-                });
-            }
-            bindSlaSideControls();
         }
 
         function defaultSlaBlock() {
@@ -1397,8 +1402,8 @@
                     + esc(slaUi.error) + '</p>' : '');
         }
 
-        function bindSlaSideControls() {
-            var side = document.getElementById('pd-side');
+        function bindSlaSideControls(host) {
+            var scope = host || document.getElementById('pd-inspector') || document;
             var ids = [
                 'pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
                 'pd-sla-timemode', 'pd-sla-timestyle', 'pd-sla-textsource', 'pd-sla-metricmode',
@@ -1414,14 +1419,18 @@
                     node.addEventListener('input', onSlaEdit);
                 }
             }
-            var slaRanges = side ? side.querySelectorAll('#pd-sla-risk-range, #pd-sla-refresh-range') : [];
+            var slaRanges = scope.querySelectorAll
+                ? scope.querySelectorAll('#pd-sla-risk-range, #pd-sla-refresh-range')
+                : [];
             var sri;
             for (sri = 0; sri < slaRanges.length; sri++) {
                 (function (range) {
                     range.addEventListener('input', function () {
                         var id = range.id.replace(/-range$/, '');
                         var input = document.getElementById(id);
-                        var readout = side.querySelector('[data-for="' + id + '"]');
+                        var readout = scope.querySelector
+                            ? scope.querySelector('[data-for="' + id + '"]')
+                            : null;
                         if (input) input.value = range.value;
                         if (readout) {
                             readout.textContent = range.value
@@ -1434,8 +1443,10 @@
         }
 
         function focusSlaSettings() {
-            sideOpen.sla = true;
-            inspOpen.sla = true;
+            propsMode = 'portal';
+            portalOpen.sla = true;
+            portalOpen.canvas = false;
+            portalOpen.brand = false;
             if (!slaUi.layout && !slaUi.loading) {
                 loadSlaConfig();
             }
@@ -1506,9 +1517,6 @@
                 slaUi.catalog = body.catalog || [];
                 slaUi.dirty = false;
                 ensureSlaLayoutObj();
-                if (sideOpen.sla) {
-                    renderSide();
-                }
                 renderInspector();
             }, function (status) {
                 slaUi.loading = false;
@@ -1521,9 +1529,6 @@
                     blocks: [defaultSlaBlock()],
                     selectors: {}
                 };
-                if (sideOpen.sla) {
-                    renderSide();
-                }
                 renderInspector();
             });
         }
@@ -1995,10 +2000,7 @@
             var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
             var layer = evt.target.closest ? evt.target.closest('.pf-layer') : null;
             if (!layer) {
-                selectedId = null;
-                renderCanvas();
-                renderInspector();
-                renderSide();
+                selectElement(null);
                 return;
             }
             var id = layer.getAttribute('data-el-id');
@@ -2008,10 +2010,12 @@
             }
             evt.preventDefault();
             selectedId = id;
-            inspOpen.box = true;
-            inspOpen.fill = true;
-            if (el.type === 'slaBlock') {
-                focusSlaSettings();
+            propsMode = 'block';
+            inspOpen.content = true;
+            inspOpen.look = false;
+            inspOpen.type = true;
+            if (el.type === 'slaBlock' && !slaUi.layout && !slaUi.loading) {
+                loadSlaConfig();
             }
             // Locked layers can still be selected (and deleted) — just not dragged.
             dragMoved = false;
@@ -2115,18 +2119,75 @@
 
 
 
+        function propsTabsHtml() {
+            var hasBlock = !!selectedId;
+            return ''
+                + '<div class="pd-props-tabs">'
+                +   '<button type="button" data-props-mode="portal"'
+                +     (propsMode === 'portal' ? ' class="is-on"' : '') + '>Портал</button>'
+                +   '<button type="button" data-props-mode="block"'
+                +     (propsMode === 'block' ? ' class="is-on"' : '')
+                +     (hasBlock ? '' : ' disabled') + '>Блок</button>'
+                + '</div>';
+        }
+
+        function renderPortalInspector(host) {
+            host.innerHTML = ''
+                + propsTabsHtml()
+                + '<div class="pd-props-scroll">'
+                +   acc('brand', 'Бренд и тема', portalOpen, buildBrandPropsHtml())
+                +   acc('canvas', 'Холст', portalOpen, buildCanvasPropsHtml())
+                +   acc('sla', 'SLA', portalOpen, buildSlaSideHtml())
+                +   acc('portals', 'Порядок порталов', portalOpen, buildPortalsOrderHtml())
+                + '</div>';
+            host.onclick = function (evt) {
+                var modeBtn = evt.target.closest ? evt.target.closest('[data-props-mode]') : null;
+                if (modeBtn && !modeBtn.disabled) {
+                    propsMode = modeBtn.getAttribute('data-props-mode') || 'portal';
+                    renderInspector();
+                    return;
+                }
+                var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
+                if (tog) {
+                    var aid = tog.getAttribute('data-acc-toggle');
+                    portalOpen[aid] = !portalOpen[aid];
+                    renderInspector();
+                    return;
+                }
+                var moveBtn = evt.target.closest ? evt.target.closest('[data-portal-move]') : null;
+                if (moveBtn) {
+                    evt.preventDefault();
+                    movePortalOrder(moveBtn.getAttribute('data-portal-id'),
+                        Number(moveBtn.getAttribute('data-portal-move')) || 0);
+                    return;
+                }
+                var slaSave = evt.target.closest ? evt.target.closest('#pd-sla-save') : null;
+                if (slaSave) {
+                    evt.preventDefault();
+                    saveSlaConfig();
+                }
+            };
+            bindPortalPropControls(host);
+        }
+
         function renderInspector() {
             var host = document.getElementById('pd-inspector');
             if (previewMode) {
                 host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">'
-                    + 'Превью: инспектор скрыт. Смотрите страницу как на портале.</div>';
+                    + 'Превью: свойства скрыты. Смотрите страницу как на портале.</div>';
                 return;
             }
-            var el = selectedId ? findEl(selectedId) : null;
+            if (!selectedId) {
+                propsMode = 'portal';
+            }
+            if (propsMode !== 'block' || !selectedId) {
+                renderPortalInspector(host);
+                return;
+            }
+            var el = findEl(selectedId);
             if (!el) {
-                host.innerHTML = '<div class="pd-empty-insp">'
-                    + '<strong>Выберите блок</strong> на холсте или в списке слоёв.<br/>'
-                    + 'Перетаскивайте мышью, размер — за уголки. Цифры вводить не нужно.</div>';
+                propsMode = 'portal';
+                renderPortalInspector(host);
                 return;
             }
             var p = el.props || (el.props = {});
@@ -2149,9 +2210,9 @@
                 reqFilterType: 'Фильтр типа', reqSearch: 'Поиск заявок'
             };
 
-            var boxBody = ''
-                + field('Название блока', '<input class="pd-input" id="el-name" value="' + esc(el.name || '') + '"/>')
-                + '<p class="pd-hint">Положение и размер меняйте на холсте: перетащите блок или потяните за уголок.</p>'
+            var contentBody = ''
+                + field('Название', '<input class="pd-input" id="el-name" value="' + esc(el.name || '') + '"/>')
+                + '<p class="pd-hint">Положение и размер — на холсте (перетащить / уголки).</p>'
                 + '<input type="hidden" id="el-x" value="' + esc(el.x) + '"/>'
                 + '<input type="hidden" id="el-y" value="' + esc(el.y) + '"/>'
                 + '<input type="hidden" id="el-w" value="' + esc(el.w) + '"/>'
@@ -2159,34 +2220,49 @@
 
             var fs = p.fontSize != null ? p.fontSize : 16;
             var fw = p.fontWeight != null ? p.fontWeight : 700;
-            var textBody = ''
-                + (isTextual || el.type === 'navButton'
-                    ? field('Текст', '<textarea class="pd-input pd-textarea" id="el-text" rows="2">' + esc(p.text || '') + '</textarea>')
-                    : '<input type="hidden" id="el-text" value="' + esc(p.text || '') + '"/>')
-                + visualNumber('Размер текста', 'el-fs', 10, 48, fs, 'px', [
-                    { v: 12, label: 'Мелкий' },
-                    { v: 14, label: 'Обычный' },
-                    { v: 18, label: 'Крупный' },
-                    { v: 28, label: 'Заголовок' }
-                ])
-                + segField('Начертание', 'el-fw', [
-                    { v: 400, label: 'Обычный' },
-                    { v: 500, label: 'Средний' },
-                    { v: 600, label: 'Полужирный' },
-                    { v: 700, label: 'Жирный' }
-                ], fw)
-                + field('Шрифт', '<select class="pd-input" id="el-ff">'
-                    + opt('Montserrat', p.fontFamily || portal.fontFamily || 'Montserrat', 'Montserrat')
-                    + opt('Manrope', p.fontFamily, 'Manrope')
-                    + opt('PT Sans', p.fontFamily, 'PT Sans')
-                    + opt('Georgia', p.fontFamily, 'Georgia')
-                    + '</select>')
-                + colorField('Цвет текста', 'el-color', p.color || '#0f172a', '#0f172a')
-                + segField('Выравнивание', 'el-align', [
-                    { v: 'left', label: 'Слева' },
-                    { v: 'center', label: 'Центр' },
-                    { v: 'right', label: 'Справа' }
-                ], p.align || 'left');
+            if (isTextual || el.type === 'navButton') {
+                contentBody += field('Текст',
+                    '<textarea class="pd-input pd-textarea" id="el-text" rows="2">'
+                    + esc(p.text || '') + '</textarea>')
+                    + visualNumber('Размер текста', 'el-fs', 10, 48, fs, 'px', [
+                        { v: 12, label: 'Мелкий' },
+                        { v: 14, label: 'Обычный' },
+                        { v: 18, label: 'Крупный' },
+                        { v: 28, label: 'Заголовок' }
+                    ])
+                    + segField('Начертание', 'el-fw', [
+                        { v: 400, label: 'Обычный' },
+                        { v: 500, label: 'Средний' },
+                        { v: 600, label: 'Полужирный' },
+                        { v: 700, label: 'Жирный' }
+                    ], fw)
+                    + field('Шрифт', '<select class="pd-input" id="el-ff">'
+                        + opt('Montserrat', p.fontFamily || portal.fontFamily || 'Montserrat', 'Montserrat')
+                        + opt('Manrope', p.fontFamily, 'Manrope')
+                        + opt('PT Sans', p.fontFamily, 'PT Sans')
+                        + opt('Georgia', p.fontFamily, 'Georgia')
+                        + '</select>')
+                    + colorField('Цвет текста', 'el-color', p.color || '#0f172a', '#0f172a')
+                    + segField('Выравнивание', 'el-align', [
+                        { v: 'left', label: 'Слева' },
+                        { v: 'center', label: 'Центр' },
+                        { v: 'right', label: 'Справа' }
+                    ], p.align || 'left');
+            } else {
+                contentBody += '<input type="hidden" id="el-text" value="' + esc(p.text || '') + '"/>'
+                    + '<input type="hidden" id="el-fs" value="' + esc(fs) + '"/>'
+                    + '<input type="hidden" id="el-fw" value="' + esc(fw) + '"/>'
+                    + '<input type="hidden" id="el-ff" value="'
+                    + esc(p.fontFamily || portal.fontFamily || 'Montserrat') + '"/>'
+                    + '<input type="hidden" id="el-color" value="' + esc(p.color || '#0f172a') + '"/>'
+                    + '<input type="hidden" id="el-align" value="' + esc(p.align || 'left') + '"/>';
+            }
+
+            if (el.type === 'slaBlock') {
+                contentBody += ''
+                    + '<p class="pd-hint">Размер и место блока — на холсте. Вид SLA настраивается во вкладке «Портал».</p>'
+                    + '<button type="button" class="aui-button" id="el-open-sla" style="width:100%">Открыть настройки SLA</button>';
+            }
 
             var radiusDefault = defaultRadiusFor(el);
             var radiusVal = p.borderRadius != null ? p.borderRadius : radiusDefault;
@@ -2214,32 +2290,27 @@
                         { v: 16, label: 'Круглый', range: 16 },
                         { v: 999, label: 'Капсула', range: 40 }
                     ])
-                + sliderField('Внутренний отступ', 'el-pad', 0, 40, padVal, 'px')
-                + colorField('Цвет фона', 'el-bg', bgVal || bgColorVal, bgColorVal)
+                + sliderField('Отступ внутри', 'el-pad', 0, 40, padVal, 'px')
+                + colorField('Фон', 'el-bg', bgVal || bgColorVal, bgColorVal)
                 + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
                 + sliderField('Прозрачность фона', 'el-bg-alpha', 0, 100, bgAlphaPct, '%')
                 + sliderField('Прозрачность блока', 'el-opacity', 0, 100, opacityPct, '%')
-                + sliderField('Размытие стекла', 'el-blur', 0, 40, p.blur != null ? p.blur : 0, 'px')
                 + field('Стекло',
                     presetRow('el-glass', [
                         { v: 'off', label: 'Выкл' },
                         { v: 'soft', label: 'Мягкое' },
                         { v: 'strong', label: 'Сильное' }
                     ], p.glassPreset || 'off')
-                    + '<input type="hidden" id="el-glass" value="' + esc(p.glassPreset || 'off') + '"/>')
+                    + '<input type="hidden" id="el-glass" value="' + esc(p.glassPreset || 'off') + '"/>'
+                    + '<input type="hidden" id="el-blur" value="' + esc(p.blur != null ? p.blur : 0) + '"/>')
                 + visualNumber('Обводка', 'el-bw', 0, 8, borderParts.width, 'px', [
                     { v: 0, label: 'Нет' },
                     { v: 1, label: 'Тонкая' },
                     { v: 2, label: 'Обычная' },
                     { v: 4, label: 'Толстая' }
                 ])
-                + segField('Стиль линии', 'el-bs', [
-                    { v: 'solid', label: 'Сплошная' },
-                    { v: 'dashed', label: 'Пунктир' },
-                    { v: 'dotted', label: 'Точки' },
-                    { v: 'none', label: 'Нет' }
-                ], borderParts.style || 'solid')
                 + colorField('Цвет обводки', 'el-bc', borderParts.color || '#e2e8f0', '#e2e8f0')
+                + '<input type="hidden" id="el-bs" value="' + esc(borderParts.style || 'solid') + '"/>'
                 + field('Тень',
                     presetRow('el-shadow', [
                         { v: '', label: 'Нет' },
@@ -2249,57 +2320,24 @@
                     ], p.boxShadow || '')
                     + '<input type="hidden" id="el-shadow" value="' + esc(p.boxShadow || '') + '"/>')
                 + '<label class="pd-check"><input type="checkbox" id="el-grad"'
-                    + (p.useGradient ? ' checked' : '') + '/> Градиентная заливка</label>'
+                    + (p.useGradient ? ' checked' : '') + '/> Градиент</label>'
                 + '<div class="pd-row pd-row-2">'
                 +   colorField('От', 'el-gfrom', p.gradientFrom || portal.accentFrom || '#0047BB', '#0047BB')
                 +   colorField('До', 'el-gto', p.gradientTo || portal.accentTo || '#0097D2', '#0097D2')
                 + '</div>'
-                + sliderField('Угол градиента', 'el-gangle', 0, 360,
+                + sliderField('Угол', 'el-gangle', 0, 360,
                     p.gradientAngle != null ? p.gradientAngle : 135, '°');
 
             var extraBody = '';
-            var slaInspBody = '';
-            if (el.type === 'slaBlock') {
-                focusSlaSettings();
-                var slaCfg = ensureSlaLayoutObj();
-                slaInspBody = ''
-                    + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
-                    + 'Выберите вид отображения. Затем сохраните SLA.</p>'
-                    + field('Как показывать',
-                        presetRow('el-sla-variant', SLA_VARIANTS, slaCfg.variant || 'portal')
-                        + '<input type="hidden" id="el-sla-variant" value="'
-                        + esc(slaCfg.variant || 'portal') + '"/>')
-                    + segField('Тема', 'el-sla-theme', [
-                        { v: 'brand', label: 'Портал' },
-                        { v: 'jira', label: 'Jira' }
-                    ], slaCfg.theme === 'jira' ? 'jira' : 'brand')
-                    + segField('Какое время', 'el-sla-timemode', [
-                        { v: 'remaining', label: 'Осталось' },
-                        { v: 'elapsed', label: 'Прошло' },
-                        { v: 'goal', label: 'Цель' }
-                    ], slaCfg.timeMode || 'remaining')
-                    + segField('Формат', 'el-sla-timestyle', [
-                        { v: 'spoken', label: 'Словами' },
-                        { v: 'largest', label: 'Крупно' },
-                        { v: 'precise', label: 'Точно' }
-                    ], slaCfg.timeStyle || 'precise')
-                    + '<button type="button" class="aui-button aui-button-primary" id="el-sla-save"'
-                    + ' style="width:100%;margin-top:0.45rem">Сохранить вид SLA</button>'
-                    + (slaUi.notice ? '<p class="pd-hint" style="color:#006644">'
-                        + esc(slaUi.notice) + '</p>' : '')
-                    + (slaUi.error ? '<p class="pd-hint" style="color:#de350b">'
-                        + esc(slaUi.error) + '</p>' : '');
-                inspOpen.sla = true;
-            }
             var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
                 || el.type === 'image' || el.type === 'heading' || el.type === 'text'
                 || el.type === 'panel';
             if (linkable) {
-                extraBody += field('Куда ведёт',
-                    '<input class="pd-input" id="el-href" placeholder="Например #/requests" value="'
+                contentBody += field('Ссылка',
+                    '<input class="pd-input" id="el-href" placeholder="#/requests" value="'
                     + esc(p.href || (el.type === 'brand' ? '#/' : '')) + '"/>');
             } else {
-                extraBody += '<input type="hidden" id="el-href" value="' + esc(p.href || '') + '"/>';
+                contentBody += '<input type="hidden" id="el-href" value="' + esc(p.href || '') + '"/>';
             }
             if (el.type === 'navButton') {
                 extraBody += ''
@@ -2310,15 +2348,14 @@
                         + '</select>')
                     + (p.navKey === 'profile'
                         ? '<label class="pd-check"><input type="checkbox" id="el-show-label"'
-                            + (p.showLabel === true ? ' checked' : '') + '/> Показывать ФИО рядом с аватаром</label>'
+                            + (p.showLabel === true ? ' checked' : '') + '/> ФИО рядом с аватаром</label>'
                         : '<input type="hidden" id="el-show-label" value=""/>')
                     + colorField('Цвет в покое', 'el-inact-bg', p.inactiveBackground || '#eef2f7', '#eef2f7')
                     + colorField('Текст в покое', 'el-inact-color', p.inactiveColor || '#334155', '#334155')
                     + '<label class="pd-check"><input type="checkbox" id="el-act-grad"'
-                        + (p.activeUseGradient !== false ? ' checked' : '') + '/> Подсвечивать градиентом, когда выбрано</label>'
+                        + (p.activeUseGradient !== false ? ' checked' : '') + '/> Подсветка градиентом</label>'
                     + colorField('Цвет подсветки', 'el-act-bg', p.activeBackground || '', '#0047BB')
                     + colorField('Текст подсветки', 'el-act-color', p.activeColor || '#ffffff', '#ffffff');
-                inspOpen.extra = true;
             }
             if (showMedia || el.type === 'image') {
                 extraBody += field('Картинка', '<input class="pd-input pd-file" type="file" id="el-file" accept="image/*"/>')
@@ -2481,7 +2518,6 @@
                     + '<input type="hidden" id="el-tile-radius" value="0"/>'
                     + '<input type="hidden" id="el-tile-bg" value=""/>'
                     + '<input type="hidden" id="el-tile-border" value=""/>';
-                inspOpen.extra = true;
             } else if (isList) {
                 extraBody += ''
                     + segField('Вид списка', 'el-layout', [
@@ -2507,7 +2543,6 @@
                     + esc(p.tileBorder || '1px solid #e2e8f0') + '"/>'
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>';
-                inspOpen.extra = true;
             } else if (el.type === 'createForm') {
                 extraBody += ''
                     + sliderField('Отступ между полями', 'el-field-gap', 4, 40,
@@ -2533,7 +2568,6 @@
                     + '<input type="hidden" id="el-tile-bg" value=""/>'
                     + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
                     + '<input type="hidden" id="el-tile-border" value=""/>';
-                inspOpen.extra = true;
             } else {
                 extraBody += '<input type="hidden" id="el-layout" value="' + esc(p.layout || 'list') + '"/>'
                     + '<input type="hidden" id="el-cols" value="' + esc(p.columns || 2) + '"/>'
@@ -2546,23 +2580,33 @@
                     + '<input type="hidden" id="el-auto" value="1"/>';
             }
 
-            inspOpen.fill = true;
-            inspOpen.text = true;
-
-            var extraTitle = isReqTable ? 'Таблица'
+            var typeTitle = isReqTable ? 'Таблица'
                 : (isList ? 'Список'
                     : (el.type === 'createForm' ? 'Форма'
-                        : (el.type === 'navButton' ? 'Меню' : 'Ещё')));
+                        : (el.type === 'navButton' ? 'Меню'
+                            : (el.type === 'typeList' ? 'Типы' : 'Тип блока'))));
+            var hasTypeExtras = !!(extraBody && (
+                extraBody.indexOf('pd-field') >= 0
+                || extraBody.indexOf('pd-seg') >= 0
+                || extraBody.indexOf('pd-check') >= 0
+                || extraBody.indexOf('pd-icon') >= 0
+                || extraBody.indexOf('pd-chrome') >= 0
+                || extraBody.indexOf('pd-presets') >= 0
+                || extraBody.indexOf('pd-range') >= 0
+                || extraBody.indexOf('type="file"') >= 0
+            ));
+
             host.innerHTML = ''
+                + propsTabsHtml()
                 + '<div class="pd-insp-head">'
                 +   '<div class="pd-insp-type">' + esc(typeLabels[el.type] || el.type) + '</div>'
                 +   '<div class="pd-insp-title">' + esc(el.name || typeLabels[el.type] || el.type) + '</div>'
                 + '</div>'
-                + (slaInspBody ? acc('sla', 'Вид SLA', inspOpen, slaInspBody) : '')
-                + acc('box', 'Блок', inspOpen, boxBody)
-                + acc('text', 'Текст', inspOpen, textBody)
-                + acc('fill', 'Внешний вид', inspOpen, fillBody)
-                + (extraBody ? acc('extra', extraTitle, inspOpen, extraBody) : '')
+                + '<div class="pd-props-scroll">'
+                +   acc('content', 'Содержимое', inspOpen, contentBody)
+                +   (hasTypeExtras ? acc('type', typeTitle, inspOpen, extraBody) : extraBody)
+                +   acc('look', 'Внешний вид', inspOpen, fillBody)
+                + '</div>'
                 + '<div class="pd-insp-actions">'
                 +   '<button type="button" class="aui-button" id="el-front">Наверх</button>'
                 +   '<button type="button" class="aui-button" id="el-hide">' + (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
@@ -2570,18 +2614,27 @@
                 + '</div>';
 
             host.onclick = function (evt) {
+                var modeBtn = evt.target.closest ? evt.target.closest('[data-props-mode]') : null;
+                if (modeBtn && !modeBtn.disabled) {
+                    propsMode = modeBtn.getAttribute('data-props-mode') || 'block';
+                    if (propsMode === 'portal' && modeBtn.getAttribute('data-props-mode') === 'portal') {
+                        // keep selection, just show portal props
+                    }
+                    renderInspector();
+                    return;
+                }
+                var openSla = evt.target.closest ? evt.target.closest('#el-open-sla') : null;
+                if (openSla) {
+                    evt.preventDefault();
+                    focusSlaSettings();
+                    renderInspector();
+                    return;
+                }
                 var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
                 if (tog) {
                     var aid = tog.getAttribute('data-acc-toggle');
                     inspOpen[aid] = !inspOpen[aid];
                     renderInspector();
-                    return;
-                }
-                var slaSaveBtn = evt.target.closest ? evt.target.closest('#el-sla-save') : null;
-                if (slaSaveBtn) {
-                    evt.preventDefault();
-                    onSlaEdit();
-                    saveSlaConfig();
                     return;
                 }
                 if (el.type !== 'requestList') {
