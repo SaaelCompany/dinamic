@@ -51,7 +51,7 @@
         var requests = [];
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
-        var sideOpen = { canvas: true, brand: false, layers: true };
+        var sideOpen = { canvas: true, brand: false, portals: true, layers: true };
         var inspOpen = { box: true, text: true, fill: true, extra: false };
 
         function esc(v) {
@@ -676,9 +676,33 @@
                 + '<button type="button" class="aui-button" id="pf-refresh-jsm" style="width:100%;margin-top:0.4rem;font-size:11px">'
                 + 'Обновить JSM</button>';
 
+            var portalRows = '';
+            var portalItems = sampleProjects();
+            normalizePortalOrder(portalItems);
+            var pi;
+            for (pi = 0; pi < portalItems.length; pi++) {
+                var portalItem = portalItems[pi];
+                portalRows += '<div class="pd-chrome-row" data-portal-id="' + esc(portalItem.id) + '">'
+                    + '<span>' + esc(portalItem.projectName || portalItem.name || ('Портал ' + portalItem.id)) + '</span>'
+                    + '<span class="pd-chrome-btns">'
+                    +   '<button type="button" class="aui-button" data-portal-move="-1" data-portal-id="'
+                    +     esc(portalItem.id) + '" title="Выше">↑</button>'
+                    +   '<button type="button" class="aui-button" data-portal-move="1" data-portal-id="'
+                    +     esc(portalItem.id) + '" title="Ниже">↓</button>'
+                    + '</span>'
+                    + '</div>';
+            }
+            var portalsBody = ''
+                + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
+                + 'Порядок списка на главной. Сохраните макет после правок.</p>'
+                + '<div class="pd-chrome-order" id="pd-portal-order">'
+                + (portalRows || '<p class="pd-hint">Нет порталов — нажмите «Обновить JSM»</p>')
+                + '</div>';
+
             host.innerHTML = ''
                 + acc('canvas', 'Холст', sideOpen, canvasBody)
                 + acc('brand', 'Бренд / тема', sideOpen, brandBody)
+                + acc('portals', 'Порядок порталов', sideOpen, portalsBody)
                 + acc('layers', 'Слои', sideOpen, layersBody);
 
             var nodes = host.querySelectorAll('input, textarea');
@@ -695,6 +719,14 @@
                     renderSide();
                     return;
                 }
+                var moveBtn = evt.target.closest ? evt.target.closest('[data-portal-move]') : null;
+                if (moveBtn) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    movePortalOrder(moveBtn.getAttribute('data-portal-id'),
+                        Number(moveBtn.getAttribute('data-portal-move')) || 0);
+                    return;
+                }
                 var del = evt.target.closest ? evt.target.closest('[data-del]') : null;
                 if (del) {
                     evt.preventDefault();
@@ -707,6 +739,7 @@
                 selectedId = btn.getAttribute('data-select');
                 inspOpen.box = true;
                 inspOpen.text = true;
+                inspOpen.fill = true;
                 renderSide();
                 renderCanvas();
                 renderInspector();
@@ -778,9 +811,56 @@
             renderCanvas();
         }
 
+        function normalizePortalOrder(list) {
+            var items = list || [];
+            var order = Array.isArray(layout.portalOrder) ? layout.portalOrder.slice() : [];
+            var seen = {};
+            var out = [];
+            var i;
+            for (i = 0; i < order.length; i++) {
+                var id = String(order[i]);
+                var found = null;
+                var j;
+                for (j = 0; j < items.length; j++) {
+                    if (String(items[j].id) === id) {
+                        found = items[j];
+                        break;
+                    }
+                }
+                if (found && !seen[id]) {
+                    seen[id] = true;
+                    out.push(id);
+                }
+            }
+            for (i = 0; i < items.length; i++) {
+                var nid = String(items[i].id);
+                if (!seen[nid]) {
+                    seen[nid] = true;
+                    out.push(nid);
+                }
+            }
+            layout.portalOrder = out;
+            return out;
+        }
+
+        function orderedProjects(list) {
+            var items = list || [];
+            var order = normalizePortalOrder(items);
+            var rank = {};
+            var i;
+            for (i = 0; i < order.length; i++) {
+                rank[String(order[i])] = i;
+            }
+            return items.slice().sort(function (a, b) {
+                var ra = rank.hasOwnProperty(String(a.id)) ? rank[String(a.id)] : 10000;
+                var rb = rank.hasOwnProperty(String(b.id)) ? rank[String(b.id)] : 10000;
+                return ra - rb;
+            });
+        }
+
         function sampleProjects() {
             if (desks.length) {
-                return desks.map(function (d) {
+                return orderedProjects(desks.map(function (d) {
                     return {
                         id: d.id,
                         name: d.name,
@@ -789,14 +869,41 @@
                         description: d.description,
                         iconUrl: ''
                     };
-                });
+                }));
             }
-            return [{
+            return orderedProjects([{
                 id: '1',
                 projectName: 'Служба технической поддержки',
                 projectKey: 'STP',
                 description: 'STP'
-            }];
+            }]);
+        }
+
+        function movePortalOrder(id, dir) {
+            var order = normalizePortalOrder(sampleProjects());
+            var idx = -1;
+            var i;
+            for (i = 0; i < order.length; i++) {
+                if (String(order[i]) === String(id)) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                return;
+            }
+            var next = idx + dir;
+            if (next < 0 || next >= order.length) {
+                return;
+            }
+            var tmp = order[idx];
+            order[idx] = order[next];
+            order[next] = tmp;
+            layout.portalOrder = order;
+            dirty = true;
+            setStatus('Есть несохранённые изменения');
+            renderSide();
+            renderCanvas();
         }
 
         function sampleTypes() {
@@ -841,9 +948,18 @@
             ];
         }
 
+        function previewAvatarUrl() {
+            var urls = me && me.avatarUrls;
+            if (!urls) {
+                return '';
+            }
+            return urls['48x48'] || urls['32x32'] || urls['24x24'] || urls['16x16'] || '';
+        }
+
         function previewHtml() {
             var p = window.PortalForm.mergePortal(portal);
             var userName = me.displayName || 'admin';
+            var userAvatarUrl = previewAvatarUrl();
             var projects = sampleProjects();
             var typeList = sampleTypes();
             var desk = projects[0] || { id: '1', projectName: 'Проект' };
@@ -851,14 +967,14 @@
             layout.freeform = true;
             if (pageId === 'desk') {
                 return window.PortalForm.renderDesk({
-                    portal: p, layout: layout, userName: userName,
+                    portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     deskId: String(desk.id), deskTitle: desk.projectName || desk.name,
                     types: typeList
                 });
             }
             if (pageId === 'create') {
                 return window.PortalForm.renderCreate({
-                    portal: p, layout: layout, userName: userName,
+                    portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     deskId: String(desk.id), deskTitle: desk.projectName || 'Проект',
                     typeTitle: (typeList[0] && typeList[0].name) || 'Заявка',
                     fieldsHtml: '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
@@ -867,27 +983,29 @@
             }
             if (pageId === 'requests') {
                 return window.PortalForm.renderRequests({
-                    portal: p, layout: layout, userName: userName, items: sampleRequests()
+                    portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
+                    items: sampleRequests()
                 });
             }
             if (pageId === 'profile') {
                 return window.PortalForm.renderProfile({
-                    portal: p, layout: layout, userName: userName,
+                    portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     name: me.displayName || userName,
                     email: me.emailAddress || '',
                     key: me.name || '',
-                    avatarUrl: ''
+                    avatarUrl: userAvatarUrl
                 });
             }
             if (pageId === 'request') {
                 return window.PortalForm.renderRequest({
-                    portal: p, layout: layout, userName: userName,
+                    portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     issueKey: 'STP-1', summary: 'Пример заявки',
                     bodyHtml: '<div class="pf-panel"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'
                 });
             }
             return window.PortalForm.renderHome({
-                portal: p, layout: layout, userName: userName, projects: projects
+                portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
+                projects: projects
             });
         }
 
@@ -988,6 +1106,8 @@
             }
             evt.preventDefault();
             selectedId = id;
+            inspOpen.box = true;
+            inspOpen.fill = true;
             // Locked layers can still be selected (and deleted) — just not dragged.
             if (!el.locked) {
                 var pt = boardPoint(evt);
@@ -1128,13 +1248,35 @@
             var borderParts = parseBorderParts(p);
             var bgVal = p.background || '';
             var bgColorVal = /^#[0-9a-fA-F]{6}$/.test(bgVal) ? bgVal : '#ffffff';
+            var radiusLabel = isBtn ? 'Скругление кнопки' : 'Скругление';
+            var radiusQuick = isBtn
+                ? ('<div class="pd-radius-quick">'
+                    + '<label class="pd-field" style="margin:0 0 0.45rem"><span>' + radiusLabel
+                    + ' (0–999)</span>'
+                    + '<div class="pd-row pd-row-2" style="align-items:center">'
+                    +   '<input class="pd-input" type="range" id="el-radius-range" min="0" max="40" value="'
+                    +     esc(Math.min(40, Number(radiusVal) || 0)) + '"/>'
+                    +   '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
+                    +     esc(radiusVal) + '"/>'
+                    + '</div></label>'
+                    + '<div class="pd-radius-presets">'
+                    +   '<button type="button" class="aui-button" data-radius-set="0">0</button>'
+                    +   '<button type="button" class="aui-button" data-radius-set="8">8</button>'
+                    +   '<button type="button" class="aui-button" data-radius-set="16">16</button>'
+                    +   '<button type="button" class="aui-button" data-radius-set="999">pill</button>'
+                    + '</div></div>')
+                : '';
             var fillBody = ''
-                + '<div class="pd-row pd-row-2">'
-                +   cell('Скругление', '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
-                    + esc(radiusVal) + '"/>')
-                +   cell('Отступ', '<input class="pd-input" type="number" id="el-pad" min="0" max="120" value="'
-                    + esc(p.padding != null ? p.padding : (isBtn || el.type === 'panel' ? 8 : 0)) + '"/>')
-                + '</div>'
+                + (isBtn ? '' : ('<div class="pd-row pd-row-2">'
+                    +   cell(radiusLabel, '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
+                        + esc(radiusVal) + '"/>')
+                    +   cell('Отступ', '<input class="pd-input" type="number" id="el-pad" min="0" max="120" value="'
+                        + esc(p.padding != null ? p.padding : (el.type === 'panel' ? 8 : 0)) + '"/>')
+                    + '</div>'))
+                + (isBtn
+                    ? cell('Отступ', '<input class="pd-input" type="number" id="el-pad" min="0" max="120" value="'
+                        + esc(p.padding != null ? p.padding : 8) + '"/>')
+                    : '')
                 + field('Фон / подложка',
                     '<div class="pd-inline-color">'
                     +   '<input class="pd-input" type="color" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
@@ -1184,12 +1326,25 @@
                         + '<option value="requests"' + sel(p.navKey, 'requests') + '>requests</option>'
                         + '<option value="profile"' + sel(p.navKey, 'profile') + '>profile</option>'
                         + '</select>')
+                    + (p.navKey === 'profile'
+                        ? '<label class="pd-check"><input type="checkbox" id="el-show-label"'
+                            + (p.showLabel === true ? ' checked' : '') + '/> Показывать ФИО</label>'
+                        : '<input type="hidden" id="el-show-label" value=""/>')
                     + '<div class="pd-row pd-row-2">'
                     +   cell('Неактив. фон', '<input class="pd-input" id="el-inact-bg" value="'
                         + esc(p.inactiveBackground || '#eef2f7') + '"/>')
                     +   cell('Неактив. цвет', '<input class="pd-input" type="color" id="el-inact-color" value="'
                         + esc(colorOr(p.inactiveColor, '#334155')) + '"/>')
+                    + '</div>'
+                    + '<label class="pd-check"><input type="checkbox" id="el-act-grad"'
+                        + (p.activeUseGradient !== false ? ' checked' : '') + '/> Актив: градиент</label>'
+                    + '<div class="pd-row pd-row-2">'
+                    +   cell('Актив. фон', '<input class="pd-input" id="el-act-bg" value="'
+                        + esc(p.activeBackground || '') + '"/>')
+                    +   cell('Актив. цвет', '<input class="pd-input" type="color" id="el-act-color" value="'
+                        + esc(colorOr(p.activeColor, '#ffffff')) + '"/>')
                     + '</div>';
+                inspOpen.extra = true;
             }
             if (showMedia || el.type === 'image') {
                 extraBody += field('Картинка', '<input class="pd-input pd-file" type="file" id="el-file" accept="image/*"/>')
@@ -1232,15 +1387,20 @@
                     + '<input type="hidden" id="el-auto" value="1"/>';
             }
 
+            if (isBtn) {
+                inspOpen.fill = true;
+            }
+
             host.innerHTML = ''
                 + '<div class="pd-insp-head">'
                 +   '<div class="pd-insp-type">' + esc(el.type) + '</div>'
                 +   '<div class="pd-insp-title">' + esc(el.name || el.type) + '</div>'
                 + '</div>'
+                + radiusQuick
                 + acc('box', 'Позиция', inspOpen, boxBody)
                 + acc('text', 'Текст и цвет', inspOpen, textBody)
                 + acc('fill', 'Оформление', inspOpen, fillBody)
-                + (extraBody ? acc('extra', isList ? 'Список' : 'Ещё', inspOpen, extraBody) : '')
+                + (extraBody ? acc('extra', isList ? 'Список' : (el.type === 'navButton' ? 'Навигация' : 'Ещё'), inspOpen, extraBody) : '')
                 + '<div class="pd-insp-actions">'
                 +   '<button type="button" class="aui-button" id="el-front">Вперёд</button>'
                 +   '<button type="button" class="aui-button" id="el-hide">' + (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
@@ -1248,12 +1408,38 @@
                 + '</div>';
 
             host.onclick = function (evt) {
+                var radiusSet = evt.target.closest ? evt.target.closest('[data-radius-set]') : null;
+                if (radiusSet) {
+                    evt.preventDefault();
+                    var radiusInput = document.getElementById('el-radius');
+                    var radiusRange = document.getElementById('el-radius-range');
+                    var nextRadius = Number(radiusSet.getAttribute('data-radius-set'));
+                    if (radiusInput) radiusInput.value = String(nextRadius);
+                    if (radiusRange) radiusRange.value = String(Math.min(40, nextRadius));
+                    applyInspector();
+                    return;
+                }
                 var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
                 if (!tog) return;
                 var aid = tog.getAttribute('data-acc-toggle');
                 inspOpen[aid] = !inspOpen[aid];
                 renderInspector();
             };
+
+            var radiusRangeEl = document.getElementById('el-radius-range');
+            var radiusNumEl = document.getElementById('el-radius');
+            if (radiusRangeEl && radiusNumEl) {
+                radiusRangeEl.addEventListener('input', function () {
+                    radiusNumEl.value = radiusRangeEl.value;
+                    applyInspector();
+                });
+                radiusNumEl.addEventListener('input', function () {
+                    var n = Number(radiusNumEl.value);
+                    if (!isNaN(n)) {
+                        radiusRangeEl.value = String(Math.min(40, Math.max(0, n)));
+                    }
+                });
+            }
 
             var bgColor = document.getElementById('el-bg-color');
             var bgText = document.getElementById('el-bg');
@@ -1407,10 +1593,22 @@
             }
             var navKey = document.getElementById('el-navkey');
             if (navKey) el.props.navKey = navKey.value;
+            var showLabelEl = document.getElementById('el-show-label');
+            if (showLabelEl && showLabelEl.type === 'checkbox') {
+                el.props.showLabel = showLabelEl.checked;
+            }
             var inactBg = document.getElementById('el-inact-bg');
             if (inactBg) el.props.inactiveBackground = inactBg.value;
             var inactColor = document.getElementById('el-inact-color');
             if (inactColor) el.props.inactiveColor = inactColor.value;
+            var actGrad = document.getElementById('el-act-grad');
+            if (actGrad && actGrad.type === 'checkbox') {
+                el.props.activeUseGradient = actGrad.checked;
+            }
+            var actBg = document.getElementById('el-act-bg');
+            if (actBg) el.props.activeBackground = actBg.value;
+            var actColor = document.getElementById('el-act-color');
+            if (actColor) el.props.activeColor = actColor.value;
             var layoutEl = document.getElementById('el-layout');
             if (layoutEl) el.props.layout = layoutEl.value || 'list';
             var cols = document.getElementById('el-cols');

@@ -1065,11 +1065,12 @@
             requests: '<a href="#/requests" class="' + (opts.nav === 'requests' ? 'cp-active' : '') + '" style="'
                 + escapeHtml(opts.nav === 'requests' ? activeStyle : idleStyle) + '">Мои заявки</a>',
             profile: userName
-                ? '<a class="cp-user' + (opts.nav === 'profile' ? ' cp-active' : '')
-                    + '" href="#/profile" title="Профиль" style="'
+                ? '<a class="cp-user cp-user-avatar-only' + (opts.nav === 'profile' ? ' cp-active' : '')
+                    + '" href="#/profile" title="' + escapeHtml(userName) + '" aria-label="'
+                    + escapeHtml(userName) + '" style="'
                     + escapeHtml(opts.nav === 'profile' ? activeStyle : idleStyle) + '">'
                     + avatarHtml(userAvatarUrl, userName, 'cp-avatar-nav')
-                    + '<span>' + escapeHtml(userName) + '</span></a>'
+                    + '</a>'
                 : ''
         };
         var navHtml = '';
@@ -4687,10 +4688,14 @@
                                 iconUrl: (avatarMap && avatarMap[d.id]) || ''
                             });
                         }
+                        projects = sortByItemOrder(projects,
+                            (layoutDoc && layoutDoc.portalOrder) || [],
+                            function (item) { return item.id; });
                         paintHtml(window.PortalForm.renderHome({
                             portal: portalConfig(),
                             layout: layoutDoc,
                             userName: userName,
+                            userAvatarUrl: userAvatarUrl,
                             projects: projects
                         }));
                         wireHomeSearch(projects);
@@ -4751,6 +4756,7 @@
                             portal: portalConfig(),
                             layout: layoutDoc,
                             userName: userName,
+                            userAvatarUrl: userAvatarUrl,
                             deskId: deskId,
                             deskTitle: title,
                             types: types
@@ -4899,6 +4905,7 @@
                                         portal: portalConfig(),
                                         layout: layoutDoc,
                                         userName: userName,
+                                        userAvatarUrl: userAvatarUrl,
                                         deskId: deskId,
                                         deskTitle: deskTitle,
                                         typeTitle: typeTitle,
@@ -5358,6 +5365,7 @@
                             portal: portalConfig(),
                             layout: layoutDoc,
                             userName: userName,
+                            userAvatarUrl: userAvatarUrl,
                             items: values,
                             deskNames: deskNames
                         }));
@@ -5858,6 +5866,7 @@
                                     portal: portalConfig(),
                                     layout: layoutDoc,
                                     userName: userName,
+                                    userAvatarUrl: userAvatarUrl,
                                     issueKey: item.issueKey || issueKey,
                                     summary: title,
                                     bodyHtml: bodyHtml
@@ -6215,6 +6224,7 @@
                     portal: portalConfig(),
                     layout: layoutDoc,
                     userName: userName || name,
+                    userAvatarUrl: avatar || userAvatarUrl,
                     name: name,
                     email: email,
                     key: key,

@@ -385,12 +385,12 @@
                 + label + '</a>';
         }
         var userLabel = opts.userName
-            ? (avatarFallback(opts.userName, 'cp-avatar-nav') + '<span>' + esc(opts.userName) + '</span>')
+            ? avatarFallback(opts.userName, 'cp-avatar-nav')
             : 'Профиль';
         var links = {
             portals: pill('home', opts.preview ? '#' : '#/', 'Порталы'),
             requests: pill('requests', opts.preview ? '#' : '#/requests', 'Мои заявки'),
-            profile: pill('profile', opts.preview ? '#' : '#/profile', userLabel, ' cp-user')
+            profile: pill('profile', opts.preview ? '#' : '#/profile', userLabel, ' cp-user cp-user-avatar-only')
         };
         var order = String(opts.navOrder || 'portals,requests,profile').split(',');
         var navHtml = '';

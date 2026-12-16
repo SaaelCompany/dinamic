@@ -207,17 +207,30 @@
         });
     }
 
-    function nav(active, userName, p) {
+    function avatarMarkup(url, name, extraClass) {
+        var cls = 'pf-nav-avatar' + (extraClass ? ' ' + extraClass : '');
+        var label = name || 'Профиль';
+        if (url) {
+            return '<img class="' + cls + '" src="' + esc(url) + '" alt="" title="' + esc(label) + '"/>';
+        }
+        return '<span class="' + cls + ' pf-nav-avatar-fallback" aria-hidden="true" title="'
+            + esc(label) + '">' + esc((label || '?').charAt(0).toUpperCase()) + '</span>';
+    }
+
+    function nav(active, userName, p, userAvatarUrl) {
         p = p || defaultPortal();
         function item(href, key, label) {
             var cls = 'pf-nav-link' + (active === key ? ' is-active' : '');
             return '<a class="' + cls + '" href="' + href + '">' + esc(label) + '</a>';
         }
+        var profileInner = avatarMarkup(userAvatarUrl, userName || p.navProfile || 'Профиль');
         return ''
             + '<nav class="pf-nav pf-nav-' + esc(p.navStyle || 'pills') + '" aria-label="Навигация портала">'
             +   item('#/', 'home', p.navProjects || 'Проекты')
             +   item('#/requests', 'requests', p.navRequests || 'Мои заявки')
-            +   item('#/profile', 'profile', userName || p.navProfile || 'Профиль')
+            +   '<a class="pf-nav-link pf-nav-profile' + (active === 'profile' ? ' is-active' : '')
+            +     '" href="#/profile" title="' + esc(userName || p.navProfile || 'Профиль') + '">'
+            +     profileInner + '</a>'
             + '</nav>';
     }
 
@@ -485,7 +498,7 @@
             brand: (p.showBrand === '0' || p.showBrand === false) ? '' : brandRow(p),
             nav: (opts.showNav === false || p.showNav === '0' || p.showNav === false)
                 ? ''
-                : nav(opts.active || 'home', opts.userName, p),
+                : nav(opts.active || 'home', opts.userName, p, opts.userAvatarUrl),
             body: body
         };
         var order = String(p.chromeOrder || 'brand,nav,body').split(',');
@@ -523,6 +536,7 @@
                 pageName: 'home',
                 active: 'home',
                 userName: opts.userName,
+                userAvatarUrl: opts.userAvatarUrl,
                 heading: p.homeTitle,
                 projects: projects
             });
@@ -535,6 +549,7 @@
             portal: p,
             active: 'home',
             userName: opts.userName,
+            userAvatarUrl: opts.userAvatarUrl,
             bodyHtml: heading(p.homeTitle, p.homeSubtitle)
                 + '<div class="pf-home-search-wrap">'
                 +   '<input type="search" class="pf-home-search" placeholder="Поиск по проектам и заявкам"'
@@ -574,6 +589,7 @@
                 pageName: 'desk',
                 active: 'home',
                 userName: opts.userName,
+                userAvatarUrl: opts.userAvatarUrl,
                 heading: deskTitle,
                 types: types,
                 deskId: deskId
@@ -583,6 +599,7 @@
             portal: p,
             active: 'home',
             userName: opts.userName,
+            userAvatarUrl: opts.userAvatarUrl,
             bodyHtml: crumb([
                     { href: '#/', label: 'Проекты' },
                     { label: deskTitle }
@@ -608,6 +625,7 @@
                 pageName: 'requests',
                 active: 'requests',
                 userName: opts.userName,
+                userAvatarUrl: opts.userAvatarUrl,
                 heading: p.requestsTitle,
                 listHtml: table
             });
@@ -616,6 +634,7 @@
             portal: p,
             active: 'requests',
             userName: opts.userName,
+            userAvatarUrl: opts.userAvatarUrl,
             bodyHtml: heading(p.requestsTitle, p.requestsSubtitle) + table
         });
     }
@@ -657,6 +676,7 @@
                 pageName: 'profile',
                 active: 'profile',
                 userName: opts.userName || name,
+                userAvatarUrl: opts.userAvatarUrl || opts.avatarUrl,
                 heading: p.profileTitle,
                 profileHtml: profileHtml
             });
@@ -665,6 +685,7 @@
             portal: p,
             active: 'profile',
             userName: opts.userName || name,
+            userAvatarUrl: opts.userAvatarUrl || opts.avatarUrl,
             bodyHtml: heading(p.profileTitle, p.profileSubtitle)
                 + '<div class="pf-profile">' + profileHtml + '</div>'
         });
@@ -684,6 +705,7 @@
                 pageName: 'create',
                 active: 'home',
                 userName: opts.userName,
+                userAvatarUrl: opts.userAvatarUrl,
                 heading: typeTitle,
                 fieldsHtml: fieldsHtml
             });
@@ -692,6 +714,7 @@
             portal: p,
             active: 'home',
             userName: opts.userName,
+            userAvatarUrl: opts.userAvatarUrl,
             bodyHtml: crumb([
                     { href: '#/', label: 'Проекты' },
                     { href: '#/desk/' + encodeURIComponent(deskId), label: deskTitle },
@@ -714,6 +737,7 @@
                 pageName: 'request',
                 active: 'requests',
                 userName: opts.userName,
+                userAvatarUrl: opts.userAvatarUrl,
                 heading: key,
                 bodyHtml: body
             });
@@ -722,6 +746,7 @@
             portal: p,
             active: 'requests',
             userName: opts.userName,
+            userAvatarUrl: opts.userAvatarUrl,
             bodyHtml: crumb([
                     { href: '#/requests', label: 'Мои заявки' },
                     { label: key }
@@ -790,20 +815,33 @@
             { id: pageName + '-nav-projects', type: 'navButton', x: 40, y: y, w: 120, h: h, z: 20,
                 locked: false, hidden: false, name: 'Кнопка: Проекты',
                 props: { text: p.navProjects || 'Проекты', href: '#/', navKey: 'home',
-                    fontSize: 14, fontWeight: 600, color: '#ffffff', align: 'center',
-                    useGradient: true, gradientFrom: p.accentFrom || '#0047BB',
+                    fontSize: 14, fontWeight: 600, color: '#334155', align: 'center',
+                    background: '#eef2f7', useGradient: false,
+                    inactiveBackground: '#eef2f7', inactiveColor: '#334155',
+                    activeUseGradient: true, activeColor: '#ffffff',
+                    gradientFrom: p.accentFrom || '#0047BB',
                     gradientTo: p.accentTo || '#0097D2', gradientAngle: 90,
                     borderRadius: 999, padding: 8 } },
             { id: pageName + '-nav-requests', type: 'navButton', x: 172, y: y, w: 140, h: h, z: 21,
                 locked: false, hidden: false, name: 'Кнопка: Мои заявки',
                 props: { text: p.navRequests || 'Мои заявки', href: '#/requests', navKey: 'requests',
                     fontSize: 14, fontWeight: 600, color: '#334155', align: 'center',
-                    background: '#eef2f7', useGradient: false, borderRadius: 999, padding: 8 } },
-            { id: pageName + '-nav-profile', type: 'navButton', x: 324, y: y, w: 100, h: h, z: 22,
+                    background: '#eef2f7', useGradient: false,
+                    inactiveBackground: '#eef2f7', inactiveColor: '#334155',
+                    activeUseGradient: true, activeColor: '#ffffff',
+                    gradientFrom: p.accentFrom || '#0047BB',
+                    gradientTo: p.accentTo || '#0097D2', gradientAngle: 90,
+                    borderRadius: 999, padding: 8 } },
+            { id: pageName + '-nav-profile', type: 'navButton', x: 324, y: y, w: 44, h: h, z: 22,
                 locked: false, hidden: false, name: 'Кнопка: Профиль',
-                props: { text: 'admin', href: '#/profile', navKey: 'profile',
+                props: { text: '', href: '#/profile', navKey: 'profile', showLabel: false,
                     fontSize: 14, fontWeight: 600, color: '#334155', align: 'center',
-                    background: '#eef2f7', useGradient: false, borderRadius: 999, padding: 8 } }
+                    background: '#eef2f7', useGradient: false,
+                    inactiveBackground: '#eef2f7', inactiveColor: '#334155',
+                    activeUseGradient: true, activeColor: '#ffffff',
+                    gradientFrom: p.accentFrom || '#0047BB',
+                    gradientTo: p.accentTo || '#0097D2', gradientAngle: 90,
+                    borderRadius: 999, padding: 4 } }
         ];
     }
 
@@ -906,7 +944,25 @@
                     hadNav = true;
                 }
             } else {
-                out.push(els[i]);
+                var el = els[i];
+                if (el && el.type === 'navButton' && el.props) {
+                    if (el.props.navKey === 'profile' && el.props.showLabel == null) {
+                        el.props.showLabel = false;
+                    }
+                    if (el.props.activeUseGradient == null && !el.props.activeBackground) {
+                        el.props.activeUseGradient = true;
+                        if (!el.props.activeColor) {
+                            el.props.activeColor = '#ffffff';
+                        }
+                    }
+                    if (!el.props.inactiveBackground) {
+                        el.props.inactiveBackground = '#eef2f7';
+                    }
+                    if (!el.props.inactiveColor) {
+                        el.props.inactiveColor = '#334155';
+                    }
+                }
+                out.push(el);
             }
         }
         return out;
@@ -1050,12 +1106,14 @@
                 'width:100%;height:100%;box-sizing:border-box;display:flex;align-items:center;')
                 + '">' + brandRow(p, props) + '</div>';
         } else if (type === 'nav') {
-            inner = nav(ctx.active || 'home', ctx.userName, p);
+            inner = nav(ctx.active || 'home', ctx.userName, p, ctx.userAvatarUrl);
         } else if (type === 'navButton') {
             var isActive = props.navKey && props.navKey === (ctx.active || 'home');
-            // profile button uses username label when empty text? keep props.text
+            var isProfileNav = props.navKey === 'profile';
+            var showProfileLabel = isProfileNav && props.showLabel === true;
             var label = props.text || '';
-            if (props.navKey === 'profile' && ctx.userName && (!label || label === 'admin' || label === (p.navProfile || 'Профиль'))) {
+            if (isProfileNav && showProfileLabel && ctx.userName
+                    && (!label || label === 'admin' || label === (p.navProfile || 'Профиль'))) {
                 label = ctx.userName;
             }
             var btnProps = {};
@@ -1063,38 +1121,43 @@
             for (key in props) {
                 if (props.hasOwnProperty(key)) btnProps[key] = props[key];
             }
-            if (!isActive && props.inactiveBackground) {
-                btnProps.background = props.inactiveBackground;
-                btnProps.useGradient = false;
-                if (props.inactiveColor) btnProps.color = props.inactiveColor;
-            }
-            if (isActive && props.activeBackground) {
-                btnProps.background = props.activeBackground;
-            }
-            if (isActive && props.activeColor) {
-                btnProps.color = props.activeColor;
-            }
-            if (isActive && props.activeUseGradient != null) {
-                btnProps.useGradient = props.activeUseGradient;
-            }
-            // default: active uses gradient if configured
-            if (isActive && btnProps.useGradient == null && props.useGradient) {
-                btnProps.useGradient = true;
-            }
-            if (!isActive) {
-                btnProps.useGradient = false;
-                if (!btnProps.background || btnProps.background === 'transparent') {
-                    btnProps.background = props.inactiveBackground || '#eef2f7';
+            if (isActive) {
+                var useActiveGrad = props.activeUseGradient != null
+                    ? !!props.activeUseGradient
+                    : (props.activeBackground ? false : true);
+                btnProps.useGradient = useActiveGrad;
+                if (useActiveGrad) {
+                    btnProps.gradientFrom = props.activeGradientFrom || props.gradientFrom
+                        || p.accentFrom || '#0047BB';
+                    btnProps.gradientTo = props.activeGradientTo || props.gradientTo
+                        || p.accentTo || '#0097D2';
+                    btnProps.gradientAngle = props.gradientAngle != null ? props.gradientAngle : 90;
+                    btnProps.background = '';
+                } else {
+                    btnProps.background = props.activeBackground || props.background
+                        || (p.accentFrom || '#0047BB');
                 }
-                if (!props.inactiveColor && props.color === '#ffffff') {
-                    btnProps.color = '#334155';
-                }
+                btnProps.color = props.activeColor || '#ffffff';
+            } else {
+                btnProps.useGradient = false;
+                btnProps.background = props.inactiveBackground || props.background || '#eef2f7';
+                btnProps.color = props.inactiveColor || (props.color === '#ffffff' ? '#334155' : (props.color || '#334155'));
             }
-            inner = '<a class="pf-nav-btn' + (isActive ? ' is-active' : '') + '" href="' + esc(props.href || '#/')
+            var profileTitle = ctx.userName || p.navProfile || 'Профиль';
+            var innerHtml;
+            if (isProfileNav && !showProfileLabel) {
+                innerHtml = avatarMarkup(ctx.userAvatarUrl, profileTitle);
+            } else {
+                innerHtml = esc(label);
+            }
+            inner = '<a class="pf-nav-btn' + (isActive ? ' is-active' : '')
+                + (isProfileNav && !showProfileLabel ? ' pf-nav-btn-avatar' : '')
+                + '" href="' + esc(props.href || '#/')
+                + '" title="' + esc(isProfileNav ? profileTitle : (label || ''))
                 + '" style="' + styleFromProps(btnProps,
                     'display:flex;align-items:center;justify-content:center;width:100%;height:100%;'
                     + 'text-decoration:none;box-sizing:border-box;white-space:nowrap;')
-                + '">' + esc(label) + '</a>';
+                + '">' + innerHtml + '</a>';
         } else if (type === 'heading') {
             var title = props.text != null && props.text !== '' ? props.text : (ctx.heading || '');
             inner = wrapObjectLink(

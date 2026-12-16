@@ -459,6 +459,12 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     gap: 0.45rem;
 }
 
+.cp-user-avatar-only {
+    padding: 0.2rem 0.35rem !important;
+    min-width: 0;
+    gap: 0;
+}
+
 .cp-user:hover {
     opacity: 1;
     text-decoration: none;
