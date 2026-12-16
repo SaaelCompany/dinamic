@@ -450,37 +450,58 @@
 .pd-file {
     font-size: 11px;
 }
-.pd-radius-quick {
-    margin: 0 0 0.65rem;
-    padding: 0.55rem 0.65rem;
-    border: 1px solid #dfe1e6;
-    border-radius: 8px;
-    background: #f7f9fc;
-}
-.pd-radius-quick .pd-field span {
-    display: block;
-    font-size: 11px;
-    font-weight: 600;
-    color: #42526e;
-    margin-bottom: 0.25rem;
-}
-.pd-radius-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-top: 0.4rem;
-}
-.pd-radius-presets .aui-button {
-    padding: 0 0.55rem;
-    height: 24px;
-    line-height: 22px;
-    font-size: 11px;
-}
 .pd-hint {
-    margin: 0;
+    margin: 0 0 0.55rem;
     color: #5e6c84;
     font-size: 12px;
     line-height: 1.4;
+}
+.pd-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.45rem;
+    align-items: center;
+}
+.pd-range {
+    width: 100%;
+    accent-color: #2684ff;
+    height: 28px;
+}
+.pd-slider-val {
+    min-width: 2.6rem;
+    text-align: right;
+    font-size: 11px;
+    font-weight: 700;
+    color: #42526e;
+}
+.pd-presets-soft {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.3rem;
+    margin-bottom: 0.4rem;
+}
+.pd-chip {
+    border: 1px solid var(--pd-line, #dfe1e6);
+    background: #fff;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0.4rem 0.2rem;
+    color: #5e6c84;
+    cursor: pointer;
+    line-height: 1.2;
+}
+.pd-chip.is-on {
+    background: #deebff;
+    border-color: #4c9aff;
+    color: #0747a6;
+}
+.pd-seg {
+    grid-template-columns: repeat(auto-fit, minmax(4.2rem, 1fr));
+}
+.pd-empty-insp {
+    line-height: 1.45;
 }
 .pd-selectable {
     outline: 1px dashed transparent;
