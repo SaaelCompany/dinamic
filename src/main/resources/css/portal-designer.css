@@ -242,6 +242,17 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--pd-muted);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.35rem;
+}
+.pd-side-sub {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #97a0af;
 }
 .pd-side-body {
     padding: 0.55rem 0.65rem 0.75rem;
@@ -421,6 +432,17 @@
     background: #deebff;
     color: #0747a6;
 }
+.pd-layer-row.is-hidden {
+    opacity: 0.55;
+}
+.pd-layer-row.is-hidden .pd-layer-pick {
+    text-decoration: line-through;
+}
+.pd-layer-row.is-locked .pd-layer-pick::after {
+    content: ' · фикс';
+    font-weight: 600;
+    opacity: 0.7;
+}
 .pd-layer-pick {
     flex: 1;
     text-align: left;
@@ -432,23 +454,50 @@
     color: inherit;
     padding: 0.25rem 0.2rem;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .pd-layer-row.is-active .pd-layer-pick {
     font-weight: 600;
 }
+.pd-layer-ops {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    flex: 0 0 auto;
+}
+.pd-layer-op,
 .pd-layer-del {
     flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border: 0;
     border-radius: 4px;
     background: transparent;
-    color: #bf2600;
     font: inherit;
-    font-size: 16px;
+    font-size: 11px;
+    font-weight: 700;
     line-height: 1;
     cursor: pointer;
     padding: 0;
+    color: #6b778c;
+}
+.pd-layer-op:hover {
+    background: #ebecf0;
+    color: #172b4d;
+}
+.pd-layer-op.is-on {
+    color: #0747a6;
+    background: #deebff;
+}
+.pd-layer-op:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+.pd-layer-del {
+    color: #bf2600;
+    font-size: 14px;
 }
 .pd-layer-del:hover {
     background: #ffebe6;
@@ -472,7 +521,7 @@
 }
 .pd-insp-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 0.3rem;
     padding: 0.55rem 0.7rem 0.7rem;
     border-top: 1px solid var(--pd-line);
@@ -631,6 +680,12 @@
 }
 .pd-selectable.is-selected {
     outline: 2px solid #2684ff;
+}
+.pd-selectable.is-locked {
+    cursor: default;
+}
+.pd-selectable.is-locked.is-selected {
+    outline-style: dashed;
 }
 .pd-handles {
     position: absolute;

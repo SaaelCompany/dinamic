@@ -1233,32 +1233,72 @@
                 host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">Превью: слои скрыты.</div>';
                 return;
             }
-            var els = elements();
+            var els = layersByZ();
             var layers = '';
             var i;
-            for (i = els.length - 1; i >= 0; i--) {
-                var layerLabel = els[i].name || els[i].type;
-                if (isChromeType(els[i].type)) {
+            for (i = 0; i < els.length; i++) {
+                var row = els[i];
+                var layerLabel = row.name || row.type;
+                if (isChromeType(row.type)) {
                     layerLabel = 'Шапка · ' + layerLabel;
                 }
                 layers += '<div class="pd-layer-row'
-                    + (els[i].id === selectedId ? ' is-active' : '')
-                    + (isChromeType(els[i].type) ? ' is-chrome' : '')
-                    + '" data-select="' + esc(els[i].id) + '">'
+                    + (row.id === selectedId ? ' is-active' : '')
+                    + (isChromeType(row.type) ? ' is-chrome' : '')
+                    + (row.hidden ? ' is-hidden' : '')
+                    + (row.locked ? ' is-locked' : '')
+                    + '" data-select="' + esc(row.id) + '">'
                     + '<button type="button" class="pd-layer-pick" data-select="'
-                    + esc(els[i].id) + '">' + esc(layerLabel) + '</button>'
-                    + '<button type="button" class="pd-layer-del" data-del="'
-                    + esc(els[i].id) + '" title="Удалить">×</button>'
+                    + esc(row.id) + '" title="z=' + esc(row.z || 0) + '">'
+                    + esc(layerLabel) + '</button>'
+                    + '<span class="pd-layer-ops">'
+                    +   '<button type="button" class="pd-layer-op" data-layer-vis="'
+                    +     esc(row.id) + '" title="' + (row.hidden ? 'Показать' : 'Скрыть') + '">'
+                    +     (row.hidden ? '○' : '●') + '</button>'
+                    +   '<button type="button" class="pd-layer-op' + (row.locked ? ' is-on' : '')
+                    +     '" data-layer-lock="' + esc(row.id)
+                    +     '" title="' + (row.locked ? 'Разблокировать' : 'Заблокировать') + '">'
+                    +     (row.locked ? '▣' : '□') + '</button>'
+                    +   '<button type="button" class="pd-layer-op" data-layer-z="1" data-layer-id="'
+                    +     esc(row.id) + '" title="Выше (z+)"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
+                    +   '<button type="button" class="pd-layer-op" data-layer-z="-1" data-layer-id="'
+                    +     esc(row.id) + '" title="Ниже (z−)"'
+                    +     (i === els.length - 1 ? ' disabled' : '') + '>↓</button>'
+                    +   '<button type="button" class="pd-layer-del" data-del="'
+                    +     esc(row.id) + '" title="Удалить">×</button>'
+                    + '</span>'
                     + '</div>';
             }
             host.innerHTML = ''
-                + '<div class="pd-side-head">Слои</div>'
+                + '<div class="pd-side-head">Слои <span class="pd-side-sub">сверху = выше по Z</span></div>'
                 + '<div class="pd-side-body">'
                 +   '<div class="pd-layer-list">' + (layers || '<p class="pd-hint">Нет блоков</p>') + '</div>'
                 +   '<button type="button" class="aui-button" id="pf-refresh-jsm" style="width:100%;margin-top:0.55rem;font-size:11px">'
                 +     'Обновить JSM</button>'
                 + '</div>';
             host.onclick = function (evt) {
+                var vis = evt.target.closest ? evt.target.closest('[data-layer-vis]') : null;
+                if (vis) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    toggleLayerHidden(vis.getAttribute('data-layer-vis'));
+                    return;
+                }
+                var lock = evt.target.closest ? evt.target.closest('[data-layer-lock]') : null;
+                if (lock) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    toggleLayerLocked(lock.getAttribute('data-layer-lock'));
+                    return;
+                }
+                var zBtn = evt.target.closest ? evt.target.closest('[data-layer-z]') : null;
+                if (zBtn && !zBtn.disabled) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    moveLayerZ(zBtn.getAttribute('data-layer-id'),
+                        Number(zBtn.getAttribute('data-layer-z')) || 0);
+                    return;
+                }
                 var del = evt.target.closest ? evt.target.closest('[data-del]') : null;
                 if (del) {
                     evt.preventDefault();
@@ -1897,14 +1937,20 @@
                 var i;
                 for (i = 0; i < layers.length; i++) {
                     var id = layers[i].getAttribute('data-el-id');
+                    var layerEl = findEl(id);
                     layers[i].classList.add('pd-selectable');
+                    if (layerEl && layerEl.locked) {
+                        layers[i].classList.add('is-locked');
+                    }
                     if (id === selectedId) {
                         layers[i].classList.add('is-selected');
-                        layers[i].innerHTML += ''
-                            + '<div class="pd-handles" data-handles="' + esc(id) + '">'
-                            +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
-                            +   '<i data-handle="sw"></i><i data-handle="se"></i>'
-                            + '</div>';
+                        if (!(layerEl && layerEl.locked)) {
+                            layers[i].innerHTML += ''
+                                + '<div class="pd-handles" data-handles="' + esc(id) + '">'
+                                +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
+                                +   '<i data-handle="sw"></i><i data-handle="se"></i>'
+                                + '</div>';
+                        }
                     }
                 }
             }
@@ -2609,7 +2655,12 @@
                 + '</div>'
                 + '<div class="pd-insp-actions">'
                 +   '<button type="button" class="aui-button" id="el-front">Наверх</button>'
-                +   '<button type="button" class="aui-button" id="el-hide">' + (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
+                +   '<button type="button" class="aui-button" id="el-z-up">Выше</button>'
+                +   '<button type="button" class="aui-button" id="el-z-down">Ниже</button>'
+                +   '<button type="button" class="aui-button" id="el-lock">'
+                +     (el.locked ? 'Разблок.' : 'Блок.') + '</button>'
+                +   '<button type="button" class="aui-button" id="el-hide">'
+                +     (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
                 +   '<button type="button" class="aui-button pd-danger" id="el-del">Удалить</button>'
                 + '</div>';
 
@@ -2731,15 +2782,19 @@
                 });
             }
             document.getElementById('el-front').onclick = function () {
-                el.z = maxZ() + 1;
-                dirty = true;
-                renderCanvas();
+                bringLayerFront(el.id);
+            };
+            document.getElementById('el-z-up').onclick = function () {
+                moveLayerZ(el.id, 1);
+            };
+            document.getElementById('el-z-down').onclick = function () {
+                moveLayerZ(el.id, -1);
+            };
+            document.getElementById('el-lock').onclick = function () {
+                toggleLayerLocked(el.id);
             };
             document.getElementById('el-hide').onclick = function () {
-                el.hidden = !el.hidden;
-                dirty = true;
-                renderCanvas();
-                renderInspector();
+                toggleLayerHidden(el.id);
             };
             document.getElementById('el-del').onclick = function () {
                 deleteElement(el.id);
@@ -2802,6 +2857,106 @@
                 z = Math.max(z, Number(els[i].z || 0));
             }
             return z;
+        }
+
+        /** Highest z first (front of stack = top of layers list). */
+        function layersByZ() {
+            return elements().slice().sort(function (a, b) {
+                var dz = Number(b.z || 0) - Number(a.z || 0);
+                if (dz) {
+                    return dz;
+                }
+                return String(a.id || '').localeCompare(String(b.id || ''));
+            });
+        }
+
+        function toggleLayerHidden(id) {
+            var el = findEl(id);
+            if (!el) {
+                return;
+            }
+            beforeChange();
+            el.hidden = !el.hidden;
+            dirty = true;
+            setStatus(el.hidden ? 'Слой скрыт на портале.' : 'Слой снова виден.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
+        function toggleLayerLocked(id) {
+            var el = findEl(id);
+            if (!el) {
+                return;
+            }
+            beforeChange();
+            el.locked = !el.locked;
+            dirty = true;
+            setStatus(el.locked ? 'Слой заблокирован (нельзя двигать).' : 'Слой разблокирован.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
+        /** dir +1 = выше по Z (вперёд), -1 = ниже. */
+        function moveLayerZ(id, dir) {
+            var el = findEl(id);
+            if (!el || !dir) {
+                return;
+            }
+            var sorted = layersByZ();
+            var idx = -1;
+            var i;
+            for (i = 0; i < sorted.length; i++) {
+                if (sorted[i].id === id) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                return;
+            }
+            // List is highest-z first: forward (+1) → smaller index.
+            var target = idx - (dir > 0 ? 1 : -1);
+            if (target < 0 || target >= sorted.length) {
+                return;
+            }
+            beforeChange();
+            var other = sorted[target];
+            var zA = Number(el.z || 0);
+            var zB = Number(other.z || 0);
+            if (zA === zB) {
+                el.z = zA + (dir > 0 ? 1 : -1);
+            } else {
+                el.z = zB;
+                other.z = zA;
+            }
+            dirty = true;
+            setStatus('Порядок слоёв изменён.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
+        function bringLayerFront(id) {
+            var el = findEl(id);
+            if (!el) {
+                return;
+            }
+            beforeChange();
+            el.z = maxZ() + 1;
+            dirty = true;
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
         }
 
         function reqColumnsOf(el) {
