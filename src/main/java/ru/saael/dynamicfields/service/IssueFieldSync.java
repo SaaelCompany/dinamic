@@ -379,7 +379,12 @@ public class IssueFieldSync {
             }
             taken.add(other.getName().toLowerCase());
         }
-        String name = fieldName(field.getIssueName(), field.getLabel(), field.getId(), taken);
+        String name = fieldName(field.getIssueName(), field.getLabel(), field.getId());
+        if (nameTaken(name, taken)) {
+            throw new GenericEntityException(
+                    "a Jira field named \"" + name + "\" already exists. "
+                            + "Rename the question or add the existing field instead");
+        }
         reserved.add(name.toLowerCase());
         String description = marker(blockId, field.getId());
         if (current == null) {
@@ -1173,7 +1178,7 @@ public class IssueFieldSync {
     }
 
     private static String display(FormField field) {
-        String named = fieldName(field.getIssueName(), field.getLabel(), field.getId(), null);
+        String named = fieldName(field.getIssueName(), field.getLabel(), field.getId());
         return named == null || named.trim().isEmpty() ? field.getId() : named;
     }
 
@@ -1185,9 +1190,9 @@ public class IssueFieldSync {
 
     /**
      * Name shown in the automation field list. A custom name wins, then the question, then the id.
-     * A repeated name gets a numeric suffix.
+     * Callers must refuse the name when {@link #nameTaken(String, Set)} is true — duplicates are not renamed.
      */
-    static String fieldName(String issueName, String label, String id, Set<String> takenLower) {
+    static String fieldName(String issueName, String label, String id) {
         String base = firstText(issueName, label, id);
         if (base.isEmpty()) {
             base = "portal";
@@ -1195,19 +1200,12 @@ public class IssueFieldSync {
         if (base.length() > 240) {
             base = base.substring(0, 240);
         }
-        String name = base;
-        int n = 2;
-        while (takenLower != null && takenLower.contains(name.toLowerCase())) {
-            String suffix = " " + n;
-            int room = 255 - suffix.length();
-            String stem = base.length() > room ? base.substring(0, room) : base;
-            name = stem + suffix;
-            n++;
-            if (n > 500) {
-                break;
-            }
-        }
-        return name;
+        return base;
+    }
+
+    /** {@code true} when {@code name} already appears in {@code takenLower} (compared case-insensitively). */
+    static boolean nameTaken(String name, Set<String> takenLower) {
+        return name != null && takenLower != null && takenLower.contains(name.toLowerCase());
     }
 
     private static String firstText(String... parts) {

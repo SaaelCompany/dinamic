@@ -6573,6 +6573,13 @@
             refresh();
         }
 
+        function resolvedIssueName(field) {
+            if (!field) {
+                return '';
+            }
+            return trim(field.issueName) || trim(field.label) || field.id || '';
+        }
+
         function clientErrors(doc) {
             var errors = [];
             var seen = {};
@@ -6582,6 +6589,8 @@
                     errors.push(text);
                 }
             }
+            var issueNames = {};
+            var catalog = projectFields || [];
             var b;
             for (b = 0; b < config.blocks.length; b++) {
                 var fields = doc.blocks[b].fields;
@@ -6612,6 +6621,34 @@
                     var when = config.blocks[b].fields[i].when;
                     if (selectedWithoutValues(when)) {
                         pushText(AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.needValue'));
+                    }
+                    if (fields[i].portalFieldId) {
+                        continue;
+                    }
+                    var issueName = resolvedIssueName(fields[i]);
+                    if (!issueName) {
+                        continue;
+                    }
+                    var nameKey = issueName.toLowerCase();
+                    if (issueNames[nameKey]) {
+                        pushText(AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.duplicateIssueName', issueName));
+                    } else {
+                        issueNames[nameKey] = true;
+                    }
+                    var ownId = fields[i].jiraFieldId ? String(fields[i].jiraFieldId) : '';
+                    var c;
+                    for (c = 0; c < catalog.length; c++) {
+                        if (!catalog[c] || !catalog[c].name) {
+                            continue;
+                        }
+                        if (String(catalog[c].name).toLowerCase() !== nameKey) {
+                            continue;
+                        }
+                        if (ownId && catalog[c].id === ownId) {
+                            continue;
+                        }
+                        pushText(AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.issueNameExists', issueName));
+                        break;
                     }
                 }
             }

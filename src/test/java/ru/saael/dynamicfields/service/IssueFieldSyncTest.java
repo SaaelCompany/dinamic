@@ -24,28 +24,31 @@ public class IssueFieldSyncTest {
 
     @Test
     public void questionNameBecomesTheJiraFieldName() {
-        assertEquals("Специальность", IssueFieldSync.fieldName(null, "Специальность", "field5", new HashSet<String>()));
+        assertEquals("Специальность", IssueFieldSync.fieldName(null, "Специальность", "field5"));
     }
 
     @Test
     public void blankQuestionUsesItsId() {
-        assertEquals("field5", IssueFieldSync.fieldName(null, "  ", "field5", new HashSet<String>()));
+        assertEquals("field5", IssueFieldSync.fieldName(null, "  ", "field5"));
     }
 
     @Test
     public void customIssueNameWinsOverTheQuestion() {
-        assertEquals("Филиал", IssueFieldSync.fieldName("Филиал", "Специальность", "field5", new HashSet<String>()));
+        assertEquals("Филиал", IssueFieldSync.fieldName("Филиал", "Специальность", "field5"));
     }
 
     @Test
     public void blankIssueNameUsesTheQuestion() {
-        assertEquals("Специальность", IssueFieldSync.fieldName("  ", "Специальность", "field5", new HashSet<String>()));
+        assertEquals("Специальность", IssueFieldSync.fieldName("  ", "Специальность", "field5"));
     }
 
     @Test
-    public void duplicateNamesGetASuffix() {
-        assertEquals("Специальность 2", IssueFieldSync.fieldName(
-                null, "Специальность", "field9", new HashSet<String>(Arrays.asList("специальность"))));
+    public void duplicateNamesAreRejected() {
+        Set<String> taken = new HashSet<String>(Arrays.asList("специальность"));
+        String name = IssueFieldSync.fieldName(null, "Специальность", "field9");
+        assertEquals("Специальность", name);
+        assertTrue(IssueFieldSync.nameTaken(name, taken));
+        assertFalse(IssueFieldSync.nameTaken(IssueFieldSync.fieldName(null, "Другое", "field9"), taken));
     }
 
     @Test

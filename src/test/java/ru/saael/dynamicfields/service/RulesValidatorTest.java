@@ -124,6 +124,35 @@ public class RulesValidatorTest {
     }
 
     @Test
+    public void duplicateIssueNamesAcrossBlocksAreRejected() {
+        RulesConfig first = config("main", "One", field("a", "Специальность", FormField.TEXT));
+        FormBlock second = new FormBlock();
+        second.setId("extra");
+        second.setTitle("Two");
+        FormField twin = field("b", "Другое", FormField.TEXT);
+        twin.setIssueName("Специальность");
+        second.setFields(Collections.singletonList(twin));
+        List<FormBlock> blocks = new java.util.ArrayList<FormBlock>();
+        blocks.add(first.getBlocks().get(0));
+        blocks.add(second);
+        RulesConfig config = new RulesConfig();
+        config.setBlocks(blocks);
+        List<String> errors = RulesValidator.validate(config);
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0), errors.get(0).contains("Специальность"));
+    }
+
+    @Test
+    public void dynamicQuestionCannotReuseAnExistingPortalFieldName() {
+        FormField portal = field("org", "Организации", FormField.TEXT);
+        portal.setPortalFieldId("customfield_10100");
+        FormField dynamic = field("copy", "Организации", FormField.TEXT);
+        List<String> errors = RulesValidator.validate(config(portal, dynamic));
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0), errors.get(0).contains("Организации"));
+    }
+
+    @Test
     public void oldVersionIsRejected() {
         RulesConfig config = new RulesConfig();
         config.setVersion(1);

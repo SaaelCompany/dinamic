@@ -82,7 +82,65 @@ public final class RulesValidator {
                 }
             }
         }
+        validateUniqueIssueNames(blocks, errors);
         return errors;
+    }
+
+    /**
+     * Dynamic questions that create Jira fields must not share the same intended field name
+     * with each other or with an existing portal field already placed on the form.
+     */
+    private static void validateUniqueIssueNames(List<FormBlock> blocks, List<String> errors) {
+        Set<String> names = new HashSet<String>();
+        for (int b = 0; b < blocks.size(); b++) {
+            FormBlock block = blocks.get(b);
+            if (block == null || block.getFields() == null) {
+                continue;
+            }
+            for (int i = 0; i < block.getFields().size(); i++) {
+                FormField field = block.getFields().get(i);
+                if (field == null || isBlank(field.getPortalFieldId())) {
+                    continue;
+                }
+                String reserved = preferredIssueName(field);
+                if (!reserved.isEmpty()) {
+                    names.add(reserved.toLowerCase());
+                }
+            }
+        }
+        for (int b = 0; b < blocks.size(); b++) {
+            FormBlock block = blocks.get(b);
+            if (block == null || block.getFields() == null) {
+                continue;
+            }
+            for (int i = 0; i < block.getFields().size(); i++) {
+                FormField field = block.getFields().get(i);
+                if (field == null || !isBlank(field.getPortalFieldId())) {
+                    continue;
+                }
+                String name = preferredIssueName(field);
+                if (name.isEmpty()) {
+                    continue;
+                }
+                if (!names.add(name.toLowerCase())) {
+                    errors.add(fieldLabel(field, i) + ": a question with the Jira field name \""
+                            + name + "\" already exists in the form");
+                }
+            }
+        }
+    }
+
+    private static String preferredIssueName(FormField field) {
+        if (!isBlank(field.getIssueName())) {
+            return field.getIssueName().trim();
+        }
+        if (!isBlank(field.getLabel())) {
+            return field.getLabel().trim();
+        }
+        if (!isBlank(field.getId())) {
+            return field.getId().trim();
+        }
+        return "";
     }
 
     private static void validateFields(List<FormField> fields, List<String> errors) {
