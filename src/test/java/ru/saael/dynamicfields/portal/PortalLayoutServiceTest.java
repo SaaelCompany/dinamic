@@ -14,9 +14,11 @@ public class PortalLayoutServiceTest {
         String json = service.defaultJson();
         assertTrue(json.contains("\"html-portal\""));
         assertTrue(json.contains("\"portal\""));
+        assertTrue(json.contains("\"artboardWidth\":960"));
         String normalized = service.normalize(json);
         assertTrue(normalized.contains("artboardWidth"));
         assertTrue(normalized.contains("\"html-portal\""));
+        assertTrue(normalized.contains("\"boardRadius\""));
     }
 
     @Test
@@ -31,5 +33,35 @@ public class PortalLayoutServiceTest {
         assertTrue(normalized.contains("\"freeform\":true"));
         assertTrue(normalized.contains("\"home\""));
         assertFalse(normalized.contains("\"freeform\":false"));
+    }
+
+    @Test
+    public void normalizePreservesSavedBoardChrome() throws Exception {
+        String body = "{"
+                + "\"version\":5,"
+                + "\"mode\":\"html-portal\","
+                + "\"artboardWidth\":1200,"
+                + "\"boardRadius\":16,"
+                + "\"portal\":{\"logoText\":\"X\",\"cardMaxWidth\":\"1200\",\"cardRadius\":\"16\"},"
+                + "\"pages\":{\"home\":{\"elements\":[{\"id\":\"a\",\"type\":\"heading\",\"x\":0,\"y\":0,\"w\":100,\"h\":40,\"z\":1}]}}"
+                + "}";
+        String normalized = service.normalize(body);
+        assertTrue(normalized.contains("\"artboardWidth\":1200"));
+        assertTrue(normalized.contains("\"boardRadius\":16"));
+        assertTrue(normalized.contains("\"cardMaxWidth\":\"1200\""));
+        assertTrue(normalized.contains("\"cardRadius\":\"16\""));
+    }
+
+    @Test
+    public void normalizeHydratesBoardRadiusFromPortal() throws Exception {
+        String body = "{"
+                + "\"version\":5,"
+                + "\"mode\":\"html-portal\","
+                + "\"artboardWidth\":1440,"
+                + "\"portal\":{\"logoText\":\"X\",\"cardRadius\":\"12\"}"
+                + "}";
+        String normalized = service.normalize(body);
+        assertTrue(normalized.contains("\"boardRadius\":12"));
+        assertTrue(normalized.contains("\"artboardWidth\":1440"));
     }
 }

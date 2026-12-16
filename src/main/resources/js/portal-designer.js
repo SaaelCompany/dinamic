@@ -203,13 +203,106 @@
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;
-            if (!layout.artboardWidth) {
-                layout.artboardWidth = Number(portal.cardMaxWidth || 960) || 960;
+            hydrateBoardSettings();
+        }
+
+        /**
+         * Board chrome lives on both {@code layout.*} and {@code portal.card*}.
+         * Reopen must restore from either side — never fall back to a different default.
+         */
+        function hydrateBoardSettings() {
+            var p = portal || {};
+            var width = Number(layout.artboardWidth);
+            if (isNaN(width) || width < 480) {
+                width = Number(p.cardMaxWidth);
             }
-            if (!layout.artboardHeight) {
-                layout.artboardHeight = 900;
+            if (isNaN(width) || width < 480) {
+                width = 960;
             }
-            if (layout.autoBoardHeight == null) layout.autoBoardHeight = true;
+            layout.artboardWidth = Math.min(2400, Math.round(width));
+
+            var height = Number(layout.artboardHeight);
+            if (isNaN(height) || height < 400) {
+                height = 900;
+            }
+            layout.artboardHeight = Math.min(5000, Math.round(height));
+
+            var radius = Number(layout.boardRadius);
+            if (isNaN(radius)) {
+                radius = Number(p.cardRadius);
+            }
+            if (isNaN(radius)) {
+                radius = 28;
+            }
+            layout.boardRadius = Math.max(0, Math.min(48, Math.round(radius)));
+
+            if (layout.boardBackground == null || layout.boardBackground === '') {
+                layout.boardBackground = p.cardBg || '#ffffff';
+            }
+            if (layout.autoBoardHeight == null) {
+                layout.autoBoardHeight = true;
+            }
+            if (layout.snapToGrid == null) {
+                layout.snapToGrid = true;
+            }
+            if (layout.gridSize == null || isNaN(Number(layout.gridSize))) {
+                layout.gridSize = 8;
+            }
+            if (layout.boardBgAlpha == null || isNaN(Number(layout.boardBgAlpha))) {
+                layout.boardBgAlpha = 100;
+            }
+            if (layout.boardBlur == null || isNaN(Number(layout.boardBlur))) {
+                layout.boardBlur = 0;
+            }
+            if (!layout.boardBgSize) {
+                layout.boardBgSize = 'cover';
+            }
+            if (layout.boardGradientAngle == null || isNaN(Number(layout.boardGradientAngle))) {
+                layout.boardGradientAngle = 160;
+            }
+            p.cardMaxWidth = String(layout.artboardWidth);
+            p.cardRadius = String(layout.boardRadius);
+            p.cardBg = layout.boardBackground || p.cardBg || '#ffffff';
+            portal = p;
+            layout.portal = portal;
+        }
+
+        function applyStoredLayout(stored) {
+            if (!stored || !(stored.portal || stored.form || stored.pages)) {
+                return false;
+            }
+            layout = stored;
+            portal = window.PortalForm.mergePortal(stored.portal || stored.form || portal);
+            layout.portal = portal;
+            if (stored.freeform || (stored.pages && stored.pages.home
+                    && stored.pages.home.elements && stored.pages.home.elements.length)) {
+                layout.freeform = true;
+            }
+            layout.freeform = true;
+            layout.mode = 'html-portal';
+            layout.version = Math.max(5, Number(layout.version || 5));
+            ensurePages();
+            hydrateBoardSettings();
+            return true;
+        }
+
+        function remigratePages() {
+            var pn;
+            for (pn in layout.pages) {
+                if (!layout.pages.hasOwnProperty(pn)) {
+                    continue;
+                }
+                layout.pages[pn].elements = window.PortalForm.migrateNavElements(
+                    layout.pages[pn].elements || [], pn, portal);
+            }
+        }
+
+        function refreshDesignerChrome() {
+            renderTabs();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
         }
 
         function isChromeType(type) {
@@ -533,28 +626,15 @@
         }
 
         function applyImportedLayout(data) {
-            layout = data;
-            layout.pages = layout.pages || {};
-            layout.freeform = true;
-            layout.mode = 'html-portal';
-            layout.version = Math.max(5, Number(layout.version || 5));
-            if (!layout.artboardWidth) {
-                layout.artboardWidth = 960;
+            if (!applyStoredLayout(data)) {
+                setStatus('Импорт: в файле нет portal/pages.');
+                return;
             }
-            if (!layout.artboardHeight) {
-                layout.artboardHeight = 900;
-            }
-            portal = window.PortalForm.mergePortal(layout.portal || layout.form || portal);
-            layout.portal = portal;
-            ensurePages();
             selectedId = null;
             pageId = layout.pages.home ? 'home' : pageId;
             dirty = true;
             setStatus('Макет импортирован. Проверьте страницы и сохраните.');
-            renderTabs();
-            renderSide();
-            renderCanvas();
-            renderInspector();
+            refreshDesignerChrome();
         }
 
         function resetLayoutToDefault() {
@@ -998,7 +1078,7 @@
         }
 
         function buildCanvasPropsHtml() {
-            var boardW = layout.artboardWidth || 720;
+            var boardW = layout.artboardWidth || 960;
             var boardH = layout.artboardHeight || 900;
             var boardRadius = layout.boardRadius != null ? layout.boardRadius : 28;
             var boardBg = layout.boardBackground || portal.cardBg || '#ffffff';
@@ -1626,32 +1706,55 @@
 
         function onThemeEdit() {
             beforeChange();
-            portal.logoText = document.getElementById('pf-logo-text').value;
-            portal.logoAccent = document.getElementById('pf-logo-accent').value;
-            var logoUrlVal = document.getElementById('pf-logo-url').value;
-            if (logoUrlVal && logoUrlVal.indexOf('…') < 0) {
-                portal.logoUrl = logoUrlVal;
+            var logoTextEl = document.getElementById('pf-logo-text');
+            var logoAccentEl = document.getElementById('pf-logo-accent');
+            var accentFromEl = document.getElementById('pf-accent-from');
+            var accentToEl = document.getElementById('pf-accent-to');
+            var pageBgEl = document.getElementById('pf-page-bg');
+            var fontEl = document.getElementById('pf-font-family');
+            var cssEl = document.getElementById('pf-custom-css');
+            if (logoTextEl) {
+                portal.logoText = logoTextEl.value;
             }
-            portal.accentFrom = document.getElementById('pf-accent-from').value;
-            portal.accentTo = document.getElementById('pf-accent-to').value;
-            portal.pageBg = document.getElementById('pf-page-bg').value;
-            portal.fontFamily = document.getElementById('pf-font-family').value;
-            portal.customCss = document.getElementById('pf-custom-css').value;
+            if (logoAccentEl) {
+                portal.logoAccent = logoAccentEl.value;
+            }
+            var logoUrlVal = document.getElementById('pf-logo-url');
+            if (logoUrlVal && logoUrlVal.value && logoUrlVal.value.indexOf('…') < 0) {
+                portal.logoUrl = logoUrlVal.value;
+            }
+            if (accentFromEl) {
+                portal.accentFrom = accentFromEl.value;
+            }
+            if (accentToEl) {
+                portal.accentTo = accentToEl.value;
+            }
+            if (pageBgEl && pageBgEl.value) {
+                // Color input is hex-only; keep non-hex page backgrounds (gradients) until replaced.
+                if (/^#/.test(pageBgEl.value) || /^#/.test(portal.pageBg || '')) {
+                    portal.pageBg = pageBgEl.value;
+                }
+            }
+            if (fontEl) {
+                portal.fontFamily = fontEl.value;
+            }
+            if (cssEl) {
+                portal.customCss = cssEl.value;
+            }
             var boardWEl = document.getElementById('pf-board-w');
             var boardHEl = document.getElementById('pf-board-h');
             var nextW = Number(boardWEl && boardWEl.value);
             var nextH = Number(boardHEl && boardHEl.value);
             if (!isNaN(nextW) && nextW >= 480) {
                 layout.artboardWidth = Math.min(2400, Math.round(nextW));
-            } else {
-                layout.artboardWidth = layout.artboardWidth || 720;
             }
             if (!isNaN(nextH) && nextH >= 400) {
                 layout.artboardHeight = Math.min(5000, Math.round(nextH));
-            } else {
-                layout.artboardHeight = layout.artboardHeight || 900;
             }
-            layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
+            var autoH = document.getElementById('pf-auto-h');
+            if (autoH) {
+                layout.autoBoardHeight = autoH.checked;
+            }
             var snapEl = document.getElementById('pf-snap-grid');
             if (snapEl) {
                 layout.snapToGrid = snapEl.checked;
@@ -1661,8 +1764,17 @@
                 var gs = Number(gridEl.value);
                 layout.gridSize = isNaN(gs) ? 8 : Math.max(4, Math.min(64, gs));
             }
-            layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
-            layout.boardBackground = document.getElementById('pf-board-bg').value;
+            var radiusEl = document.getElementById('pf-board-radius');
+            if (radiusEl) {
+                var nextRadius = Number(radiusEl.value);
+                if (!isNaN(nextRadius)) {
+                    layout.boardRadius = Math.max(0, Math.min(48, Math.round(nextRadius)));
+                }
+            }
+            var boardBgEl = document.getElementById('pf-board-bg');
+            if (boardBgEl && boardBgEl.value) {
+                layout.boardBackground = boardBgEl.value;
+            }
             var boardAlphaEl = document.getElementById('pf-board-bg-alpha');
             if (boardAlphaEl) {
                 var boardAlpha = Number(boardAlphaEl.value);
@@ -1681,10 +1793,22 @@
             if (boardImgHidden && boardImgHidden.value.indexOf('…') < 0) {
                 layout.boardBgImage = boardImgHidden.value || '';
             }
-            layout.boardUseGradient = document.getElementById('pf-board-grad').checked;
-            layout.boardGradientFrom = document.getElementById('pf-board-gfrom').value;
-            layout.boardGradientTo = document.getElementById('pf-board-gto').value;
-            layout.boardGradientAngle = Number(document.getElementById('pf-board-gangle').value) || 160;
+            var boardGradEl = document.getElementById('pf-board-grad');
+            if (boardGradEl) {
+                layout.boardUseGradient = boardGradEl.checked;
+            }
+            var gFrom = document.getElementById('pf-board-gfrom');
+            var gTo = document.getElementById('pf-board-gto');
+            var gAngle = document.getElementById('pf-board-gangle');
+            if (gFrom) {
+                layout.boardGradientFrom = gFrom.value;
+            }
+            if (gTo) {
+                layout.boardGradientTo = gTo.value;
+            }
+            if (gAngle) {
+                layout.boardGradientAngle = Number(gAngle.value) || 160;
+            }
             var pageBgSizeEl = document.getElementById('pf-page-bg-size');
             if (pageBgSizeEl) {
                 portal.pageBgSize = pageBgSizeEl.value || 'cover';
@@ -1693,10 +1817,7 @@
             if (pageImgHidden && pageImgHidden.value.indexOf('…') < 0) {
                 portal.pageBgImage = pageImgHidden.value || '';
             }
-            portal.cardMaxWidth = String(layout.artboardWidth);
-            portal.cardRadius = String(layout.boardRadius);
-            portal.cardBg = layout.boardBackground || portal.cardBg;
-            layout.portal = portal;
+            hydrateBoardSettings();
             dirty = true;
             setStatus('Есть несохранённые изменения');
             scheduleEndHistoryBatch();
@@ -1983,7 +2104,7 @@
             for (i = 0; i < els.length; i++) {
                 if (els[i].props && els[i].props.isBoard) {
                     els[i].h = need;
-                    els[i].w = Number(layout.artboardWidth || 720);
+                    els[i].w = Number(layout.artboardWidth || 960);
                 }
             }
         }
@@ -3303,6 +3424,7 @@
             }
             saving = true;
             setStatus('Сохранение…');
+            hydrateBoardSettings();
             layout.portal = portal;
             layout.freeform = true;
             layout.mode = 'html-portal';
@@ -3323,6 +3445,7 @@
             var okLayout = false;
             var okBrand = false;
             var errMsg = '';
+            var savedWidth = layout.artboardWidth;
             function doneOne() {
                 pending -= 1;
                 if (pending > 0) {
@@ -3331,17 +3454,30 @@
                 saving = false;
                 if (okLayout) {
                     dirty = false;
-                    setStatus(okBrand ? 'Сохранено. Откройте портал (F5).'
+                    setStatus(okBrand
+                        ? ('Сохранено (холст ' + savedWidth + 'px). Откройте портал (F5).')
                         : 'Макет сохранён; бренд: ' + (errMsg || 'ошибка'));
                 } else {
                     setStatus(errMsg || 'Ошибка сохранения');
                 }
             }
-            sendJson('PUT', api('/rest/dynamic-fields/1.0/portal-layout'), layout, function () {
+            sendJson('PUT', api('/rest/dynamic-fields/1.0/portal-layout'), layout, function (text) {
+                var saved = parseJson(text, null);
+                if (saved && saved.artboardWidth != null
+                        && Number(saved.artboardWidth) !== Number(savedWidth)) {
+                    errMsg = 'Макет сохранился, но ширина холста не совпала ('
+                        + saved.artboardWidth + ' вместо ' + savedWidth + '). '
+                        + 'Уберите тяжёлые картинки фона и сохраните снова.';
+                    okLayout = false;
+                    doneOne();
+                    return;
+                }
                 okLayout = true;
                 doneOne();
             }, function (code, text) {
-                errMsg = 'Макет: HTTP ' + code + (text ? ' — ' + String(text).slice(0, 160) : '');
+                var body = parseJson(text, {});
+                errMsg = 'Макет: ' + ((body && body.message) || ('HTTP ' + code))
+                    + (text && !body.message ? ' — ' + String(text).slice(0, 120) : '');
                 doneOne();
             });
             sendJson('PUT', api('/rest/dynamic-fields/1.0/portal-branding'), branding, function () {
@@ -3422,31 +3558,52 @@
 
         function boot() {
             branding = readBootJson('pd-branding-json') || {};
-            var stored = readBootJson('pd-layout-json') || {};
-            if (stored && (stored.portal || stored.form || stored.pages)) {
-                layout = stored;
-                portal = window.PortalForm.mergePortal(stored.portal || stored.form || portal);
-                layout.portal = portal;
-                if (stored.freeform || (stored.pages && stored.pages.home
-                        && stored.pages.home.elements && stored.pages.home.elements.length)) {
-                    layout.freeform = true;
-                }
+            var embedded = readBootJson('pd-layout-json');
+            var embeddedOk = applyStoredLayout(embedded);
+            if (!embeddedOk) {
+                ensurePages();
+                hydrateBoardSettings();
             }
-            ensurePages();
             layout.freeform = true;
-            if (layout.autoBoardHeight == null) layout.autoBoardHeight = true;
-            if (layout.boardRadius == null) layout.boardRadius = 28;
-            // migrate legacy single nav → separate buttons
-            var pn;
-            for (pn in layout.pages) {
-                if (!layout.pages.hasOwnProperty(pn)) continue;
-                layout.pages[pn].elements = window.PortalForm.migrateNavElements(
-                    layout.pages[pn].elements || [], pn, portal);
-            }
+            remigratePages();
             buildUi();
             loadJsmData();
             loadSlaProjects();
-            setStatus(dirty ? 'Новый макет — сохраните после правок' : 'Готово к редактированию');
+            setStatus(embeddedOk
+                ? ('Загрузка макета… холст ' + layout.artboardWidth + 'px')
+                : 'Новый макет — сохраните после правок');
+            // Prefer REST: the HTML embed can truncate large layouts (data-URL images).
+            getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (text) {
+                var remote = parseJson(text, null);
+                if (!remote || !(remote.portal || remote.form || remote.pages)) {
+                    if (!embeddedOk) {
+                        setStatus('Сохранённый макет не найден — показаны значения по умолчанию.');
+                    } else {
+                        dirty = false;
+                        setStatus('Готово к редактированию · холст ' + layout.artboardWidth + 'px');
+                    }
+                    return;
+                }
+                var prevWidth = layout.artboardWidth;
+                if (applyStoredLayout(remote)) {
+                    remigratePages();
+                    dirty = false;
+                    selectedId = null;
+                    refreshDesignerChrome();
+                    setStatus('Загружен сохранённый макет · холст ' + layout.artboardWidth + 'px'
+                        + (prevWidth && Number(prevWidth) !== Number(layout.artboardWidth)
+                            ? ' (было ' + prevWidth + ' в черновике страницы)'
+                            : ''));
+                }
+            }, function () {
+                if (embeddedOk) {
+                    dirty = false;
+                    setStatus('Готово к редактированию · холст ' + layout.artboardWidth + 'px'
+                        + ' (сервер недоступен, взят встроенный снимок)');
+                } else {
+                    setStatus('Не удалось загрузить макет с сервера.');
+                }
+            });
         }
 
         boot();

@@ -38,6 +38,58 @@ public class PortalLayoutResource {
         return stored.indexOf("\"pages\"") >= 0;
     }
 
+    /**
+     * Bandana can silently truncate oversized JSON. If the client sent board chrome
+     * fields, the round-trip copy must still contain the same values.
+     */
+    private static boolean boardSettingsSurvived(String requested, String stored) {
+        Integer wantWidth = readIntField(requested, "artboardWidth");
+        Integer gotWidth = readIntField(stored, "artboardWidth");
+        if (wantWidth != null && (gotWidth == null || !wantWidth.equals(gotWidth))) {
+            return false;
+        }
+        Integer wantRadius = readIntField(requested, "boardRadius");
+        Integer gotRadius = readIntField(stored, "boardRadius");
+        if (wantRadius != null && (gotRadius == null || !wantRadius.equals(gotRadius))) {
+            return false;
+        }
+        return true;
+    }
+
+    private static Integer readIntField(String json, String field) {
+        if (json == null || field == null) {
+            return null;
+        }
+        String needle = "\"" + field + "\"";
+        int at = json.indexOf(needle);
+        if (at < 0) {
+            return null;
+        }
+        int colon = json.indexOf(':', at + needle.length());
+        if (colon < 0) {
+            return null;
+        }
+        int i = colon + 1;
+        while (i < json.length() && Character.isWhitespace(json.charAt(i))) {
+            i++;
+        }
+        int start = i;
+        if (i < json.length() && json.charAt(i) == '-') {
+            i++;
+        }
+        while (i < json.length() && Character.isDigit(json.charAt(i))) {
+            i++;
+        }
+        if (start == i || (json.charAt(start) == '-' && start + 1 == i)) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(json.substring(start, i));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     @GET
     @AnonymousAllowed
     public Response get() {
@@ -62,6 +114,10 @@ public class PortalLayoutResource {
             if (stored == null || stored.trim().isEmpty() || !looksPersisted(stored)) {
                 return JsonResponses.error(Response.Status.INTERNAL_SERVER_ERROR,
                         "Layout was not persisted (storage rejected the payload)");
+            }
+            if (!boardSettingsSurvived(body, stored)) {
+                return JsonResponses.error(Response.Status.INTERNAL_SERVER_ERROR,
+                        "Layout board settings were truncated on save — remove large background images and try again");
             }
             return JsonResponses.okJson(saved);
         } catch (IOException e) {

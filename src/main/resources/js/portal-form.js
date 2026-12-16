@@ -27,7 +27,7 @@
             pageBgSize: 'cover',
             pageBgPosition: 'center',
             cardBg: '#ffffff',
-            cardMaxWidth: '720',
+            cardMaxWidth: '960',
             cardRadius: '28',
             cardPadding: '40',
             fontFamily: 'Montserrat',

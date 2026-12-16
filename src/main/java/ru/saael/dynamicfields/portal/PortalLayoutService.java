@@ -83,6 +83,7 @@ public class PortalLayoutService {
             if (hasAnyPageElements(root)) {
                 root.put("freeform", true);
             }
+            fillBoardDefaults(root);
             return MAPPER.writeValueAsString(root);
         }
         if (root.get("pages") == null || !root.get("pages").isObject()) {
@@ -194,12 +195,7 @@ public class PortalLayoutService {
             } else if (hasAnyPageElements(root)) {
                 root.put("freeform", true);
             }
-            if (!root.has("artboardWidth")) {
-                root.put("artboardWidth", 720);
-            }
-            if (!root.has("artboardHeight")) {
-                root.put("artboardHeight", 900);
-            }
+            fillBoardDefaults(root);
             // pages with freeform elements are allowed alongside portal config
             return MAPPER.writeValueAsString(root);
         }
@@ -209,12 +205,7 @@ public class PortalLayoutService {
         int pageVer = root.has("version") && root.get("version").isNumber()
                 ? root.get("version").getIntValue() : 1;
         root.put("version", pageVer);
-        if (!root.has("artboardWidth")) {
-            root.put("artboardWidth", 1200);
-        }
-        if (!root.has("artboardHeight")) {
-            root.put("artboardHeight", 900);
-        }
+        fillBoardDefaults(root);
         ObjectNode pages = (ObjectNode) root.get("pages");
         if (!hasElements(pages.get("profile"))) {
             pages.put("profile", page(
@@ -229,13 +220,76 @@ public class PortalLayoutService {
     public String defaultJson() {
         try {
             ObjectNode root = MAPPER.createObjectNode();
-            root.put("version", 4);
+            root.put("version", 5);
             root.put("mode", "html-portal");
+            root.put("freeform", true);
+            root.put("artboardWidth", 960);
+            root.put("artboardHeight", 900);
+            root.put("boardRadius", 28);
+            root.put("autoBoardHeight", true);
             root.put("portal", defaultPortal());
             return MAPPER.writeValueAsString(root);
         } catch (IOException e) {
-            return "{\"version\":4,\"mode\":\"html-portal\",\"portal\":{}}";
+            return "{\"version\":5,\"mode\":\"html-portal\",\"artboardWidth\":960,\"portal\":{}}";
         }
+    }
+
+    /**
+     * Fills missing board chrome fields without overwriting saved values.
+     * Width default matches the designer ({@code 960}).
+     */
+    private static void fillBoardDefaults(ObjectNode root) {
+        if (root == null) {
+            return;
+        }
+        if (!root.has("artboardWidth") || root.get("artboardWidth").isNull()) {
+            root.put("artboardWidth", 960);
+        }
+        if (!root.has("artboardHeight") || root.get("artboardHeight").isNull()) {
+            root.put("artboardHeight", 900);
+        }
+        if (!root.has("boardRadius") || root.get("boardRadius").isNull()) {
+            int fromPortal = 28;
+            if (root.get("portal") != null && root.get("portal").isObject()) {
+                org.codehaus.jackson.JsonNode cardRadius = root.get("portal").get("cardRadius");
+                String raw = textNode(cardRadius);
+                if (raw != null && raw.trim().length() > 0) {
+                    try {
+                        fromPortal = Integer.parseInt(raw.trim());
+                    } catch (NumberFormatException ignored) {
+                        fromPortal = 28;
+                    }
+                }
+            }
+            root.put("boardRadius", fromPortal);
+        }
+        if (!root.has("autoBoardHeight") || root.get("autoBoardHeight").isNull()) {
+            root.put("autoBoardHeight", true);
+        }
+        if (root.get("portal") != null && root.get("portal").isObject()) {
+            ObjectNode portal = (ObjectNode) root.get("portal");
+            if (isBlankText(portal.get("cardMaxWidth"))) {
+                portal.put("cardMaxWidth", String.valueOf(root.get("artboardWidth").getIntValue()));
+            }
+            if (isBlankText(portal.get("cardRadius"))) {
+                portal.put("cardRadius", String.valueOf(root.get("boardRadius").getIntValue()));
+            }
+        }
+    }
+
+    private static String textNode(org.codehaus.jackson.JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isNumber()) {
+            return String.valueOf(node.getIntValue());
+        }
+        return node.getTextValue();
+    }
+
+    private static boolean isBlankText(org.codehaus.jackson.JsonNode node) {
+        String value = textNode(node);
+        return value == null || value.trim().isEmpty();
     }
 
     private PluginSettings pluginSettings() {
@@ -261,6 +315,9 @@ public class PortalLayoutService {
         portal.put("profileSubtitle", "Данные вашей учётной записи в Jira");
         portal.put("accentFrom", "#0047BB");
         portal.put("accentTo", "#0097D2");
+        portal.put("cardMaxWidth", "960");
+        portal.put("cardRadius", "28");
+        portal.put("cardBg", "#ffffff");
         portal.put("submitLabel", "Отправить заявку");
         return portal;
     }

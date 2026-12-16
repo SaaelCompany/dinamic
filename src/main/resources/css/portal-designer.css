@@ -170,27 +170,31 @@
 }
 
 
-/* Visual freeform constructor — same chrome language as dynamic-fields admin */
+/* Visual freeform constructor — match dynamic-fields admin cards/panels */
 .pd-viz {
     --pd-line: #dfe1e6;
     --pd-muted: #6b778c;
     --pd-ink: #172b4d;
-    --pd-accent: #0052cc;
+    --pd-accent: #1d7afc;
     --pd-soft: #f4f5f7;
     --pd-panel: #ffffff;
-    --pd-radius: 3px;
+    --pd-radius: 8px;
+    --pd-radius-sm: 3px;
     --pd-focus: #4c9aff;
     --pd-selected: #1d7afc;
+    --pd-shadow: 0 1px 2px rgba(9, 30, 66, 0.12), 0 0 0 1px rgba(9, 30, 66, 0.08);
+    --pd-shadow-lg: 0 8px 18px rgba(9, 30, 66, 0.16);
     gap: 12px;
     padding: 0 0 8px;
 }
 
 .pd-viz .pd-form-top {
     align-items: center;
-    padding: 8px 12px;
+    padding: 10px 14px;
     background: #fff;
-    border: 1px solid var(--pd-line);
+    border: 0;
     border-radius: var(--pd-radius);
+    box-shadow: var(--pd-shadow);
 }
 
 .pd-viz .pd-form-top strong {
@@ -221,7 +225,7 @@
     color: var(--pd-muted);
 }
 
-/* AUI / shared buttons inside designer (match admin builder) */
+/* Buttons — same compact AUI language as dynamic-fields admin */
 .pd-viz .pd-btn,
 .pd-viz .aui-button,
 .pd-viz a.aui-button,
@@ -233,16 +237,16 @@
     box-sizing: border-box;
     margin: 0;
     border: 1px solid var(--pd-line);
-    border-radius: 3px;
+    border-radius: var(--pd-radius-sm);
     background: #fff;
     color: var(--pd-ink);
     font: inherit;
     font-size: 14px;
     font-weight: 400;
     line-height: 1.2;
-    padding: 0 8px;
+    padding: 0 10px;
     height: auto;
-    min-height: 28px;
+    min-height: 32px;
     text-decoration: none;
     cursor: pointer;
     box-shadow: none;
@@ -277,13 +281,13 @@
 .pd-viz .pd-btn.pd-btn-primary {
     border-color: transparent;
     color: #fff !important;
-    background: #0052cc !important;
+    background: var(--pd-accent) !important;
     box-shadow: none;
 }
 
 .pd-viz .pd-btn-primary:hover,
 .pd-viz .aui-button.aui-button-primary:hover {
-    background: #0747a6 !important;
+    background: #0c66e4 !important;
     color: #fff !important;
 }
 
@@ -309,10 +313,11 @@
 .pd-chrome-bar {
     display: grid;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 10px 14px;
     background: #fff;
-    border: 1px solid var(--pd-line);
+    border: 0;
     border-radius: var(--pd-radius);
+    box-shadow: var(--pd-shadow);
 }
 
 .pd-viz .pd-preview-tabs {
@@ -339,7 +344,7 @@
 
 .pd-viz .pd-tab.is-active {
     background: #deebff;
-    border-color: #4c9aff;
+    border-color: var(--pd-accent);
     color: #0747a6;
     box-shadow: none;
 }
@@ -366,22 +371,22 @@
 .pd-viz .pd-tool {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     border: 1px solid var(--pd-line);
     background: #fff;
-    border-radius: 3px;
-    padding: 4px 8px;
+    border-radius: var(--pd-radius-sm);
+    padding: 6px 10px;
     font: inherit;
     font-size: 12px;
-    font-weight: 400;
+    font-weight: 600;
     color: var(--pd-ink);
     cursor: pointer;
 }
 
 .pd-viz .pd-tool:hover {
-    background: var(--pd-soft);
-    border-color: var(--pd-line);
-    color: var(--pd-ink);
+    background: #deebff;
+    border-color: var(--pd-accent);
+    color: #0747a6;
     box-shadow: none;
 }
 
@@ -391,11 +396,11 @@
     justify-content: center;
     width: 18px;
     height: 18px;
-    border-radius: 3px;
-    background: #deebff;
-    color: #1d7afc;
-    font-size: 12px;
-    font-weight: 600;
+    border-radius: var(--pd-radius-sm);
+    background: var(--pd-accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
     line-height: 1;
 }
 
@@ -437,7 +442,7 @@
 .pd-props-tabs button.is-on {
     color: #0747a6;
     background: #fff;
-    box-shadow: inset 0 -2px 0 #4c9aff;
+    box-shadow: inset 0 -2px 0 var(--pd-accent);
 }
 
 .pd-props-tabs button:disabled {
@@ -485,25 +490,25 @@
     background-color: #f7f8f9;
     background-image: radial-gradient(#c1c7d0 1.15px, transparent 1.15px);
     background-size: 18px 18px;
-    border: 1px solid var(--pd-line);
+    border: 0;
     border-radius: var(--pd-radius);
     min-height: 520px;
     overflow: auto;
     padding: 8px;
-    box-shadow: none;
+    box-shadow: var(--pd-shadow);
 }
 
 .pd-form-side,
 .pd-inspector {
     background: var(--pd-panel, #fff);
-    border: 1px solid var(--pd-line);
+    border: 0;
     border-radius: var(--pd-radius);
     padding: 0;
     max-height: calc(100vh - 200px);
     overflow: auto;
     display: flex;
     flex-direction: column;
-    box-shadow: none;
+    box-shadow: var(--pd-shadow-lg);
 }
 
 .pd-chrome-row {
@@ -597,12 +602,12 @@
     width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--pd-line);
-    border-radius: 3px;
-    padding: 4px 6px;
+    border-radius: var(--pd-radius-sm);
+    padding: 6px 8px;
     font: inherit;
     font-size: 14px;
     background: #fff;
-    min-height: 28px;
+    min-height: 32px;
     color: var(--pd-ink);
 }
 
@@ -689,7 +694,7 @@
 
 .pd-seg button.is-on {
     background: #deebff;
-    border-color: #4c9aff;
+    border-color: var(--pd-accent);
     color: #0747a6;
     box-shadow: none;
 }
@@ -722,7 +727,7 @@
 .pd-presets .pd-chip.is-on,
 .pd-chip.is-on {
     background: #deebff;
-    border-color: #4c9aff;
+    border-color: var(--pd-accent);
     color: #0747a6;
 }
 
@@ -745,9 +750,10 @@
 }
 
 .pd-layer-row.is-active {
-    border-color: #4c9aff;
+    border-color: var(--pd-accent);
     background: #deebff;
     color: #0747a6;
+    box-shadow: 0 0 0 1px var(--pd-accent);
 }
 
 .pd-layer-row.is-hidden {
@@ -833,10 +839,19 @@
 }
 
 .pd-insp-head {
-    padding: 8px 12px;
+    padding: 10px 14px;
     border-bottom: 1px solid var(--pd-line);
-    background: var(--pd-soft);
+    background: var(--pd-accent);
+    color: #fff;
     flex: 0 0 auto;
+}
+
+.pd-insp-head .pd-insp-type {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.pd-insp-head .pd-insp-title {
+    color: #fff;
 }
 
 .pd-insp-title {
