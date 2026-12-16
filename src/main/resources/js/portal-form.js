@@ -744,6 +744,19 @@
         return props.background || '';
     }
 
+    function resolveBorder(props) {
+        props = props || {};
+        if (props.border != null && props.border !== '') {
+            return props.border;
+        }
+        var width = props.borderWidth;
+        if (width == null || width === '' || Number(width) === 0 || isNaN(Number(width))) {
+            return '';
+        }
+        return Number(width) + 'px ' + (props.borderStyle || 'solid') + ' '
+            + (props.borderColor || '#e2e8f0');
+    }
+
     function styleFromProps(props, extra) {
         props = props || {};
         var parts = [];
@@ -754,11 +767,17 @@
         if (props.align) parts.push('text-align:' + props.align);
         var bg = resolveBackground(props);
         if (bg) parts.push('background:' + bg);
-        if (props.borderRadius != null) parts.push('border-radius:' + Number(props.borderRadius) + 'px');
-        if (props.padding != null) parts.push('padding:' + Number(props.padding) + 'px');
+        if (props.borderRadius != null && props.borderRadius !== '') {
+            parts.push('border-radius:' + Number(props.borderRadius) + 'px');
+        }
+        if (props.padding != null && props.padding !== '') {
+            parts.push('padding:' + Number(props.padding) + 'px');
+        }
         if (props.opacity != null && props.opacity !== 1) parts.push('opacity:' + props.opacity);
         if (props.lineHeight) parts.push('line-height:' + props.lineHeight);
-        if (props.border) parts.push('border:' + props.border);
+        var border = resolveBorder(props);
+        if (border) parts.push('border:' + border);
+        if (props.boxShadow) parts.push('box-shadow:' + props.boxShadow);
         if (extra) parts.push(extra);
         return parts.join(';');
     }
@@ -1027,7 +1046,9 @@
             if (props.href == null || props.href === '') {
                 props.href = '#/';
             }
-            inner = brandRow(p, props);
+            inner = '<div class="pf-brand-wrap" style="' + styleFromProps(props,
+                'width:100%;height:100%;box-sizing:border-box;display:flex;align-items:center;')
+                + '">' + brandRow(p, props) + '</div>';
         } else if (type === 'nav') {
             inner = nav(ctx.active || 'home', ctx.userName, p);
         } else if (type === 'navButton') {
@@ -1088,13 +1109,17 @@
                 props
             );
         } else if (type === 'image') {
+            var imgRadius = props.borderRadius != null ? Number(props.borderRadius) : 12;
             if (props.src) {
                 inner = '<img class="pf-free-image" src="' + esc(props.src) + '" alt="' + esc(props.alt || '') + '"'
-                    + ' style="width:100%;height:100%;object-fit:' + esc(props.objectFit || 'contain') + ';border-radius:'
-                    + Number(props.borderRadius || 0) + 'px"/>';
+                    + ' style="width:100%;height:100%;object-fit:' + esc(props.objectFit || 'contain')
+                    + ';border-radius:' + imgRadius + 'px;display:block"/>';
             } else {
-                inner = '<div class="pf-free-image-ph" style="border-radius:' + Number(props.borderRadius || 12) + 'px">Картинка</div>';
+                inner = '<div class="pf-free-image-ph">Картинка</div>';
             }
+            inner = '<div class="pf-image-wrap" style="' + styleFromProps(props,
+                'width:100%;height:100%;box-sizing:border-box;overflow:hidden;')
+                + '">' + inner + '</div>';
             inner = wrapObjectLink(inner, props);
         } else if (type === 'button') {
             var bprops = {};

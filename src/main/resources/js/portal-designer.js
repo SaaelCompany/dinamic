@@ -52,7 +52,7 @@
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
         var sideOpen = { canvas: true, brand: false, layers: true };
-        var inspOpen = { box: true, text: true, fill: false, extra: false };
+        var inspOpen = { box: true, text: true, fill: true, extra: false };
 
         function esc(v) {
             return String(v == null ? '' : v)
@@ -236,11 +236,15 @@
                 +   '<header class="pd-form-top">'
                 +     '<div>'
                 +       '<strong>Конструктор портала</strong>'
-                +       '<div class="pd-form-hint">Шапка (бренд и меню) общая для всех страниц — настраивается один раз. '
-                +         'У объектов можно задать ссылку/триггер (например бренд → #/).</div>'
+                +       '<div class="pd-form-hint">Шапка общая для всех страниц. У каждого блока — скругление, фон, обводка. '
+                +         'Макет можно экспортировать/импортировать JSON-файлом или сбросить к умолчанию.</div>'
                 +     '</div>'
                 +     '<div class="pd-form-actions">'
                 +       '<a class="aui-button" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Открыть портал</a>'
+                +       '<button type="button" class="aui-button" id="pd-export" title="Скачать JSON макета">Экспорт</button>'
+                +       '<button type="button" class="aui-button" id="pd-import" title="Загрузить JSON макета">Импорт</button>'
+                +       '<input type="file" id="pd-import-file" accept="application/json,.json" style="display:none"/>'
+                +       '<button type="button" class="aui-button" id="pd-reset" title="Вернуть макет по умолчанию">Сброс</button>'
                 +       '<button type="button" class="aui-button aui-button-primary" id="pd-save">Сохранить</button>'
                 +     '</div>'
                 +   '</header>'
@@ -261,7 +265,175 @@
             renderCanvas();
             renderInspector();
             document.getElementById('pd-save').addEventListener('click', saveAll);
+            document.getElementById('pd-export').addEventListener('click', exportLayoutFile);
+            document.getElementById('pd-import').addEventListener('click', function () {
+                document.getElementById('pd-import-file').click();
+            });
+            document.getElementById('pd-import-file').addEventListener('change', onImportFile);
+            document.getElementById('pd-reset').addEventListener('click', resetLayoutToDefault);
             bindCanvas();
+        }
+
+        function layoutSnapshot() {
+            ensurePages();
+            layout.portal = portal;
+            layout.freeform = true;
+            layout.mode = 'html-portal';
+            layout.version = Math.max(5, Number(layout.version || 5));
+            return layout;
+        }
+
+        function exportLayoutFile() {
+            var data = layoutSnapshot();
+            var json = JSON.stringify(data, null, 2);
+            var blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+            a.href = url;
+            a.download = 'portal-layout-' + stamp + '.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () {
+                URL.revokeObjectURL(url);
+            }, 1000);
+            setStatus('Макет экспортирован в файл.');
+        }
+
+        function onImportFile(evt) {
+            var input = evt.target;
+            var file = input.files && input.files[0];
+            input.value = '';
+            if (!file) {
+                return;
+            }
+            var reader = new FileReader();
+            reader.onload = function () {
+                var data = parseJson(String(reader.result || ''), null);
+                if (!data || typeof data !== 'object') {
+                    setStatus('Импорт: файл не является JSON-макетом.');
+                    return;
+                }
+                if (!data.pages && !data.chrome && !data.portal && !data.form) {
+                    setStatus('Импорт: в файле нет pages/chrome/portal.');
+                    return;
+                }
+                applyImportedLayout(data);
+            };
+            reader.onerror = function () {
+                setStatus('Импорт: не удалось прочитать файл.');
+            };
+            reader.readAsText(file);
+        }
+
+        function applyImportedLayout(data) {
+            layout = data;
+            layout.pages = layout.pages || {};
+            layout.freeform = true;
+            layout.mode = 'html-portal';
+            layout.version = Math.max(5, Number(layout.version || 5));
+            if (!layout.artboardWidth) {
+                layout.artboardWidth = 960;
+            }
+            if (!layout.artboardHeight) {
+                layout.artboardHeight = 900;
+            }
+            portal = window.PortalForm.mergePortal(layout.portal || layout.form || portal);
+            layout.portal = portal;
+            ensurePages();
+            selectedId = null;
+            pageId = layout.pages.home ? 'home' : pageId;
+            dirty = true;
+            setStatus('Макет импортирован. Проверьте страницы и сохраните.');
+            renderTabs();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+        }
+
+        function resetLayoutToDefault() {
+            if (!window.confirm('Сбросить макет к виду по умолчанию?\n'
+                + 'Текущие правки на холсте будут заменены. Чтобы применить на портале — нажмите «Сохранить».')) {
+                return;
+            }
+            portal = window.PortalForm.defaultPortal();
+            // Keep logo/accent from branding admin if present.
+            if (branding.logoUrl) {
+                portal.logoUrl = branding.logoUrl;
+            }
+            if (branding.accentColor) {
+                portal.accentFrom = branding.accentColor;
+            }
+            if (branding.pageBackground) {
+                portal.pageBg = branding.pageBackground;
+            }
+            if (branding.customCss) {
+                portal.customCss = branding.customCss;
+            }
+            layout = {
+                version: 5,
+                mode: 'html-portal',
+                freeform: true,
+                artboardWidth: Number(portal.cardMaxWidth || 960) || 960,
+                artboardHeight: 900,
+                autoBoardHeight: true,
+                boardBackground: portal.cardBg || '#ffffff',
+                boardRadius: Number(portal.cardRadius || 28) || 28,
+                portal: portal,
+                pages: {},
+                chrome: {
+                    elements: window.PortalForm.chromeDefaults
+                        ? window.PortalForm.chromeDefaults('chrome', portal)
+                        : []
+                }
+            };
+            ensurePages();
+            selectedId = null;
+            pageId = 'home';
+            dirty = true;
+            setStatus('Макет сброшен к умолчанию. Сохраните, чтобы применить на портале.');
+            renderTabs();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+        }
+
+        function defaultRadiusFor(el) {
+            if (!el) {
+                return 0;
+            }
+            if (el.type === 'button' || el.type === 'navButton') {
+                return 999;
+            }
+            if (el.type === 'panel' || el.type === 'profileCard'
+                    || el.type === 'createForm' || el.type === 'requestBody') {
+                return 18;
+            }
+            if (el.type === 'image') {
+                return 12;
+            }
+            return 0;
+        }
+
+        function parseBorderParts(props) {
+            props = props || {};
+            if (props.borderWidth != null || props.borderColor || props.borderStyle) {
+                return {
+                    width: props.borderWidth != null ? props.borderWidth : 0,
+                    color: props.borderColor || '#e2e8f0',
+                    style: props.borderStyle || 'solid'
+                };
+            }
+            var raw = String(props.border || '').trim();
+            if (!raw || raw === 'none') {
+                return { width: 0, color: '#e2e8f0', style: 'solid' };
+            }
+            var m = raw.match(/^(\d+(?:\.\d+)?)px\s+(\w+)\s+(.+)$/i);
+            if (m) {
+                return { width: Number(m[1]) || 0, style: m[2] || 'solid', color: m[3] || '#e2e8f0' };
+            }
+            return { width: 0, color: '#e2e8f0', style: 'solid' };
         }
 
         function renderTabs() {
@@ -951,14 +1123,40 @@
                     + '</select>')
                 + '</div>';
 
+            var radiusDefault = defaultRadiusFor(el);
+            var radiusVal = p.borderRadius != null ? p.borderRadius : radiusDefault;
+            var borderParts = parseBorderParts(p);
+            var bgVal = p.background || '';
+            var bgColorVal = /^#[0-9a-fA-F]{6}$/.test(bgVal) ? bgVal : '#ffffff';
             var fillBody = ''
                 + '<div class="pd-row pd-row-2">'
                 +   cell('Скругление', '<input class="pd-input" type="number" id="el-radius" min="0" max="999" value="'
-                    + esc(p.borderRadius != null ? p.borderRadius : 0) + '"/>')
-                +   cell('Фон', '<input class="pd-input" id="el-bg" value="' + esc(p.background || '') + '"/>')
+                    + esc(radiusVal) + '"/>')
+                +   cell('Отступ', '<input class="pd-input" type="number" id="el-pad" min="0" max="120" value="'
+                    + esc(p.padding != null ? p.padding : (isBtn || el.type === 'panel' ? 8 : 0)) + '"/>')
                 + '</div>'
+                + field('Фон / подложка',
+                    '<div class="pd-inline-color">'
+                    +   '<input class="pd-input" type="color" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
+                    +   '<input class="pd-input" id="el-bg" placeholder="#ffffff или transparent" value="'
+                    +     esc(bgVal) + '"/>'
+                    + '</div>')
+                + '<div class="pd-row pd-row-3">'
+                +   cell('Обводка, px', '<input class="pd-input" type="number" id="el-bw" min="0" max="20" value="'
+                    + esc(borderParts.width) + '"/>')
+                +   cell('Стиль', '<select class="pd-input" id="el-bs">'
+                    + '<option value="solid"' + sel(borderParts.style, 'solid') + '>solid</option>'
+                    + '<option value="dashed"' + sel(borderParts.style, 'dashed') + '>dashed</option>'
+                    + '<option value="dotted"' + sel(borderParts.style, 'dotted') + '>dotted</option>'
+                    + '<option value="none"' + sel(borderParts.style, 'none') + '>none</option>'
+                    + '</select>')
+                +   cell('Цвет обводки', '<input class="pd-input" type="color" id="el-bc" value="'
+                    + esc(colorOr(borderParts.color, '#e2e8f0')) + '"/>')
+                + '</div>'
+                + field('Тень', '<input class="pd-input" id="el-shadow" placeholder="0 8px 24px rgba(15,23,42,.12)" value="'
+                    + esc(p.boxShadow || '') + '"/>')
                 + '<label class="pd-check"><input type="checkbox" id="el-grad"'
-                    + (p.useGradient ? ' checked' : '') + '/> Градиент</label>'
+                    + (p.useGradient ? ' checked' : '') + '/> Градиент фона</label>'
                 + '<div class="pd-row pd-row-3">'
                 +   cell('От', '<input class="pd-input" type="color" id="el-gfrom" value="'
                     + esc(colorOr(p.gradientFrom, portal.accentFrom || '#0047BB')) + '"/>')
@@ -1040,8 +1238,8 @@
                 +   '<div class="pd-insp-title">' + esc(el.name || el.type) + '</div>'
                 + '</div>'
                 + acc('box', 'Позиция', inspOpen, boxBody)
-                + acc('text', 'Текст', inspOpen, textBody)
-                + acc('fill', 'Заливка', inspOpen, fillBody)
+                + acc('text', 'Текст и цвет', inspOpen, textBody)
+                + acc('fill', 'Оформление', inspOpen, fillBody)
                 + (extraBody ? acc('extra', isList ? 'Список' : 'Ещё', inspOpen, extraBody) : '')
                 + '<div class="pd-insp-actions">'
                 +   '<button type="button" class="aui-button" id="el-front">Вперёд</button>'
@@ -1057,10 +1255,20 @@
                 renderInspector();
             };
 
+            var bgColor = document.getElementById('el-bg-color');
+            var bgText = document.getElementById('el-bg');
+            if (bgColor && bgText) {
+                bgColor.addEventListener('input', function () {
+                    bgText.value = bgColor.value;
+                    applyInspector();
+                });
+            }
+
             var nodes = host.querySelectorAll('input, textarea, select');
             var ni;
             for (ni = 0; ni < nodes.length; ni++) {
                 if (nodes[ni].type === 'file') continue;
+                if (nodes[ni].id === 'el-bg-color') continue;
                 nodes[ni].addEventListener('input', applyInspector);
                 nodes[ni].addEventListener('change', applyInspector);
             }
@@ -1164,7 +1372,30 @@
             el.props.align = document.getElementById('el-align').value;
             el.props.borderRadius = Number(document.getElementById('el-radius').value);
             if (isNaN(el.props.borderRadius)) el.props.borderRadius = 0;
+            var padEl = document.getElementById('el-pad');
+            if (padEl) {
+                el.props.padding = Number(padEl.value);
+                if (isNaN(el.props.padding)) el.props.padding = 0;
+            }
             el.props.background = document.getElementById('el-bg').value;
+            var bw = document.getElementById('el-bw');
+            var bs = document.getElementById('el-bs');
+            var bc = document.getElementById('el-bc');
+            if (bw && bs && bc) {
+                el.props.borderWidth = Number(bw.value);
+                if (isNaN(el.props.borderWidth)) el.props.borderWidth = 0;
+                el.props.borderStyle = bs.value || 'solid';
+                el.props.borderColor = bc.value || '#e2e8f0';
+                if (el.props.borderWidth > 0 && el.props.borderStyle !== 'none') {
+                    el.props.border = el.props.borderWidth + 'px ' + el.props.borderStyle + ' ' + el.props.borderColor;
+                } else {
+                    el.props.border = '';
+                }
+            }
+            var shadowEl = document.getElementById('el-shadow');
+            if (shadowEl) {
+                el.props.boxShadow = shadowEl.value || '';
+            }
             el.props.useGradient = document.getElementById('el-grad').checked;
             el.props.gradientFrom = document.getElementById('el-gfrom').value;
             el.props.gradientTo = document.getElementById('el-gto').value;
