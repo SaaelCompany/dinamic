@@ -52,6 +52,12 @@
         var requests = [];
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
+        var dragMoved = false;
+        var previewMode = false;
+        var undoStack = [];
+        var redoStack = [];
+        var historyLock = false;
+        var historyBatch = false;
         var sideOpen = {
             canvas: true, brand: false, sla: true,
             portals: true, layers: true, advanced: false
@@ -265,16 +271,160 @@
             return prefix + '-' + Date.now().toString(36) + Math.floor(Math.random() * 1000);
         }
 
+        function gridSize() {
+            var n = Number(layout.gridSize);
+            if (isNaN(n) || n < 2) {
+                return 8;
+            }
+            return Math.min(64, Math.round(n));
+        }
+
+        function snapEnabled() {
+            return layout.snapToGrid !== false && !previewMode;
+        }
+
+        function snapValue(value) {
+            if (!snapEnabled()) {
+                return Math.round(value);
+            }
+            var g = gridSize();
+            return Math.round(Number(value) / g) * g;
+        }
+
+        function cloneDesignerState() {
+            return JSON.parse(JSON.stringify({
+                layout: layout,
+                portal: portal,
+                pageId: pageId,
+                selectedId: selectedId
+            }));
+        }
+
+        function applyDesignerState(state) {
+            if (!state) {
+                return;
+            }
+            historyLock = true;
+            layout = state.layout || layout;
+            portal = state.portal || portal;
+            layout.portal = portal;
+            pageId = state.pageId || pageId;
+            selectedId = state.selectedId || null;
+            ensurePages();
+            historyLock = false;
+            historyBatch = false;
+            renderTabs();
+            renderTools();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
+        function pushHistory() {
+            if (historyLock) {
+                return;
+            }
+            undoStack.push(cloneDesignerState());
+            if (undoStack.length > 60) {
+                undoStack.shift();
+            }
+            redoStack = [];
+            historyBatch = true;
+            updateHistoryButtons();
+        }
+
+        function beforeChange() {
+            if (historyLock || historyBatch) {
+                return;
+            }
+            pushHistory();
+        }
+
+        function endHistoryBatch() {
+            historyBatch = false;
+        }
+
+        var historyTimer = null;
+        function scheduleEndHistoryBatch() {
+            if (historyTimer) {
+                clearTimeout(historyTimer);
+            }
+            historyTimer = setTimeout(function () {
+                endHistoryBatch();
+                updateHistoryButtons();
+            }, 700);
+        }
+
+        function undoChange() {
+            if (!undoStack.length) {
+                return;
+            }
+            redoStack.push(cloneDesignerState());
+            var prev = undoStack.pop();
+            dirty = true;
+            setStatus('Отменено. Сохраните, чтобы применить на портале.');
+            applyDesignerState(prev);
+        }
+
+        function redoChange() {
+            if (!redoStack.length) {
+                return;
+            }
+            undoStack.push(cloneDesignerState());
+            var next = redoStack.pop();
+            dirty = true;
+            setStatus('Повторено. Сохраните, чтобы применить на портале.');
+            applyDesignerState(next);
+        }
+
+        function updateHistoryButtons() {
+            var undoBtn = document.getElementById('pd-undo');
+            var redoBtn = document.getElementById('pd-redo');
+            if (undoBtn) {
+                undoBtn.disabled = !undoStack.length;
+            }
+            if (redoBtn) {
+                redoBtn.disabled = !redoStack.length;
+            }
+            var previewBtn = document.getElementById('pd-preview');
+            if (previewBtn) {
+                previewBtn.className = 'aui-button' + (previewMode ? ' aui-button-primary' : '');
+                previewBtn.textContent = previewMode ? 'Редактор' : 'Превью';
+            }
+            if (root.firstChild) {
+                root.firstChild.classList.toggle('pd-live-preview', !!previewMode);
+            }
+        }
+
+        function togglePreviewMode() {
+            previewMode = !previewMode;
+            if (previewMode) {
+                selectedId = null;
+            }
+            setStatus(previewMode
+                ? 'Живое превью: как на портале. Esc или «Редактор» — назад.'
+                : 'Режим редактора.');
+            renderTools();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
         function buildUi() {
             root.innerHTML = ''
                 + '<div class="pd-form-app pd-viz">'
                 +   '<header class="pd-form-top">'
                 +     '<div>'
                 +       '<strong>Конструктор портала</strong>'
-                +       '<div class="pd-form-hint">Шапка общая для всех страниц. У каждого блока — скругление, фон, обводка. '
-                +         'Макет можно экспортировать/импортировать JSON-файлом или сбросить к умолчанию.</div>'
+                +       '<div class="pd-form-hint">Шапка общая для всех страниц. Сетка, стекло, фон-картинки. '
+                +         'Ctrl+Z / Ctrl+Y — отмена и повтор. «Превью» — вид без рамок конструктора.</div>'
                 +     '</div>'
                 +     '<div class="pd-form-actions">'
+                +       '<button type="button" class="aui-button" id="pd-undo" title="Отменить (Ctrl+Z)" disabled>↩</button>'
+                +       '<button type="button" class="aui-button" id="pd-redo" title="Повторить (Ctrl+Y)" disabled>↪</button>'
+                +       '<button type="button" class="aui-button" id="pd-preview" title="Живое превью страницы">Превью</button>'
                 +       '<a class="aui-button" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Открыть портал</a>'
                 +       '<button type="button" class="aui-button" id="pd-export" title="Скачать JSON макета">Экспорт</button>'
                 +       '<button type="button" class="aui-button" id="pd-import" title="Загрузить JSON макета">Импорт</button>'
@@ -306,7 +456,11 @@
             });
             document.getElementById('pd-import-file').addEventListener('change', onImportFile);
             document.getElementById('pd-reset').addEventListener('click', resetLayoutToDefault);
+            document.getElementById('pd-undo').addEventListener('click', undoChange);
+            document.getElementById('pd-redo').addEventListener('click', redoChange);
+            document.getElementById('pd-preview').addEventListener('click', togglePreviewMode);
             bindCanvas();
+            updateHistoryButtons();
         }
 
         function layoutSnapshot() {
@@ -354,7 +508,9 @@
                     setStatus('Импорт: в файле нет pages/chrome/portal.');
                     return;
                 }
+                beforeChange();
                 applyImportedLayout(data);
+                endHistoryBatch();
             };
             reader.onerror = function () {
                 setStatus('Импорт: не удалось прочитать файл.');
@@ -392,6 +548,7 @@
                 + 'Текущие правки на холсте будут заменены. Чтобы применить на портале — нажмите «Сохранить».')) {
                 return;
             }
+            beforeChange();
             portal = window.PortalForm.defaultPortal();
             if (branding.logoUrl) {
                 portal.logoUrl = branding.logoUrl;
@@ -427,10 +584,12 @@
             pageId = 'home';
             dirty = true;
             setStatus('Макет сброшен к умолчанию. Сохраните, чтобы применить на портале.');
+            endHistoryBatch();
             renderTabs();
             renderSide();
             renderCanvas();
             renderInspector();
+            updateHistoryButtons();
         }
 
         function defaultRadiusFor(el) {
@@ -511,6 +670,10 @@
 
         function renderTools() {
             var host = document.getElementById('pd-tools');
+            if (previewMode) {
+                host.innerHTML = '<div class="pd-preview-banner">Живое превью · Esc или «Редактор» — назад к правкам</div>';
+                return;
+            }
             var tools = [
                 { t: 'heading', label: 'Заголовок' },
                 { t: 'text', label: 'Текст' },
@@ -543,6 +706,7 @@
         }
 
         function addElement(type) {
+            beforeChange();
             var els = elements();
             var isReqCtrl = type === 'reqFilterStatus' || type === 'reqFilterScope'
                 || type === 'reqFilterType' || type === 'reqSearch' || type === 'homeSearch';
@@ -624,8 +788,10 @@
             selectedId = el.id;
             dirty = true;
             setStatus('Есть несохранённые изменения');
+            endHistoryBatch();
             renderCanvas();
             renderInspector();
+            updateHistoryButtons();
         }
 
 
@@ -782,6 +948,10 @@
 
         function renderSide() {
             var host = document.getElementById('pd-side');
+            if (previewMode) {
+                host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">Превью включено. Панель настроек скрыта.</div>';
+                return;
+            }
             var els = elements();
             var layers = '';
             var i;
@@ -829,10 +999,29 @@
                 + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
                     + (layout.autoBoardHeight === false ? '' : ' checked')
                     + '/> Подстраивать высоту автоматически</label>'
+                + '<label class="pd-check"><input type="checkbox" id="pf-snap-grid"'
+                    + (layout.snapToGrid === false ? '' : ' checked')
+                    + '/> Выравнивание по сетке</label>'
+                + sliderField('Шаг сетки', 'pf-grid-size', 4, 32, gridSize(), 'px')
                 + sliderField('Скругление карточки', 'pf-board-radius', 0, 48, boardRadius, 'px')
                 + colorField('Цвет карточки', 'pf-board-bg', boardBg, '#ffffff')
                 + sliderField('Прозрачность карточки', 'pf-board-bg-alpha', 0, 100,
                     layout.boardBgAlpha != null ? layout.boardBgAlpha : 100, '%')
+                + sliderField('Размытие стекла (карточка)', 'pf-board-blur', 0, 40,
+                    layout.boardBlur != null ? layout.boardBlur : 0, 'px')
+                + field('Фон-картинка карточки',
+                    '<input class="pd-input pd-file" type="file" id="pf-board-bg-file" accept="image/*"/>'
+                    + (layout.boardBgImage
+                        ? '<button type="button" class="aui-button" id="pf-board-bg-clear" style="margin-top:0.35rem;width:100%">Убрать картинку</button>'
+                        : ''))
+                + '<input type="hidden" id="pf-board-bg-image" value="'
+                + esc(layout.boardBgImage && layout.boardBgImage.indexOf('data:') === 0
+                    ? '…загружено…' : (layout.boardBgImage || '')) + '"/>'
+                + segField('Масштаб картинки', 'pf-board-bg-size', [
+                    { v: 'cover', label: 'Cover' },
+                    { v: 'contain', label: 'Contain' },
+                    { v: 'auto', label: 'Авто' }
+                ], layout.boardBgSize || 'cover')
                 + '<label class="pd-check"><input type="checkbox" id="pf-board-grad"'
                     + (layout.boardUseGradient ? ' checked' : '') + '/> Градиент карточки</label>'
                 + '<div class="pd-row pd-row-2">'
@@ -853,6 +1042,19 @@
                 + '</div>'
                 + colorField('Фон страницы', 'pf-page-bg',
                     /^#/.test(portal.pageBg || '') ? portal.pageBg : '#f0f5fc', '#f0f5fc')
+                + field('Фон-картинка страницы',
+                    '<input class="pd-input pd-file" type="file" id="pf-page-bg-file" accept="image/*"/>'
+                    + (portal.pageBgImage
+                        ? '<button type="button" class="aui-button" id="pf-page-bg-clear" style="margin-top:0.35rem;width:100%">Убрать картинку</button>'
+                        : ''))
+                + '<input type="hidden" id="pf-page-bg-image" value="'
+                + esc(portal.pageBgImage && portal.pageBgImage.indexOf('data:') === 0
+                    ? '…загружено…' : (portal.pageBgImage || '')) + '"/>'
+                + segField('Масштаб фона', 'pf-page-bg-size', [
+                    { v: 'cover', label: 'Cover' },
+                    { v: 'contain', label: 'Contain' },
+                    { v: 'auto', label: 'Авто' }
+                ], portal.pageBgSize || 'cover')
                 + field('Шрифт', '<select class="pd-input" id="pf-font-family">'
                     + opt('Montserrat', portal.fontFamily || 'Montserrat', 'Montserrat')
                     + opt('Manrope', portal.fontFamily, 'Manrope')
@@ -958,12 +1160,71 @@
             if (logoFile) {
                 logoFile.addEventListener('change', function () {
                     readImageFile(logoFile.files && logoFile.files[0], function (dataUrl) {
+                        beforeChange();
                         portal.logoUrl = dataUrl;
                         document.getElementById('pf-logo-url').value = dataUrl;
                         dirty = true;
                         setStatus('Логотип загружен. Сохраните.');
+                        endHistoryBatch();
                         renderCanvas();
+                        updateHistoryButtons();
                     });
+                });
+            }
+            var pageBgFile = document.getElementById('pf-page-bg-file');
+            if (pageBgFile) {
+                pageBgFile.addEventListener('change', function () {
+                    readImageFile(pageBgFile.files && pageBgFile.files[0], function (dataUrl) {
+                        beforeChange();
+                        portal.pageBgImage = dataUrl;
+                        dirty = true;
+                        setStatus('Фон страницы загружен. Сохраните.');
+                        endHistoryBatch();
+                        renderSide();
+                        renderCanvas();
+                        updateHistoryButtons();
+                    });
+                });
+            }
+            var pageBgClear = document.getElementById('pf-page-bg-clear');
+            if (pageBgClear) {
+                pageBgClear.addEventListener('click', function () {
+                    beforeChange();
+                    portal.pageBgImage = '';
+                    dirty = true;
+                    setStatus('Фон-картинка страницы убрана.');
+                    endHistoryBatch();
+                    renderSide();
+                    renderCanvas();
+                    updateHistoryButtons();
+                });
+            }
+            var boardBgFile = document.getElementById('pf-board-bg-file');
+            if (boardBgFile) {
+                boardBgFile.addEventListener('change', function () {
+                    readImageFile(boardBgFile.files && boardBgFile.files[0], function (dataUrl) {
+                        beforeChange();
+                        layout.boardBgImage = dataUrl;
+                        dirty = true;
+                        setStatus('Фон карточки загружен. Сохраните.');
+                        endHistoryBatch();
+                        renderSide();
+                        renderCanvas();
+                        updateHistoryButtons();
+                    });
+                });
+            }
+            var boardBgClear = document.getElementById('pf-board-bg-clear');
+            if (boardBgClear) {
+                boardBgClear.addEventListener('click', function () {
+                    beforeChange();
+                    layout.boardBgImage = '';
+                    dirty = true;
+                    setStatus('Фон-картинка карточки убрана.');
+                    endHistoryBatch();
+                    renderSide();
+                    renderCanvas();
+                    updateHistoryButtons();
                 });
             }
             bindSlaSideControls();
@@ -1270,6 +1531,7 @@
         }
 
         function onThemeEdit() {
+            beforeChange();
             portal.logoText = document.getElementById('pf-logo-text').value;
             portal.logoAccent = document.getElementById('pf-logo-accent').value;
             var logoUrlVal = document.getElementById('pf-logo-url').value;
@@ -1296,6 +1558,15 @@
                 layout.artboardHeight = layout.artboardHeight || 900;
             }
             layout.autoBoardHeight = document.getElementById('pf-auto-h').checked;
+            var snapEl = document.getElementById('pf-snap-grid');
+            if (snapEl) {
+                layout.snapToGrid = snapEl.checked;
+            }
+            var gridEl = document.getElementById('pf-grid-size');
+            if (gridEl) {
+                var gs = Number(gridEl.value);
+                layout.gridSize = isNaN(gs) ? 8 : Math.max(4, Math.min(64, gs));
+            }
             layout.boardRadius = Number(document.getElementById('pf-board-radius').value);
             layout.boardBackground = document.getElementById('pf-board-bg').value;
             var boardAlphaEl = document.getElementById('pf-board-bg-alpha');
@@ -1303,16 +1574,38 @@
                 var boardAlpha = Number(boardAlphaEl.value);
                 layout.boardBgAlpha = isNaN(boardAlpha) ? 100 : Math.max(0, Math.min(100, boardAlpha));
             }
+            var boardBlurEl = document.getElementById('pf-board-blur');
+            if (boardBlurEl) {
+                var boardBlur = Number(boardBlurEl.value);
+                layout.boardBlur = isNaN(boardBlur) ? 0 : Math.max(0, Math.min(40, boardBlur));
+            }
+            var boardBgSizeEl = document.getElementById('pf-board-bg-size');
+            if (boardBgSizeEl) {
+                layout.boardBgSize = boardBgSizeEl.value || 'cover';
+            }
+            var boardImgHidden = document.getElementById('pf-board-bg-image');
+            if (boardImgHidden && boardImgHidden.value.indexOf('…') < 0) {
+                layout.boardBgImage = boardImgHidden.value || '';
+            }
             layout.boardUseGradient = document.getElementById('pf-board-grad').checked;
             layout.boardGradientFrom = document.getElementById('pf-board-gfrom').value;
             layout.boardGradientTo = document.getElementById('pf-board-gto').value;
             layout.boardGradientAngle = Number(document.getElementById('pf-board-gangle').value) || 160;
+            var pageBgSizeEl = document.getElementById('pf-page-bg-size');
+            if (pageBgSizeEl) {
+                portal.pageBgSize = pageBgSizeEl.value || 'cover';
+            }
+            var pageImgHidden = document.getElementById('pf-page-bg-image');
+            if (pageImgHidden && pageImgHidden.value.indexOf('…') < 0) {
+                portal.pageBgImage = pageImgHidden.value || '';
+            }
             portal.cardMaxWidth = String(layout.artboardWidth);
             portal.cardRadius = String(layout.boardRadius);
             portal.cardBg = layout.boardBackground || portal.cardBg;
             layout.portal = portal;
             dirty = true;
             setStatus('Есть несохранённые изменения');
+            scheduleEndHistoryBatch();
             renderCanvas();
         }
 
@@ -1495,8 +1788,10 @@
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                     deskId: String(desk.id), deskTitle: desk.projectName || 'Проект',
                     typeTitle: (typeList[0] && typeList[0].name) || 'Заявка',
-                    fieldsHtml: '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
-                        + '<input value="Пример" disabled/></div></div>'
+                    fieldsHtml: window.PortalForm.sampleCreateFieldsHtml
+                        ? window.PortalForm.sampleCreateFieldsHtml(p.submitLabel)
+                        : '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
+                            + '<input value="Пример" disabled/></div></div>'
                 });
             }
             if (pageId === 'requests') {
@@ -1517,8 +1812,10 @@
             if (pageId === 'request') {
                 return window.PortalForm.renderRequest({
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
-                    issueKey: 'STP-1', summary: 'Пример заявки',
-                    bodyHtml: '<div class="pf-panel"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'
+                    issueKey: 'STP-1', summary: 'Не печатает принтер',
+                    bodyHtml: window.PortalForm.sampleRequestBodyHtml
+                        ? window.PortalForm.sampleRequestBodyHtml('STP-1', 'Не печатает принтер')
+                        : '<div class="cp-detail"><dl><dt>Статус</dt><dd>Открыто</dd></dl></div>'
                 });
             }
             return window.PortalForm.renderHome({
@@ -1533,20 +1830,32 @@
                 return;
             }
             host.innerHTML = previewHtml();
-            var layers = host.querySelectorAll('.pf-layer');
-            var i;
-            for (i = 0; i < layers.length; i++) {
-                var id = layers[i].getAttribute('data-el-id');
-                layers[i].classList.add('pd-selectable');
-                if (id === selectedId) {
-                    layers[i].classList.add('is-selected');
-                    layers[i].innerHTML += ''
-                        + '<div class="pd-handles" data-handles="' + esc(id) + '">'
-                        +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
-                        +   '<i data-handle="sw"></i><i data-handle="se"></i>'
-                        + '</div>';
+            var board = host.querySelector('.pf-free-board');
+            if (board && snapEnabled()) {
+                board.classList.add('pd-grid-on');
+                board.style.setProperty('--pd-grid', gridSize() + 'px');
+                var overlay = document.createElement('div');
+                overlay.className = 'pd-grid-overlay';
+                overlay.setAttribute('aria-hidden', 'true');
+                board.insertBefore(overlay, board.firstChild);
+            }
+            if (!previewMode) {
+                var layers = host.querySelectorAll('.pf-layer');
+                var i;
+                for (i = 0; i < layers.length; i++) {
+                    var id = layers[i].getAttribute('data-el-id');
+                    layers[i].classList.add('pd-selectable');
+                    if (id === selectedId) {
+                        layers[i].classList.add('is-selected');
+                        layers[i].innerHTML += ''
+                            + '<div class="pd-handles" data-handles="' + esc(id) + '">'
+                            +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
+                            +   '<i data-handle="sw"></i><i data-handle="se"></i>'
+                            + '</div>';
+                    }
                 }
             }
+            updateHistoryButtons();
             setTimeout(fitBoardToContent, 0);
             setTimeout(fitBoardToContent, 50);
         }
@@ -1579,12 +1888,36 @@
             window.addEventListener('mouseup', onPointerUp);
             window.addEventListener('keydown', function (evt) {
                 var key = evt.key || '';
+                var tag = (evt.target && evt.target.tagName || '').toLowerCase();
+                var typing = tag === 'input' || tag === 'textarea' || tag === 'select'
+                    || (evt.target && evt.target.isContentEditable);
+                var mod = evt.metaKey || evt.ctrlKey;
+                if (key === 'Escape' && previewMode) {
+                    evt.preventDefault();
+                    togglePreviewMode();
+                    return;
+                }
+                if (!typing && mod && (key === 'z' || key === 'Z')) {
+                    evt.preventDefault();
+                    if (evt.shiftKey) {
+                        redoChange();
+                    } else {
+                        undoChange();
+                    }
+                    return;
+                }
+                if (!typing && mod && (key === 'y' || key === 'Y')) {
+                    evt.preventDefault();
+                    redoChange();
+                    return;
+                }
+                if (previewMode) {
+                    return;
+                }
                 if (key !== 'Delete' && key !== 'Backspace') {
                     return;
                 }
-                var tag = (evt.target && evt.target.tagName || '').toLowerCase();
-                if (tag === 'input' || tag === 'textarea' || tag === 'select'
-                        || (evt.target && evt.target.isContentEditable)) {
+                if (typing) {
                     return;
                 }
                 if (!selectedId) {
@@ -1608,6 +1941,9 @@
         }
 
         function onPointerDown(evt) {
+            if (previewMode) {
+                return;
+            }
             var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
             var layer = evt.target.closest ? evt.target.closest('.pf-layer') : null;
             if (!layer) {
@@ -1630,7 +1966,9 @@
                 focusSlaSettings();
             }
             // Locked layers can still be selected (and deleted) — just not dragged.
+            dragMoved = false;
             if (!el.locked) {
+                beforeChange();
                 var pt = boardPoint(evt);
                 drag = {
                     id: id,
@@ -1662,32 +2000,35 @@
             var pt = boardPoint(evt);
             var dx = pt.x - drag.startX;
             var dy = pt.y - drag.startY;
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+                dragMoved = true;
+            }
             if (drag.mode === 'move') {
-                el.x = Math.round(Math.max(0, drag.origX + dx));
-                el.y = Math.round(Math.max(0, drag.origY + dy));
+                el.x = Math.max(0, snapValue(drag.origX + dx));
+                el.y = Math.max(0, snapValue(drag.origY + dy));
             } else {
                 var w = drag.origW;
                 var h = drag.origH;
                 var x = drag.origX;
                 var y = drag.origY;
                 if (drag.handle.indexOf('e') >= 0) {
-                    w = Math.max(40, drag.origW + dx);
+                    w = Math.max(40, snapValue(drag.origW + dx));
                 }
                 if (drag.handle.indexOf('s') >= 0) {
-                    h = Math.max(24, drag.origH + dy);
+                    h = Math.max(24, snapValue(drag.origH + dy));
                 }
                 if (drag.handle.indexOf('w') >= 0) {
-                    w = Math.max(40, drag.origW - dx);
+                    w = Math.max(40, snapValue(drag.origW - dx));
                     x = drag.origX + (drag.origW - w);
                 }
                 if (drag.handle.indexOf('n') >= 0) {
-                    h = Math.max(24, drag.origH - dy);
+                    h = Math.max(24, snapValue(drag.origH - dy));
                     y = drag.origY + (drag.origH - h);
                 }
-                el.x = Math.round(Math.max(0, x));
-                el.y = Math.round(Math.max(0, y));
-                el.w = Math.round(w);
-                el.h = Math.round(h);
+                el.x = Math.max(0, snapValue(x));
+                el.y = Math.max(0, snapValue(y));
+                el.w = snapValue(w);
+                el.h = snapValue(h);
             }
             dirty = true;
             var node = document.querySelector('.pf-layer[data-el-id="' + drag.id + '"]');
@@ -1708,17 +2049,31 @@
 
         function onPointerUp() {
             if (drag) {
-                setStatus('Есть несохранённые изменения');
+                if (!dragMoved && undoStack.length) {
+                    // Click-select without move — drop unused history snapshot.
+                    undoStack.pop();
+                    historyBatch = false;
+                    updateHistoryButtons();
+                } else {
+                    setStatus('Есть несохранённые изменения');
+                    endHistoryBatch();
+                }
                 fitBoardToContent();
                 renderInspector();
             }
             drag = null;
+            dragMoved = false;
         }
 
 
 
         function renderInspector() {
             var host = document.getElementById('pd-inspector');
+            if (previewMode) {
+                host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">'
+                    + 'Превью: инспектор скрыт. Смотрите страницу как на портале.</div>';
+                return;
+            }
             var el = selectedId ? findEl(selectedId) : null;
             if (!el) {
                 host.innerHTML = '<div class="pd-empty-insp">'
@@ -1815,6 +2170,14 @@
                 + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
                 + sliderField('Прозрачность фона', 'el-bg-alpha', 0, 100, bgAlphaPct, '%')
                 + sliderField('Прозрачность блока', 'el-opacity', 0, 100, opacityPct, '%')
+                + sliderField('Размытие стекла', 'el-blur', 0, 40, p.blur != null ? p.blur : 0, 'px')
+                + field('Стекло',
+                    presetRow('el-glass', [
+                        { v: 'off', label: 'Выкл' },
+                        { v: 'soft', label: 'Мягкое' },
+                        { v: 'strong', label: 'Сильное' }
+                    ], p.glassPreset || 'off')
+                    + '<input type="hidden" id="el-glass" value="' + esc(p.glassPreset || 'off') + '"/>')
                 + visualNumber('Обводка', 'el-bw', 0, 8, borderParts.width, 'px', [
                     { v: 0, label: 'Нет' },
                     { v: 1, label: 'Тонкая' },
@@ -2096,6 +2459,32 @@
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>';
                 inspOpen.extra = true;
+            } else if (el.type === 'createForm') {
+                extraBody += ''
+                    + sliderField('Отступ между полями', 'el-field-gap', 4, 40,
+                        p.fieldGap != null ? p.fieldGap : 16, 'px')
+                    + colorField('Цвет подписи', 'el-label-color', p.labelColor || '#475569', '#475569')
+                    + sliderField('Размер подписи', 'el-label-size', 11, 20,
+                        p.labelSize != null ? p.labelSize : 13, 'px')
+                    + sliderField('Скругление полей', 'el-input-radius', 0, 28,
+                        p.inputRadius != null ? p.inputRadius : 14, 'px')
+                    + colorField('Фон поля', 'el-input-bg', p.inputBg || '#f8fafc', '#f8fafc')
+                    + colorField('Обводка поля', 'el-input-border', p.inputBorder || '#e2e8f0', '#e2e8f0')
+                    + sliderField('Скругление кнопки', 'el-btn-radius', 0, 28,
+                        p.buttonRadius != null ? p.buttonRadius : 14, 'px')
+                    + colorField('Цвет кнопки', 'el-btn-bg',
+                        p.buttonBg || portal.accentFrom || '#0047BB', portal.accentFrom || '#0047BB')
+                    + colorField('Текст кнопки', 'el-btn-color', p.buttonColor || '#ffffff', '#ffffff')
+                    + '<label class="pd-check"><input type="checkbox" id="el-auto"'
+                        + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>'
+                    + '<input type="hidden" id="el-layout" value="list"/>'
+                    + '<input type="hidden" id="el-cols" value="2"/>'
+                    + '<input type="hidden" id="el-gap" value="8"/>'
+                    + '<input type="hidden" id="el-tile-radius" value="0"/>'
+                    + '<input type="hidden" id="el-tile-bg" value=""/>'
+                    + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
+                    + '<input type="hidden" id="el-tile-border" value=""/>';
+                inspOpen.extra = true;
             } else {
                 extraBody += '<input type="hidden" id="el-layout" value="' + esc(p.layout || 'list') + '"/>'
                     + '<input type="hidden" id="el-cols" value="' + esc(p.columns || 2) + '"/>'
@@ -2112,7 +2501,9 @@
             inspOpen.text = true;
 
             var extraTitle = isReqTable ? 'Таблица'
-                : (isList ? 'Список' : (el.type === 'navButton' ? 'Меню' : 'Ещё'));
+                : (isList ? 'Список'
+                    : (el.type === 'createForm' ? 'Форма'
+                        : (el.type === 'navButton' ? 'Меню' : 'Ещё')));
             host.innerHTML = ''
                 + '<div class="pd-insp-head">'
                 +   '<div class="pd-insp-type">' + esc(typeLabels[el.type] || el.type) + '</div>'
@@ -2268,6 +2659,7 @@
             if (!window.confirm('Удалить блок «' + label + '»?' + chromeNote)) {
                 return;
             }
+            beforeChange();
             removeElById(id);
             // Keep page body clean of chrome duplicates.
             layout.pages[pageId].elements = pageBodyOnly();
@@ -2276,10 +2668,12 @@
             }
             dirty = true;
             setStatus('Блок удалён. Сохраните изменения.');
+            endHistoryBatch();
             renderSide();
             renderCanvas();
             renderInspector();
             fitBoardToContent();
+            updateHistoryButtons();
         }
 
         function opt(val, current, label) {
@@ -2421,11 +2815,12 @@
         function applyInspector() {
             var el = findEl(selectedId);
             if (!el) return;
+            beforeChange();
             el.name = document.getElementById('el-name').value;
-            el.x = Number(document.getElementById('el-x').value) || 0;
-            el.y = Number(document.getElementById('el-y').value) || 0;
-            el.w = Math.max(24, Number(document.getElementById('el-w').value) || 40);
-            el.h = Math.max(16, Number(document.getElementById('el-h').value) || 24);
+            el.x = Math.max(0, snapValue(Number(document.getElementById('el-x').value) || 0));
+            el.y = Math.max(0, snapValue(Number(document.getElementById('el-y').value) || 0));
+            el.w = Math.max(24, snapValue(Number(document.getElementById('el-w').value) || 40));
+            el.h = Math.max(16, snapValue(Number(document.getElementById('el-h').value) || 24));
             el.props = el.props || {};
             el.props.text = document.getElementById('el-text').value;
             el.props.fontSize = Number(document.getElementById('el-fs').value) || 16;
@@ -2452,6 +2847,28 @@
                 if (isNaN(opacityPctVal)) opacityPctVal = 100;
                 opacityPctVal = Math.max(0, Math.min(100, opacityPctVal));
                 el.props.opacity = Math.round(opacityPctVal) / 100;
+            }
+            var blurEl = document.getElementById('el-blur');
+            if (blurEl) {
+                var blurVal = Number(blurEl.value);
+                el.props.blur = isNaN(blurVal) ? 0 : Math.max(0, Math.min(40, blurVal));
+            }
+            var glassEl = document.getElementById('el-glass');
+            if (glassEl) {
+                el.props.glassPreset = glassEl.value || 'off';
+                if (el.props.glassPreset === 'soft') {
+                    el.props.bgAlpha = 55;
+                    el.props.blur = Math.max(Number(el.props.blur) || 0, 10);
+                    if (!el.props.background || el.props.background === 'transparent') {
+                        el.props.background = '#ffffff';
+                    }
+                } else if (el.props.glassPreset === 'strong') {
+                    el.props.bgAlpha = 35;
+                    el.props.blur = Math.max(Number(el.props.blur) || 0, 18);
+                    if (!el.props.background || el.props.background === 'transparent') {
+                        el.props.background = '#ffffff';
+                    }
+                }
             }
             var bw = document.getElementById('el-bw');
             var bs = document.getElementById('el-bs');
@@ -2569,12 +2986,45 @@
                 var groupGto = document.getElementById('el-group-gto');
                 if (groupGto) el.props.groupTabActiveGradientTo = groupGto.value;
             }
+            if (el.type === 'createForm') {
+                var fieldGap = document.getElementById('el-field-gap');
+                if (fieldGap) {
+                    el.props.fieldGap = Number(fieldGap.value);
+                    if (isNaN(el.props.fieldGap)) el.props.fieldGap = 16;
+                }
+                var labelColor = document.getElementById('el-label-color');
+                if (labelColor) el.props.labelColor = labelColor.value;
+                var labelSize = document.getElementById('el-label-size');
+                if (labelSize) {
+                    el.props.labelSize = Number(labelSize.value);
+                    if (isNaN(el.props.labelSize)) el.props.labelSize = 13;
+                }
+                var inputRadius = document.getElementById('el-input-radius');
+                if (inputRadius) {
+                    el.props.inputRadius = Number(inputRadius.value);
+                    if (isNaN(el.props.inputRadius)) el.props.inputRadius = 14;
+                }
+                var inputBg = document.getElementById('el-input-bg');
+                if (inputBg) el.props.inputBg = inputBg.value;
+                var inputBorder = document.getElementById('el-input-border');
+                if (inputBorder) el.props.inputBorder = inputBorder.value;
+                var btnRadius = document.getElementById('el-btn-radius');
+                if (btnRadius) {
+                    el.props.buttonRadius = Number(btnRadius.value);
+                    if (isNaN(el.props.buttonRadius)) el.props.buttonRadius = 14;
+                }
+                var btnBg = document.getElementById('el-btn-bg');
+                if (btnBg) el.props.buttonBg = btnBg.value;
+                var btnColor = document.getElementById('el-btn-color');
+                if (btnColor) el.props.buttonColor = btnColor.value;
+            }
             if (el.type === 'heading' && pageId === 'home') portal.homeTitle = el.props.text;
             if (el.type === 'text' && pageId === 'home') portal.homeSubtitle = el.props.text;
             if (el.type === 'navButton' && el.props.navKey === 'home') portal.navProjects = el.props.text;
             if (el.type === 'navButton' && el.props.navKey === 'requests') portal.navRequests = el.props.text;
             dirty = true;
             setStatus('Есть несохранённые изменения');
+            scheduleEndHistoryBatch();
             renderCanvas();
         }
 

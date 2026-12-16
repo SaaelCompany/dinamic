@@ -975,7 +975,7 @@ html {
 .pf-create-host .cp-field,
 .pf-create-host .pf-group {
     display: block;
-    margin: 0 0 1rem;
+    margin: 0 0 var(--pf-field-gap, 1rem);
 }
 
 .pf-create-host .cp-choices {
@@ -1170,17 +1170,17 @@ html {
 .pf-create-host .cp-field .cp-field-label {
     display: block;
     font-weight: 600;
-    font-size: 0.9rem;
-    color: #1e293b;
+    font-size: var(--pf-label-size, 0.9rem);
+    color: var(--pf-label-color, #1e293b);
     margin: 0 0 0.4rem;
 }
 
 .pf-create-host .pf-input-wrap {
     display: flex;
     align-items: center;
-    border: 2px solid #e2e8f0;
-    border-radius: clamp(12px, 2vw, 14px);
-    background: #f8fafc;
+    border: 2px solid var(--pf-input-border, #e2e8f0);
+    border-radius: var(--pf-input-radius, clamp(12px, 2vw, 14px));
+    background: var(--pf-input-bg, #f8fafc);
     transition: 0.25s ease;
 }
 
@@ -1276,12 +1276,65 @@ html {
     cursor: pointer;
 }
 
+.pf-create-host .cp-btn,
+.pf-request-host .cp-btn {
+    border-radius: var(--pf-btn-radius, 14px);
+}
+
 .pf-create-host .cp-btn-primary,
 .pf-request-host .cp-btn-primary {
     width: 100%;
-    color: #fff;
-    background: linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2));
+    color: var(--pf-btn-color, #fff);
+    background: var(--pf-btn-bg, linear-gradient(135deg, var(--pf-accent-from, #0047BB), var(--pf-accent-to, #0097D2)));
     box-shadow: 0 8px 20px rgba(0, 71, 187, 0.25);
+}
+
+.pf-empty-host {
+    display: grid;
+    gap: 0.35rem;
+    padding: 1.1rem 1rem;
+    border: 1px dashed #c1c7d0;
+    border-radius: 14px;
+    background: rgba(244, 245, 247, 0.85);
+    color: #5e6c84;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.pf-empty-host strong {
+    color: #172b4d;
+    font-size: 14px;
+}
+
+.pf-preview-detail .pf-preview-kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #5e6c84;
+    margin-bottom: 0.25rem;
+}
+
+.pf-preview-detail .pf-preview-summary {
+    margin: 0 0 0.85rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.pf-preview-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: #deebff;
+    color: #0747a6;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.pf-preview-comments {
+    margin-top: 1rem;
 }
 
 .pf-soft-load {

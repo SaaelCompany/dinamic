@@ -23,6 +23,9 @@
             accentFrom: '#0047BB',
             accentTo: '#0097D2',
             pageBg: 'linear-gradient(145deg, #f0f5fc 0%, #ffffff 100%)',
+            pageBgImage: '',
+            pageBgSize: 'cover',
+            pageBgPosition: 'center',
             cardBg: '#ffffff',
             cardMaxWidth: '720',
             cardRadius: '28',
@@ -67,6 +70,9 @@
         }
         if (src.logoUrl != null) {
             base.logoUrl = src.logoUrl;
+        }
+        if (src.pageBgImage != null) {
+            base.pageBgImage = src.pageBgImage;
         }
         if (src.customCss != null) {
             base.customCss = src.customCss;
@@ -1393,8 +1399,103 @@
         var border = resolveBorder(props);
         if (border) parts.push('border:' + border);
         if (props.boxShadow) parts.push('box-shadow:' + props.boxShadow);
+        var blur = props.blur != null && props.blur !== '' ? Number(props.blur) : 0;
+        if (!isNaN(blur) && blur > 0) {
+            parts.push('backdrop-filter:blur(' + blur + 'px)');
+            parts.push('-webkit-backdrop-filter:blur(' + blur + 'px)');
+        }
         if (extra) parts.push(extra);
         return parts.join(';');
+    }
+
+    function cssUrl(value) {
+        var raw = String(value == null ? '' : value).trim();
+        if (!raw) {
+            return '';
+        }
+        return 'url("' + raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
+    }
+
+    function createHostStyle(props) {
+        props = props || {};
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        if (props.autoHeight !== false) {
+            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+        } else {
+            extra += 'height:100%;overflow:auto;';
+        }
+        if (props.fieldGap != null && props.fieldGap !== '') {
+            extra += '--pf-field-gap:' + Number(props.fieldGap) + 'px;';
+        }
+        if (props.labelColor) {
+            extra += '--pf-label-color:' + props.labelColor + ';';
+        }
+        if (props.labelSize != null && props.labelSize !== '') {
+            extra += '--pf-label-size:' + Number(props.labelSize) + 'px;';
+        }
+        if (props.inputRadius != null && props.inputRadius !== '') {
+            extra += '--pf-input-radius:' + Number(props.inputRadius) + 'px;';
+        }
+        if (props.inputBg) {
+            extra += '--pf-input-bg:' + props.inputBg + ';';
+        }
+        if (props.inputBorder) {
+            extra += '--pf-input-border:' + props.inputBorder + ';';
+        }
+        if (props.buttonRadius != null && props.buttonRadius !== '') {
+            extra += '--pf-btn-radius:' + Number(props.buttonRadius) + 'px;';
+        }
+        if (props.buttonBg) {
+            extra += '--pf-btn-bg:' + props.buttonBg + ';';
+        }
+        if (props.buttonColor) {
+            extra += '--pf-btn-color:' + props.buttonColor + ';';
+        }
+        return styleFromProps(props, extra);
+    }
+
+    function sampleCreateFieldsHtml(submitLabel) {
+        return ''
+            + '<form class="cp-form pf-preview-form">'
+            +   '<div class="cp-field"><label>Тема</label><div class="pf-input-wrap">'
+            +     '<input value="Не печатает принтер" disabled/></div></div>'
+            +   '<div class="cp-field"><label>Описание</label><div class="pf-input-wrap">'
+            +     '<textarea rows="3" disabled>В кабинете 214 перестал печатать сетевой принтер.</textarea></div></div>'
+            +   '<div class="cp-field"><label>Срочность</label><div class="pf-input-wrap">'
+            +     '<select disabled><option>Обычная</option><option>Высокая</option></select></div></div>'
+            +   '<div class="cp-actions"><button type="button" class="cp-btn cp-btn-primary" disabled>'
+            +     esc(submitLabel || 'Отправить заявку') + '</button></div>'
+            + '</form>';
+    }
+
+    function sampleRequestBodyHtml(issueKey, summary) {
+        return ''
+            + '<div class="cp-detail pf-preview-detail">'
+            +   '<div class="pf-preview-kicker">' + esc(issueKey || 'STP-1') + '</div>'
+            +   '<h2 class="pf-preview-summary">' + esc(summary || 'Пример заявки') + '</h2>'
+            +   '<dl>'
+            +     '<dt>Статус</dt><dd><span class="pf-preview-pill">Открыто</span></dd>'
+            +     '<dt>Тип</dt><dd>Инцидент</dd>'
+            +     '<dt>Автор</dt><dd>admin</dd>'
+            +     '<dt>Описание</dt><dd>В кабинете 214 перестал печатать сетевой принтер. Нужна диагностика.</dd>'
+            +   '</dl>'
+            + '</div>'
+            + '<div class="pf-comments pf-preview-comments">'
+            +   '<h2 class="pf-section-title">Комментарии</h2>'
+            +   '<div class="cp-comment"><div class="cp-comment-head"><div class="cp-comment-meta">agent · только что</div></div>'
+            +     '<div class="cp-comment-body">Приняли в работу, уточним модель принтера.</div></div>'
+            +   '<form class="cp-form" style="margin-top:1rem">'
+            +     '<div class="cp-field"><label>Новый комментарий</label>'
+            +       '<textarea rows="2" disabled placeholder="Напишите комментарий…"></textarea></div>'
+            +     '<div class="cp-actions"><button type="button" class="cp-btn cp-btn-primary" disabled>Отправить</button></div>'
+            +   '</form>'
+            + '</div>';
+    }
+
+    function emptyHostHint(label) {
+        return '<div class="pf-empty-host"><strong>' + esc(label) + '</strong>'
+            + '<span>На живом портале здесь будет содержимое. В конструкторе включите «Превью», '
+            + 'чтобы увидеть пример.</span></div>';
     }
 
     function navButtonDefaults(pageName, p) {
@@ -1492,7 +1593,12 @@
                 { id: 'create-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
                     props: { text: p.createSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true, borderRadius: 0 } },
                 { id: 'create-form', type: 'createForm', x: x, y: 280, w: W, h: 480, z: 50, locked: false, hidden: false, name: 'Форма',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
+                    props: {
+                        background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
+                        fieldGap: 16, labelColor: '#475569', labelSize: 13,
+                        inputRadius: 14, inputBg: '#f8fafc', inputBorder: '#e2e8f0',
+                        buttonRadius: 14, buttonBg: '', buttonColor: '#ffffff'
+                    } }
             ]);
         }
         if (pageName === 'requests') {
@@ -1896,15 +2002,15 @@
             inner = '<div class="pf-req-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + listHtml + '</div>';
         } else if (type === 'createForm') {
-            inner = '<div class="pf-create-host pf-free-host" style="' + listHostStyle(props) + '">'
-                + (ctx.fieldsHtml || '') + '</div>';
+            inner = '<div class="pf-create-host pf-free-host" style="' + createHostStyle(props) + '">'
+                + (ctx.fieldsHtml || emptyHostHint('Форма создания заявки')) + '</div>';
         } else if (type === 'profileCard') {
             inner = '<div class="pf-profile pf-free-host" style="' + styleFromProps(props,
                 'width:100%;box-sizing:border-box;' + (autoH ? 'height:auto;min-height:100%;' : 'height:100%;')) + '">'
                 + (ctx.profileHtml || '') + '</div>';
         } else if (type === 'requestBody') {
             inner = '<div class="pf-request-host pf-free-host" style="' + listHostStyle(props) + '">'
-                + (ctx.bodyHtml || '') + '</div>';
+                + (ctx.bodyHtml || emptyHostHint('Карточка заявки')) + '</div>';
         } else {
             inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
@@ -1957,27 +2063,60 @@
             boardH = Math.max(boardH, bottom);
         }
         var boardAlpha = clampAlpha(layout && layout.boardBgAlpha, 100) / 100;
-        var boardBg = (layout && layout.boardBackground) || p.cardBg || '#ffffff';
+        var boardColor = (layout && layout.boardBackground) || p.cardBg || '#ffffff';
         if (layout && layout.boardUseGradient) {
-            boardBg = 'linear-gradient(' + (layout.boardGradientAngle || 160) + 'deg, '
+            boardColor = 'linear-gradient(' + (layout.boardGradientAngle || 160) + 'deg, '
                 + colorWithAlpha(layout.boardGradientFrom || '#ffffff', boardAlpha) + ', '
                 + colorWithAlpha(layout.boardGradientTo || '#f0f5fc', boardAlpha) + ')';
         } else {
-            boardBg = colorWithAlpha(boardBg, boardAlpha);
+            boardColor = colorWithAlpha(boardColor, boardAlpha);
         }
+        var boardImage = layout && layout.boardBgImage ? cssUrl(layout.boardBgImage) : '';
+        var boardBgLayers = [];
+        if (boardImage) {
+            boardBgLayers.push(boardImage);
+        }
+        if (boardColor) {
+            boardBgLayers.push(boardColor);
+        }
+        var boardBg = boardBgLayers.length ? boardBgLayers.join(',') : 'transparent';
         var boardRadius = (layout && layout.boardRadius != null) ? layout.boardRadius : (p.cardRadius || 28);
         var boardShadow = boardAlpha < 0.15
             ? 'none'
             : '0 18px 50px rgba(15,23,42,' + (0.08 * boardAlpha) + ')';
+        var boardBlur = layout && layout.boardBlur != null ? Number(layout.boardBlur) : 0;
+        var boardFilter = (!isNaN(boardBlur) && boardBlur > 0)
+            ? 'backdrop-filter:blur(' + boardBlur + 'px);-webkit-backdrop-filter:blur(' + boardBlur + 'px);'
+            : '';
         ensureCustomCss(p);
         var stageStyle = portalStyleVars(p);
-        if (p.pageBg) {
-            stageStyle += ';background:' + p.pageBg;
+        var pageLayers = [];
+        if (p.pageBgImage) {
+            pageLayers.push(cssUrl(p.pageBgImage));
         }
+        if (p.pageBg) {
+            pageLayers.push(p.pageBg);
+        }
+        if (pageLayers.length) {
+            stageStyle += ';background-image:' + pageLayers.join(',')
+                + ';background-size:' + (p.pageBgSize || 'cover')
+                + ';background-position:' + (p.pageBgPosition || 'center')
+                + ';background-repeat:no-repeat';
+        }
+        var boardBgSize = boardImage
+            ? ((layout.boardBgSize || 'cover') + (boardColor ? ', auto' : ''))
+            : '';
+        var boardBgPos = boardImage
+            ? ((layout.boardBgPosition || 'center') + (boardColor ? ', center' : ''))
+            : '';
         var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
             + '<div class="pf-container pf-free-board" data-pf-board="1" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
             + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
+            + (boardBgSize ? 'background-size:' + boardBgSize + ';' : '')
+            + (boardBgPos ? 'background-position:' + boardBgPos + ';' : '')
+            + (boardImage ? 'background-repeat:no-repeat;' : '')
             + 'border-radius:' + Number(boardRadius) + 'px;box-shadow:' + boardShadow + ';'
+            + boardFilter
             + 'overflow:visible;padding-bottom:24px;">';
         var i;
         var sorted = els.slice().sort(function (a, b) {
@@ -2220,6 +2359,8 @@
         renderProfile: renderProfile,
         renderCreate: renderCreate,
         renderRequest: renderRequest,
+        sampleCreateFieldsHtml: sampleCreateFieldsHtml,
+        sampleRequestBodyHtml: sampleRequestBodyHtml,
         // legacy single-form render kept for demos
         render: function (config, opts) {
             opts = opts || {};
