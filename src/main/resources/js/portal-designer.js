@@ -148,6 +148,9 @@
             if (window.PortalForm.ensureSharedChrome) {
                 window.PortalForm.ensureSharedChrome(layout, portal);
             }
+            if (window.PortalForm.ensureReqControlElements) {
+                window.PortalForm.ensureReqControlElements(layout, portal);
+            }
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;
@@ -406,6 +409,10 @@
             if (el.type === 'button' || el.type === 'navButton') {
                 return 999;
             }
+            if (el.type === 'reqFilterStatus' || el.type === 'reqFilterScope'
+                    || el.type === 'reqFilterType' || el.type === 'reqSearch') {
+                return 8;
+            }
             if (el.type === 'panel' || el.type === 'profileCard'
                     || el.type === 'createForm' || el.type === 'requestBody') {
                 return 18;
@@ -476,7 +483,11 @@
                 { t: 'button', label: 'Кнопка' },
                 { t: 'navButton', label: 'Кнопка меню' },
                 { t: 'panel', label: 'Панель / подложка' },
-                { t: 'brand', label: 'Бренд' }
+                { t: 'brand', label: 'Бренд' },
+                { t: 'reqFilterStatus', label: 'Фильтр статуса' },
+                { t: 'reqFilterScope', label: 'Фильтр автора' },
+                { t: 'reqFilterType', label: 'Фильтр типа' },
+                { t: 'reqSearch', label: 'Поиск заявок' }
             ];
             var html = '';
             var i;
@@ -496,32 +507,56 @@
 
         function addElement(type) {
             var els = elements();
+            var isReqCtrl = type === 'reqFilterStatus' || type === 'reqFilterScope'
+                || type === 'reqFilterType' || type === 'reqSearch';
+            var typeNames = {
+                brand: 'Бренд',
+                navButton: 'Кнопка меню',
+                reqFilterStatus: 'Фильтр статуса',
+                reqFilterScope: 'Фильтр автора',
+                reqFilterType: 'Фильтр типа',
+                reqSearch: 'Поиск заявок'
+            };
             var el = {
                 id: uid(type),
                 type: type,
                 x: 80,
                 y: 80 + els.length * 12,
-                h: type === 'heading' ? 48 : (type === 'navButton' || type === 'button' ? 40 : 80),
-                w: type === 'image' ? 240 : (type === 'navButton' ? 140 : (type === 'button' ? 180 : 320)),
+                h: type === 'heading' ? 48
+                    : (type === 'navButton' || type === 'button' || isReqCtrl ? 40 : 80),
+                w: type === 'image' ? 240
+                    : (type === 'navButton' ? 140
+                        : (type === 'button' ? 180
+                            : (type === 'reqSearch' ? 320
+                                : (isReqCtrl ? 200 : 320)))),
                 z: 100 + els.length,
                 locked: false,
                 hidden: false,
-                name: type === 'brand' ? 'Бренд' : (type === 'navButton' ? 'Кнопка меню' : type),
+                name: typeNames[type] || type,
                 props: {
                     text: type === 'heading' ? 'Новый заголовок'
                         : (type === 'text' ? 'Новый текст'
-                            : (type === 'button' || type === 'navButton' ? 'Кнопка' : '')),
+                            : (type === 'button' || type === 'navButton' ? 'Кнопка'
+                                : (type === 'reqSearch' ? 'Поиск запросов' : ''))),
                     fontSize: type === 'heading' ? 28 : 14,
                     fontWeight: type === 'heading' ? 700 : 600,
-                    color: type === 'navButton' || type === 'button' ? '#ffffff' : '#0f172a',
+                    color: type === 'navButton' || type === 'button' ? '#ffffff'
+                        : (isReqCtrl ? '#172b4d' : '#0f172a'),
                     align: type === 'navButton' || type === 'button' ? 'center' : 'left',
-                    background: type === 'panel' ? '#ffffff' : (type === 'navButton' ? '#0047BB' : 'transparent'),
+                    background: type === 'panel' ? '#ffffff'
+                        : (type === 'navButton' ? '#0047BB'
+                            : (isReqCtrl ? '#ffffff' : 'transparent')),
                     useGradient: type === 'button' || type === 'navButton',
                     gradientFrom: portal.accentFrom || '#0047BB',
                     gradientTo: portal.accentTo || '#0097D2',
                     gradientAngle: 90,
-                    borderRadius: (type === 'button' || type === 'navButton') ? 999 : 12,
+                    borderRadius: (type === 'button' || type === 'navButton') ? 999
+                        : (isReqCtrl ? 8 : 12),
                     padding: 8,
+                    borderWidth: isReqCtrl ? 1 : 0,
+                    borderStyle: 'solid',
+                    borderColor: '#dfe1e6',
+                    border: isReqCtrl ? '1px solid #dfe1e6' : '',
                     src: '',
                     href: '#/',
                     navKey: type === 'navButton' ? 'home' : '',
@@ -531,7 +566,8 @@
                     tileGap: 10,
                     tileBg: '#ffffff',
                     tileBorder: '1px solid #e2e8f0',
-                    columns: 2
+                    columns: 2,
+                    iconMap: {}
                 }
             };
             if (isChromeType(type)) {
@@ -1294,14 +1330,19 @@
             }
             var p = el.props || (el.props = {});
             var isList = el.type === 'projectList' || el.type === 'typeList' || el.type === 'requestList';
+            var isReqCtrl = el.type === 'reqFilterStatus' || el.type === 'reqFilterScope'
+                || el.type === 'reqFilterType' || el.type === 'reqSearch';
             var isBtn = el.type === 'button' || el.type === 'navButton';
-            var isTextual = el.type === 'heading' || el.type === 'text' || isBtn || el.type === 'panel';
+            var isTextual = el.type === 'heading' || el.type === 'text' || isBtn || el.type === 'panel'
+                || el.type === 'reqSearch';
             var showMedia = el.type === 'image' || el.type === 'brand' || el.type === 'button';
             var typeLabels = {
                 button: 'Кнопка', navButton: 'Кнопка меню', heading: 'Заголовок', text: 'Текст',
                 panel: 'Панель', brand: 'Бренд', image: 'Картинка', projectList: 'Список порталов',
                 typeList: 'Типы запросов', requestList: 'Список заявок', createForm: 'Форма',
-                profileCard: 'Профиль', requestBody: 'Заявка'
+                profileCard: 'Профиль', requestBody: 'Заявка',
+                reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр автора',
+                reqFilterType: 'Фильтр типа', reqSearch: 'Поиск заявок'
             };
 
             var boxBody = ''
@@ -1426,6 +1467,36 @@
                 extraBody += '<input type="hidden" id="el-src" value="' + esc(p.src || '') + '"/>'
                     + '<input type="file" id="el-file" accept="image/*" style="display:none"/>';
             }
+            if (el.type === 'projectList') {
+                var map = p.iconMap || {};
+                var portals = sampleProjects();
+                var iconRows = '';
+                var pi;
+                for (pi = 0; pi < portals.length; pi++) {
+                    var pr = portals[pi] || {};
+                    var pid = String(pr.id);
+                    var key = 'desk:' + pid;
+                    var cur = map[key] || map[pid] || '';
+                    var title = pr.projectName || pr.name || ('Проект ' + pid);
+                    iconRows += '<div class="pd-icon-row" data-desk-id="' + esc(pid) + '">'
+                        + '<div class="pd-icon-row-head">'
+                        +   (cur ? '<img class="pd-icon-preview" src="' + esc(cur) + '" alt=""/>'
+                            : '<span class="pd-icon-preview pd-icon-empty">?</span>')
+                        +   '<div class="pd-icon-row-meta"><strong>' + esc(title) + '</strong>'
+                        +   '<span>' + esc(pr.projectKey || pid) + '</span></div>'
+                        + '</div>'
+                        + '<div class="pd-icon-row-actions">'
+                        +   '<label class="aui-button pd-file-btn">Загрузить'
+                        +     '<input type="file" class="pd-desk-icon-file" data-desk-id="'
+                        +     esc(pid) + '" accept="image/*" hidden/></label>'
+                        +   (cur ? '<button type="button" class="aui-button pd-desk-icon-clear" data-desk-id="'
+                            + esc(pid) + '">Сбросить</button>' : '')
+                        + '</div></div>';
+                }
+                extraBody += '<div class="pd-icon-map">'
+                    + '<p class="pd-hint">Свои иконки проектов перекрывают логотип портала JSM.</p>'
+                    + iconRows + '</div>';
+            }
             if (isList) {
                 extraBody += ''
                     + segField('Вид списка', 'el-layout', [
@@ -1495,6 +1566,41 @@
                 nodes[ni].addEventListener('input', applyInspector);
                 nodes[ni].addEventListener('change', applyInspector);
             }
+            var deskIconFiles = host.querySelectorAll('.pd-desk-icon-file');
+            var dif;
+            for (dif = 0; dif < deskIconFiles.length; dif++) {
+                (function (input) {
+                    input.addEventListener('change', function () {
+                        var deskId = input.getAttribute('data-desk-id');
+                        if (!deskId) return;
+                        readImageFile(input.files && input.files[0], function (dataUrl) {
+                            el.props = el.props || {};
+                            el.props.iconMap = el.props.iconMap || {};
+                            el.props.iconMap['desk:' + deskId] = dataUrl;
+                            dirty = true;
+                            setStatus('Есть несохранённые изменения');
+                            renderInspector();
+                            renderCanvas();
+                        });
+                    });
+                })(deskIconFiles[dif]);
+            }
+            var clearBtns = host.querySelectorAll('.pd-desk-icon-clear');
+            for (dif = 0; dif < clearBtns.length; dif++) {
+                (function (btn) {
+                    btn.addEventListener('click', function () {
+                        var deskId = btn.getAttribute('data-desk-id');
+                        if (!deskId || !el.props || !el.props.iconMap) return;
+                        delete el.props.iconMap['desk:' + deskId];
+                        delete el.props.iconMap[deskId];
+                        dirty = true;
+                        setStatus('Есть несохранённые изменения');
+                        renderInspector();
+                        renderCanvas();
+                    });
+                })(clearBtns[dif]);
+            }
+
             var file = document.getElementById('el-file');
             if (file) {
                 file.addEventListener('change', function () {

@@ -5719,14 +5719,15 @@
     }
 
     function wireRequestsTable() {
-        var panel = document.querySelector('.pf-req-panel');
+        var root = document.querySelector('.pf-free-board') || document.getElementById('cp-app') || document;
+        var panel = root.querySelector('.pf-req-panel');
         if (!panel || panel.getAttribute('data-wired') === '1') {
             return;
         }
         panel.setAttribute('data-wired', '1');
-        var statusSel = panel.querySelector('[data-req-filter="status"]');
-        var typeSel = panel.querySelector('[data-req-filter="type"]');
-        var search = panel.querySelector('.pf-req-search');
+        var statusSel = root.querySelector('[data-req-filter="status"]');
+        var typeSel = root.querySelector('[data-req-filter="type"]');
+        var search = root.querySelector('[data-req-search], .pf-req-search');
         var footer = panel.querySelector('.pf-req-footer');
         var empty = panel.querySelector('.pf-req-empty-filter');
         var total = Number(panel.getAttribute('data-req-total') || 0);

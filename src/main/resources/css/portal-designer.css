@@ -456,6 +456,61 @@
     font-size: 12px;
     line-height: 1.4;
 }
+.pd-icon-map {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0 0 0.75rem;
+}
+.pd-icon-row {
+    border: 1px solid var(--pd-line, #dfe1e6);
+    border-radius: 10px;
+    padding: 0.55rem 0.65rem;
+    background: #fff;
+}
+.pd-icon-row-head {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.45rem;
+}
+.pd-icon-preview {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    object-fit: contain;
+    background: #f4f5f7;
+    flex: 0 0 auto;
+}
+.pd-icon-empty {
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 700;
+    background: linear-gradient(135deg, #0047BB, #0097D2);
+}
+.pd-icon-row-meta {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+}
+.pd-icon-row-meta strong {
+    font-size: 12px;
+    color: #172b4d;
+}
+.pd-icon-row-meta span {
+    font-size: 11px;
+    color: #6b778c;
+}
+.pd-icon-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+.pd-file-btn {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+}
 .pd-slider {
     display: grid;
     grid-template-columns: 1fr auto;

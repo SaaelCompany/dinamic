@@ -711,16 +711,13 @@
 }
 
 .pf-req-col-status {
-    min-width: 9.5rem;
-    width: 1%;
-    white-space: normal;
+    white-space: nowrap;
 }
 
 .pf-req-status {
     display: inline-block;
-    max-width: 100%;
     box-sizing: border-box;
-    padding: 0.28rem 0.7rem;
+    padding: 0.2rem 0.65rem;
     border-radius: 999px;
     background: #deebff;
     color: #0747a6;
@@ -728,11 +725,13 @@
     font-weight: 700;
     letter-spacing: 0.02em;
     text-transform: uppercase;
-    line-height: 1.35;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    vertical-align: middle;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.pf-req-control {
+    appearance: none;
+    -webkit-appearance: none;
 }
 
 .pf-req-footer {

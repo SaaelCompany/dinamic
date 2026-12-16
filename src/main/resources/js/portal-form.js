@@ -304,18 +304,28 @@
         if (iconUrl) {
             var attrs = '';
             if (fallbackUrl) {
-                attrs += ' data-fallback="' + esc(fallbackUrl) + '"';
+                attrs += ' data-fallback="' + esc(fallbackUrl) + '"'
+                    + ' onerror="var f=this.getAttribute(\'data-fallback\');'
+                    + 'this.removeAttribute(\'data-fallback\');'
+                    + 'if(f){this.src=f;}else{this.onerror=null;this.remove();}"';
+            } else {
+                attrs += ' onerror="this.onerror=null;this.remove();"';
             }
-            attrs += ' onerror="var f=this.getAttribute(\'data-fallback\');'
-                + 'if(f){this.removeAttribute(\'data-fallback\');this.src=f;}'
-                + 'else{this.onerror=null;this.style.display=\'none\';'
-                + 'var s=this.nextSibling;if(s){s.hidden=false;}}"';
-            return '<img class="pf-tile-icon" src="' + esc(iconUrl) + '" alt=""' + attrs + '/>'
-                + '<div class="pf-tile-icon pf-tile-fallback" hidden aria-hidden="true">'
-                + esc((letter || '?').charAt(0)) + '</div>';
+            return '<img class="pf-tile-icon" src="' + esc(iconUrl) + '" alt=""' + attrs + '/>';
         }
         return '<div class="pf-tile-icon pf-tile-fallback" aria-hidden="true">'
             + esc((letter || '?').charAt(0)) + '</div>';
+    }
+
+    function mappedIconUrl(tileProps, kind, id) {
+        var map = (tileProps && tileProps.iconMap) || {};
+        if (!map || id == null || id === '') {
+            return '';
+        }
+        if (kind === 'desk') {
+            return map['desk:' + id] || map[String(id)] || '';
+        }
+        return map['type:' + id] || map[String(id)] || '';
     }
 
     function typeIconUrl(type) {
@@ -491,33 +501,66 @@
         return out;
     }
 
-    function buildRequestsTableHtml(items, opts) {
-        opts = opts || {};
-        var deskNames = opts.deskNames || {};
-        var emptyLabel = opts.emptyLabel || 'Заявок пока нет';
-        var types = uniqueRequestTypes(items);
+    function requestTypeOptionsHtml(items) {
+        var types = uniqueRequestTypes(items || []);
         var typeOpts = '<option value="">Любой тип запроса</option>';
         var t;
         for (t = 0; t < types.length; t++) {
             typeOpts += '<option value="' + esc(String(types[t].id)) + '">'
                 + esc(types[t].name) + '</option>';
         }
-        var toolbar = ''
+        return typeOpts;
+    }
+
+    function buildReqToolbarHtml(items) {
+        return ''
             + '<div class="pf-req-toolbar">'
-            +   '<select class="pf-req-filter" data-req-filter="status" aria-label="Статус запросов">'
-            +     '<option value="open">Открытые запросы</option>'
-            +     '<option value="closed">Закрытые запросы</option>'
-            +     '<option value="all">Все запросы</option>'
-            +   '</select>'
-            +   '<select class="pf-req-filter" data-req-filter="scope" aria-label="Автор запросов">'
-            +     '<option value="mine">Созданные мной</option>'
-            +   '</select>'
-            +   '<select class="pf-req-filter" data-req-filter="type" aria-label="Тип запроса">'
-            +     typeOpts
-            +   '</select>'
-            +   '<input type="search" class="pf-req-search" placeholder="Поиск запросов"'
-            +   ' aria-label="Поиск запросов"/>'
+            +   buildReqFilterControlHtml('status', {})
+            +   buildReqFilterControlHtml('scope', {})
+            +   buildReqFilterControlHtml('type', { typeOptionsHtml: requestTypeOptionsHtml(items) })
+            +   buildReqSearchControlHtml({})
             + '</div>';
+    }
+
+    function buildReqFilterControlHtml(kind, props) {
+        props = props || {};
+        var style = styleFromProps(props,
+            'box-sizing:border-box;width:100%;height:100%;min-height:36px;cursor:pointer;');
+        if (kind === 'status') {
+            return '<select class="pf-req-filter pf-req-control" data-req-filter="status"'
+                + ' aria-label="Статус запросов" style="' + style + '">'
+                +   '<option value="open">Открытые запросы</option>'
+                +   '<option value="closed">Закрытые запросы</option>'
+                +   '<option value="all">Все запросы</option>'
+                + '</select>';
+        }
+        if (kind === 'scope') {
+            return '<select class="pf-req-filter pf-req-control" data-req-filter="scope"'
+                + ' aria-label="Автор запросов" style="' + style + '">'
+                +   '<option value="mine">Созданные мной</option>'
+                + '</select>';
+        }
+        return '<select class="pf-req-filter pf-req-control" data-req-filter="type"'
+            + ' aria-label="Тип запроса" style="' + style + '">'
+            + (props.typeOptionsHtml || '<option value="">Любой тип запроса</option>')
+            + '</select>';
+    }
+
+    function buildReqSearchControlHtml(props) {
+        props = props || {};
+        var ph = props.placeholder || props.text || 'Поиск запросов';
+        var style = styleFromProps(props,
+            'box-sizing:border-box;width:100%;height:100%;min-height:36px;');
+        return '<input type="search" class="pf-req-search pf-req-control" data-req-search="1"'
+            + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '" style="' + style + '"/>';
+    }
+
+    function buildRequestsTableHtml(items, opts) {
+        opts = opts || {};
+        var deskNames = opts.deskNames || {};
+        var emptyLabel = opts.emptyLabel || 'Заявок пока нет';
+        var omitToolbar = !!opts.omitToolbar;
+        var toolbar = omitToolbar ? '' : buildReqToolbarHtml(items);
 
         var head = ''
             + '<thead><tr>'
@@ -569,13 +612,15 @@
 
         if (!total) {
             return toolbar
-                + '<p class="pf-empty pf-req-empty">' + esc(emptyLabel) + '</p>'
-                + '<div class="pf-req-footer" hidden></div>';
+                + '<div class="pf-req-panel" data-req-total="0">'
+                +   '<p class="pf-empty pf-req-empty">' + esc(emptyLabel) + '</p>'
+                +   '<div class="pf-req-footer" hidden></div>'
+                + '</div>';
         }
 
         return ''
+            + toolbar
             + '<div class="pf-req-panel" data-req-total="' + total + '">'
-            +   toolbar
             +   '<div class="pf-req-table-wrap">'
             +     '<table class="pf-req-table">' + head + body + '</table>'
             +   '</div>'
@@ -694,25 +739,96 @@
         });
     }
 
+    function pageHasReqControls(layout, pageName) {
+        var els = pageElements(layout, pageName || 'requests', {});
+        var i;
+        for (i = 0; i < els.length; i++) {
+            var t = els[i] && els[i].type;
+            if (t === 'reqFilterStatus' || t === 'reqFilterScope'
+                    || t === 'reqFilterType' || t === 'reqSearch') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function ensureReqControlElements(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.requests) {
+            return layout;
+        }
+        var page = layout.pages.requests;
+        var els = page.elements || [];
+        if (pageHasReqControls(layout, 'requests')) {
+            return layout;
+        }
+        var listEl = null;
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === 'requestList') {
+                listEl = els[i];
+                break;
+            }
+        }
+        var x = listEl ? Number(listEl.x || 40) : 40;
+        var y = listEl ? Number(listEl.y || 280) : 280;
+        var w = listEl ? Number(listEl.w || 640) : 640;
+        function ctrl(extra) {
+            var out = {
+                fontSize: 14, fontWeight: 500, color: '#172b4d', align: 'left',
+                background: '#ffffff', borderRadius: 8, padding: 0,
+                borderWidth: 1, borderStyle: 'solid', borderColor: '#dfe1e6',
+                border: '1px solid #dfe1e6'
+            };
+            var k;
+            if (extra) {
+                for (k in extra) {
+                    if (extra.hasOwnProperty(k)) out[k] = extra[k];
+                }
+            }
+            return out;
+        }
+        var inject = [
+            { id: 'req-filter-status', type: 'reqFilterStatus', x: x, y: y, w: Math.min(200, w), h: 36, z: 45,
+                locked: false, hidden: false, name: 'Фильтр статуса', props: ctrl() },
+            { id: 'req-filter-scope', type: 'reqFilterScope', x: x + Math.min(212, w * 0.33), y: y,
+                w: Math.min(180, w), h: 36, z: 46, locked: false, hidden: false, name: 'Фильтр автора', props: ctrl() },
+            { id: 'req-filter-type', type: 'reqFilterType', x: x + Math.min(404, w * 0.66), y: y,
+                w: Math.min(236, w), h: 36, z: 47, locked: false, hidden: false, name: 'Фильтр типа', props: ctrl() },
+            { id: 'req-search', type: 'reqSearch', x: x, y: y + 48, w: w, h: 36, z: 48,
+                locked: false, hidden: false, name: 'Поиск заявок', props: ctrl({ text: 'Поиск запросов' }) }
+        ];
+        if (listEl) {
+            listEl.y = y + 96;
+        }
+        page.elements = inject.concat(els);
+        return layout;
+    }
+
     function renderRequests(opts) {
         opts = opts || {};
         var p = mergePortal(opts.portal);
         var items = opts.items || [];
+        var layout = opts.layout ? ensureReqControlElements(opts.layout, p) : opts.layout;
+        var omitToolbar = pageHasReqControls(layout, 'requests');
         var table = buildRequestsTableHtml(items, {
             deskNames: opts.deskNames || {},
             userName: opts.userName,
-            emptyLabel: p.emptyRequests
+            emptyLabel: p.emptyRequests,
+            omitToolbar: omitToolbar
         });
-        if (hasFreeform(opts.layout)) {
+        if (hasFreeform(layout)) {
             return freeformShell({
                 portal: p,
-                layout: opts.layout,
+                layout: layout,
                 pageName: 'requests',
                 active: 'requests',
                 userName: opts.userName,
                 userAvatarUrl: opts.userAvatarUrl,
                 heading: p.requestsTitle,
-                listHtml: table
+                listHtml: table,
+                items: items,
+                reqTypeOptionsHtml: requestTypeOptionsHtml(items),
+                omitReqToolbar: omitToolbar
             });
         }
         return shell({
@@ -984,12 +1100,37 @@
             ]);
         }
         if (pageName === 'requests') {
+            function reqCtrlProps(extra) {
+                var out = {
+                    fontSize: 14, fontWeight: 500, color: '#172b4d', align: 'left',
+                    background: '#ffffff', borderRadius: 8, padding: 0,
+                    borderWidth: 1, borderStyle: 'solid', borderColor: '#dfe1e6',
+                    border: '1px solid #dfe1e6'
+                };
+                var k;
+                if (extra) {
+                    for (k in extra) {
+                        if (extra.hasOwnProperty(k)) {
+                            out[k] = extra[k];
+                        }
+                    }
+                }
+                return out;
+            }
             return base.concat([
                 { id: 'req-title', type: 'heading', x: x, y: 168, w: W, h: 44, z: 30, locked: false, hidden: false, name: 'Заголовок',
                     props: { text: p.requestsTitle, fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'req-sub', type: 'text', x: x, y: 220, w: W, h: 36, z: 40, locked: false, hidden: false, name: 'Подзаголовок',
                     props: { text: p.requestsSubtitle, fontSize: 15, color: '#475569', align: 'left', accentBar: true, borderRadius: 0 } },
-                { id: 'req-list', type: 'requestList', x: x, y: 280, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Список заявок',
+                { id: 'req-filter-status', type: 'reqFilterStatus', x: x, y: 268, w: 200, h: 36, z: 45, locked: false, hidden: false,
+                    name: 'Фильтр статуса', props: reqCtrlProps() },
+                { id: 'req-filter-scope', type: 'reqFilterScope', x: x + 212, y: 268, w: 180, h: 36, z: 46, locked: false, hidden: false,
+                    name: 'Фильтр автора', props: reqCtrlProps() },
+                { id: 'req-filter-type', type: 'reqFilterType', x: x + 404, y: 268, w: 236, h: 36, z: 47, locked: false, hidden: false,
+                    name: 'Фильтр типа', props: reqCtrlProps() },
+                { id: 'req-search', type: 'reqSearch', x: x, y: 316, w: W, h: 36, z: 48, locked: false, hidden: false,
+                    name: 'Поиск заявок', props: reqCtrlProps({ text: 'Поиск запросов' }) },
+                { id: 'req-list', type: 'requestList', x: x, y: 368, w: W, h: 200, z: 50, locked: false, hidden: false, name: 'Список заявок',
                     props: { layout: 'list', autoHeight: true, tileRadius: 16, tileGap: 8, background: 'transparent',
                         borderRadius: 0, padding: 0 } }
             ]);
@@ -1120,8 +1261,9 @@
             var d = projects[i] || {};
             var title = d.projectName || d.name || ('Проект ' + d.id);
             var lead = d.description || d.projectKey || 'Открыть типы запросов';
-            tiles += styledTile('#/desk/' + encodeURIComponent(d.id), title, lead, d.iconUrl, title,
-                tileProps, d.fallbackIconUrl || '');
+            var custom = mappedIconUrl(tileProps, 'desk', d.id);
+            tiles += styledTile('#/desk/' + encodeURIComponent(d.id), title, lead,
+                custom || d.iconUrl, title, tileProps, custom ? '' : (d.fallbackIconUrl || ''));
         }
         return tiles;
     }
@@ -1134,9 +1276,11 @@
             var t = types[i] || {};
             var title = t.name || ('Тип ' + t.id);
             var lead = t.description || t.helpText || 'Создать заявку';
+            var custom = mappedIconUrl(tileProps, 'type', deskId + ':' + t.id)
+                || mappedIconUrl(tileProps, 'type', t.id);
             tiles += styledTile(
                 '#/desk/' + encodeURIComponent(deskId) + '/create/' + encodeURIComponent(t.id),
-                title, lead, typeIconUrl(t), title, tileProps
+                title, lead, custom || typeIconUrl(t), title, tileProps
             );
         }
         return tiles;
@@ -1172,7 +1316,9 @@
         // Content hosts always auto-height on live pages — fixed designer h is only a min.
         var autoH = props.autoHeight !== false && (type === 'projectList' || type === 'typeList'
             || type === 'requestList' || type === 'createForm' || type === 'requestBody'
-            || type === 'profileCard' || type === 'heading' || type === 'text');
+            || type === 'profileCard' || type === 'heading' || type === 'text'
+            || type === 'reqFilterStatus' || type === 'reqFilterScope'
+            || type === 'reqFilterType' || type === 'reqSearch');
         if (type === 'createForm' || type === 'requestBody' || type === 'profileCard'
                 || type === 'projectList' || type === 'typeList' || type === 'requestList') {
             autoH = true;
@@ -1305,10 +1451,42 @@
             }
             inner = '<div class="pf-free-host pf-desk-host" style="' + listHostStyle(props) + '">'
                 + (typeHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
+        } else if (type === 'reqFilterStatus') {
+            inner = buildReqFilterControlHtml('status', props);
+        } else if (type === 'reqFilterScope') {
+            inner = buildReqFilterControlHtml('scope', props);
+        } else if (type === 'reqFilterType') {
+            inner = buildReqFilterControlHtml('type', {
+                fontSize: props.fontSize,
+                fontWeight: props.fontWeight,
+                fontFamily: props.fontFamily,
+                color: props.color,
+                background: props.background,
+                useGradient: props.useGradient,
+                gradientFrom: props.gradientFrom,
+                gradientTo: props.gradientTo,
+                gradientAngle: props.gradientAngle,
+                borderRadius: props.borderRadius,
+                padding: props.padding,
+                border: props.border,
+                borderWidth: props.borderWidth,
+                borderStyle: props.borderStyle,
+                borderColor: props.borderColor,
+                boxShadow: props.boxShadow,
+                typeOptionsHtml: ctx.reqTypeOptionsHtml || requestTypeOptionsHtml(ctx.items || [])
+            });
+        } else if (type === 'reqSearch') {
+            inner = buildReqSearchControlHtml(props);
         } else if (type === 'requestList') {
+            var listHtml = ctx.listHtml;
+            if (!listHtml) {
+                listHtml = buildRequestsTableHtml([], {
+                    emptyLabel: p.emptyRequests,
+                    omitToolbar: !!ctx.omitReqToolbar
+                });
+            }
             inner = '<div class="pf-req-host pf-free-host" style="' + listHostStyle(props) + '">'
-                + (ctx.listHtml || buildRequestsTableHtml([], { emptyLabel: p.emptyRequests }))
-                + '</div>';
+                + listHtml + '</div>';
         } else if (type === 'createForm') {
             inner = '<div class="pf-create-host pf-free-host" style="' + listHostStyle(props) + '">'
                 + (ctx.fieldsHtml || '') + '</div>';
@@ -1602,6 +1780,8 @@
         buildTypeTilesHtml: buildTypeTilesHtml,
         buildDeskGroupsHtml: buildDeskGroupsHtml,
         buildRequestsTableHtml: buildRequestsTableHtml,
+        ensureReqControlElements: ensureReqControlElements,
+        pageHasReqControls: pageHasReqControls,
         requestItemIcon: requestItemIcon,
         shell: shell,
         renderHome: renderHome,
