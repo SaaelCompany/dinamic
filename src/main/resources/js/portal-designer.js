@@ -400,7 +400,8 @@
             }
             var previewBtn = document.getElementById('pd-preview');
             if (previewBtn) {
-                previewBtn.className = 'pd-btn' + (previewMode ? ' pd-btn-primary' : '');
+                previewBtn.className = 'aui-button aui-button-compact'
+                    + (previewMode ? ' aui-button-primary' : ' aui-button-subtle');
                 previewBtn.textContent = previewMode ? 'Редактор' : 'Превью';
             }
             if (root.firstChild) {
@@ -432,16 +433,16 @@
                 +       '<div class="pd-form-hint">Слева — слои. Справа — свойства: вкладка «Портал» (тема, холст, SLA) '
                 +         'или «Блок» (выбранный элемент). Ctrl+Z / Ctrl+Y — отмена. «Превью» — без рамок.</div>'
                 +     '</div>'
-                +     '<div class="pd-form-actions">'
-                +       '<button type="button" class="pd-btn pd-btn-icon" id="pd-undo" title="Отменить (Ctrl+Z)" disabled>↩</button>'
-                +       '<button type="button" class="pd-btn pd-btn-icon" id="pd-redo" title="Повторить (Ctrl+Y)" disabled>↪</button>'
-                +       '<button type="button" class="pd-btn" id="pd-preview" title="Живое превью страницы">Превью</button>'
-                +       '<a class="pd-btn" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Портал</a>'
-                +       '<button type="button" class="pd-btn" id="pd-export" title="Скачать JSON макета">Экспорт</button>'
-                +       '<button type="button" class="pd-btn" id="pd-import" title="Загрузить JSON макета">Импорт</button>'
+                +     '<div class="pd-form-actions aui-buttons">'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle pd-btn-icon" id="pd-undo" title="Отменить (Ctrl+Z)" disabled>↩</button>'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle pd-btn-icon" id="pd-redo" title="Повторить (Ctrl+Y)" disabled>↪</button>'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-preview" title="Живое превью страницы">Превью</button>'
+                +       '<a class="aui-button aui-button-compact aui-button-subtle" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Портал</a>'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-export" title="Скачать JSON макета">Экспорт</button>'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-import" title="Загрузить JSON макета">Импорт</button>'
                 +       '<input type="file" id="pd-import-file" accept="application/json,.json" style="display:none"/>'
-                +       '<button type="button" class="pd-btn pd-btn-muted" id="pd-reset" title="Вернуть макет по умолчанию">Сброс</button>'
-                +       '<button type="button" class="pd-btn pd-btn-primary" id="pd-save">Сохранить</button>'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-reset" title="Вернуть макет по умолчанию">Сброс</button>'
+                +       '<button type="button" class="aui-button aui-button-compact aui-button-primary" id="pd-save">Сохранить</button>'
                 +     '</div>'
                 +   '</header>'
                 +   '<div id="pd-status" class="pd-form-status"></div>'
@@ -1280,7 +1281,7 @@
                 + '<div class="pd-side-head">Слои <span class="pd-side-sub">сверху = выше по Z</span></div>'
                 + '<div class="pd-side-body">'
                 +   '<div class="pd-layer-list">' + (layers || '<p class="pd-hint">Нет блоков</p>') + '</div>'
-                +   '<button type="button" class="pd-btn" id="pf-refresh-jsm" style="width:100%;margin-top:0.55rem">'
+                +   '<button type="button" class="aui-button aui-button-compact" id="pf-refresh-jsm" style="width:100%;margin-top:0.55rem">'
                 +     'Обновить JSM</button>'
                 + '</div>';
             host.onclick = function (evt) {
@@ -1441,7 +1442,7 @@
                     block.riskPercent != null ? block.riskPercent : 20, '%')
                 + sliderField('Обновление, сек', 'pd-sla-refresh', 15, 300,
                     block.refreshSeconds != null ? block.refreshSeconds : 60, 'с')
-                + '<button type="button" class="pd-btn pd-btn-primary" id="pd-sla-save"'
+                + '<button type="button" class="aui-button aui-button-primary" id="pd-sla-save"'
                 + ' style="width:100%;margin-top:0.55rem">Сохранить SLA</button>'
                 + (slaUi.notice ? '<p class="pd-hint" style="color:#006644">'
                     + esc(slaUi.notice) + '</p>' : '')
@@ -2314,7 +2315,7 @@
             if (el.type === 'slaBlock') {
                 contentBody += ''
                     + '<p class="pd-hint">Размер и место блока — на холсте. Вид SLA настраивается во вкладке «Портал».</p>'
-                    + '<button type="button" class="pd-btn" id="el-open-sla" style="width:100%">Открыть настройки SLA</button>';
+                    + '<button type="button" class="aui-button aui-button-compact" id="el-open-sla" style="width:100%">Открыть настройки SLA</button>';
             }
 
             var radiusDefault = defaultRadiusFor(el);
@@ -2661,14 +2662,14 @@
                 +   acc('look', 'Внешний вид', inspOpen, fillBody)
                 + '</div>'
                 + '<div class="pd-insp-actions">'
-                +   '<button type="button" class="pd-btn" id="el-front">Наверх</button>'
-                +   '<button type="button" class="pd-btn" id="el-z-up">Выше</button>'
-                +   '<button type="button" class="pd-btn" id="el-z-down">Ниже</button>'
-                +   '<button type="button" class="pd-btn" id="el-lock">'
+                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-front">Наверх</button>'
+                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-z-up">Выше</button>'
+                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-z-down">Ниже</button>'
+                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-lock">'
                 +     (el.locked ? 'Разблок.' : 'Блок.') + '</button>'
-                +   '<button type="button" class="pd-btn" id="el-hide">'
+                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-hide">'
                 +     (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
-                +   '<button type="button" class="pd-btn pd-btn-danger" id="el-del">Удалить</button>'
+                +   '<button type="button" class="aui-button aui-button-compact pd-btn-danger" id="el-del">Удалить</button>'
                 + '</div>';
 
             host.onclick = function (evt) {
