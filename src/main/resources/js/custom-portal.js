@@ -92,8 +92,28 @@
     function paintHtml(html) {
         document.body.classList.add('pf-body', 'cp-simple');
         document.body.classList.remove('cp-artboard');
+        var prevBoard = root.querySelector('.pf-free-board');
+        var keepH = 0;
+        if (prevBoard) {
+            keepH = Math.max(prevBoard.offsetHeight || 0, parseInt(prevBoard.style.minHeight, 10) || 0);
+        }
         clearSoftLoading();
         render(html);
+        var stage = root.querySelector('.pf-stage');
+        var board = root.querySelector('.pf-free-board');
+        if (stage && keepH > 0) {
+            stage.style.setProperty('--pf-route-hold-h', keepH + 'px');
+            stage.classList.add('is-route-hold');
+        }
+        if (board && keepH > 0) {
+            var nextMin = parseInt(board.style.minHeight, 10) || 0;
+            if (keepH > nextMin) {
+                board.style.minHeight = keepH + 'px';
+            }
+        }
+        if (window.scrollTo) {
+            window.scrollTo(0, 0);
+        }
         // Continuous auto-height for every freeform page (forms, lists, dropdowns).
         if (window.PortalForm && window.PortalForm.ensureFreeformAutoFit) {
             window.PortalForm.ensureFreeformAutoFit(document);
@@ -105,6 +125,12 @@
                 window.PortalForm.fitFreeformBoard(document);
             }, 50);
         }
+        setTimeout(function () {
+            if (stage) {
+                stage.classList.remove('is-route-hold');
+                stage.style.removeProperty('--pf-route-hold-h');
+            }
+        }, 450);
     }
 
     function refitPortalBoard() {
@@ -2046,19 +2072,15 @@
     }
 
     function loading(message) {
-        // HTML portal: keep the current card visible to avoid nav flicker.
+        // HTML portal: keep the current card visible to avoid nav flicker / layout jump.
         if (isHtmlPortal() && root.querySelector('.pf-stage')) {
-            var soft = root.querySelector('.pf-soft-load');
+            var soft = document.getElementById('cp-soft-load');
             if (!soft) {
                 soft = document.createElement('div');
+                soft.id = 'cp-soft-load';
                 soft.className = 'pf-soft-load';
                 soft.setAttribute('aria-live', 'polite');
-                var stage = root.querySelector('.pf-stage');
-                if (stage && stage.parentNode) {
-                    stage.parentNode.insertBefore(soft, stage);
-                } else {
-                    root.insertBefore(soft, root.firstChild);
-                }
+                document.body.appendChild(soft);
             }
             soft.textContent = message || 'Загрузка…';
             soft.classList.add('is-on');
@@ -2070,9 +2092,14 @@
     }
 
     function clearSoftLoading() {
-        var soft = root.querySelector('.pf-soft-load');
-        if (soft && soft.parentNode) {
-            soft.parentNode.removeChild(soft);
+        var soft = document.getElementById('cp-soft-load') || root.querySelector('.pf-soft-load');
+        if (soft) {
+            soft.classList.remove('is-on');
+            if (soft.parentNode && soft.id === 'cp-soft-load') {
+                soft.parentNode.removeChild(soft);
+            } else if (soft.parentNode) {
+                soft.parentNode.removeChild(soft);
+            }
         }
     }
 
@@ -7138,6 +7165,11 @@
         go(href);
     });
 
+    if ('scrollRestoration' in history) {
+        try {
+            history.scrollRestoration = 'manual';
+        } catch (eScroll) {}
+    }
     window.addEventListener('hashchange', route);
     // Always refresh branding from REST so designer saves show up after reload.
     loadBranding(function () {

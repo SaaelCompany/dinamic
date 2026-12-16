@@ -53,10 +53,24 @@
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
         var sideOpen = {
-            canvas: true, brand: false, sla: false,
+            canvas: true, brand: false, sla: true,
             portals: true, layers: true, advanced: false
         };
-        var inspOpen = { box: false, text: true, fill: true, extra: false, exact: false };
+        var inspOpen = { box: false, text: true, fill: true, extra: false, exact: false, sla: true };
+        var SLA_VARIANTS = [
+            { v: 'plain', label: 'Одной фразой' },
+            { v: 'portal', label: 'Как в портале' },
+            { v: 'when', label: 'Дата срока' },
+            { v: 'facts', label: 'Осталось и срок' },
+            { v: 'clock', label: 'Часы' },
+            { v: 'traffic', label: 'Светофор' },
+            { v: 'compact', label: 'Компактный' },
+            { v: 'badges', label: 'Плашки' },
+            { v: 'progress', label: 'Полоса' },
+            { v: 'cards', label: 'Подробно' },
+            { v: 'timeline', label: 'Хронология' },
+            { v: 'status-strip', label: 'В одну строку' }
+        ];
         var slaUi = {
             projectKey: '',
             projects: [],
@@ -877,7 +891,10 @@
                 nodes[i].addEventListener('input', onThemeEdit);
                 nodes[i].addEventListener('change', onThemeEdit);
             }
-            bindVisualControls(host, onThemeEdit);
+            bindVisualControls(host, function () {
+                onThemeEdit();
+                onSlaEdit();
+            });
             host.onclick = function (evt) {
                 var tog = evt.target.closest ? evt.target.closest('[data-acc-toggle]') : null;
                 if (tog) {
@@ -912,6 +929,10 @@
                 selectedId = btn.getAttribute('data-select');
                 inspOpen.text = true;
                 inspOpen.fill = true;
+                var picked = findEl(selectedId);
+                if (picked && picked.type === 'slaBlock') {
+                    focusSlaSettings();
+                }
                 renderSide();
                 renderCanvas();
                 renderInspector();
@@ -1002,18 +1023,6 @@
                         + esc(slaUi.error) + '</p>' : '');
             }
             var block = ensureSlaLayoutObj();
-            var variants = [
-                ['plain', 'Одной фразой'], ['portal', 'Как в портале'], ['when', 'Дата срока'],
-                ['facts', 'Осталось и срок'], ['clock', 'Часы'], ['traffic', 'Светофор'],
-                ['compact', 'Компактный список'], ['badges', 'Плашки'], ['progress', 'Полоса'],
-                ['cards', 'Подробно'], ['timeline', 'Хронология'], ['status-strip', 'В одну строку']
-            ];
-            var variantOpts = '';
-            for (i = 0; i < variants.length; i++) {
-                variantOpts += '<option value="' + esc(variants[i][0]) + '"'
-                    + (block.variant === variants[i][0] ? ' selected' : '') + '>'
-                    + esc(variants[i][1]) + '</option>';
-            }
             var zones = [
                 ['in-details', 'В деталях заявки'],
                 ['after-title', 'После заголовка'],
@@ -1030,8 +1039,8 @@
             }
             return ''
                 + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
-                + 'Как в отдельном плагине SLA: вариант, тема, метрики. '
-                + 'Блок на холсте «Карточка заявки» задаёт место; внешний вид — здесь.</p>'
+                + 'Выберите вид отображения SLA — как в отдельном плагине. '
+                + 'Блок на холсте «Карточка заявки» задаёт место.</p>'
                 + field('Проект JSM', '<select class="pd-input" id="pd-sla-project">'
                     + projectOpts + '</select>')
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-enabled"'
@@ -1039,42 +1048,35 @@
                     + '/> Показывать клиентам</label>'
                 + field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
                     + esc(block.title || 'SLA') + '"/>')
-                + field('Как показывать', '<select class="pd-input" id="pd-sla-variant">'
-                    + variantOpts + '</select>')
-                + field('Тема', '<select class="pd-input" id="pd-sla-theme">'
-                    + '<option value="brand"' + (block.theme !== 'jira' ? ' selected' : '')
-                    + '>Цвета портала</option>'
-                    + '<option value="jira"' + (block.theme === 'jira' ? ' selected' : '')
-                    + '>Классика Jira</option></select>')
+                + field('Как показывать',
+                    presetRow('pd-sla-variant', SLA_VARIANTS, block.variant || 'portal')
+                    + '<input type="hidden" id="pd-sla-variant" value="'
+                    + esc(block.variant || 'portal') + '"/>')
+                + segField('Тема', 'pd-sla-theme', [
+                    { v: 'brand', label: 'Портал' },
+                    { v: 'jira', label: 'Jira' }
+                ], block.theme === 'jira' ? 'jira' : 'brand')
                 + field('Зона (если нет блока на холсте)', '<select class="pd-input" id="pd-sla-zone">'
                     + zoneOpts + '</select>')
-                + field('Какое время', '<select class="pd-input" id="pd-sla-timemode">'
-                    + '<option value="remaining"' + (block.timeMode === 'remaining' ? ' selected' : '')
-                    + '>Осталось</option>'
-                    + '<option value="elapsed"' + (block.timeMode === 'elapsed' ? ' selected' : '')
-                    + '>Прошло</option>'
-                    + '<option value="goal"' + (block.timeMode === 'goal' ? ' selected' : '')
-                    + '>Цель</option></select>')
-                + field('Формат времени', '<select class="pd-input" id="pd-sla-timestyle">'
-                    + '<option value="spoken"' + (block.timeStyle === 'spoken' ? ' selected' : '')
-                    + '>Словами</option>'
-                    + '<option value="largest"' + (block.timeStyle === 'largest' ? ' selected' : '')
-                    + '>Крупная единица</option>'
-                    + '<option value="precise"' + (block.timeStyle === 'precise' ? ' selected' : '')
-                    + '>Две единицы</option></select>')
-                + field('Откуда текст', '<select class="pd-input" id="pd-sla-textsource">'
-                    + '<option value="portal"' + (block.textSource !== 'jira' ? ' selected' : '')
-                    + '>Стиль портала</option>'
-                    + '<option value="jira"' + (block.textSource === 'jira' ? ' selected' : '')
-                    + '>Формат Jira</option></select>')
-                + field('Какие SLA', '<select class="pd-input" id="pd-sla-metricmode">'
-                    + '<option value="customer-visible"'
-                    + (block.metricMode === 'customer-visible' ? ' selected' : '')
-                    + '>Отмеченные на портале</option>'
-                    + '<option value="all"' + (block.metricMode === 'all' ? ' selected' : '')
-                    + '>Все SLA проекта</option>'
-                    + '<option value="selected"' + (block.metricMode === 'selected' ? ' selected' : '')
-                    + '>Только выбранные</option></select>')
+                + segField('Какое время', 'pd-sla-timemode', [
+                    { v: 'remaining', label: 'Осталось' },
+                    { v: 'elapsed', label: 'Прошло' },
+                    { v: 'goal', label: 'Цель' }
+                ], block.timeMode || 'remaining')
+                + segField('Формат времени', 'pd-sla-timestyle', [
+                    { v: 'spoken', label: 'Словами' },
+                    { v: 'largest', label: 'Крупно' },
+                    { v: 'precise', label: 'Точно' }
+                ], block.timeStyle || 'precise')
+                + segField('Откуда текст', 'pd-sla-textsource', [
+                    { v: 'portal', label: 'Портал' },
+                    { v: 'jira', label: 'Jira' }
+                ], block.textSource === 'jira' ? 'jira' : 'portal')
+                + segField('Какие SLA', 'pd-sla-metricmode', [
+                    { v: 'customer-visible', label: 'На портале' },
+                    { v: 'all', label: 'Все' },
+                    { v: 'selected', label: 'Выбранные' }
+                ], block.metricMode || 'all')
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-showname"'
                     + (block.showName !== false ? ' checked' : '') + '/> Имена метрик</label>'
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-pause"'
@@ -1100,6 +1102,7 @@
         }
 
         function bindSlaSideControls() {
+            var side = document.getElementById('pd-side');
             var projectEl = document.getElementById('pd-sla-project');
             if (projectEl) {
                 projectEl.addEventListener('change', function () {
@@ -1127,7 +1130,6 @@
                     node.addEventListener('input', onSlaEdit);
                 }
             }
-            var side = document.getElementById('pd-side');
             var slaRanges = side ? side.querySelectorAll('#pd-sla-risk-range, #pd-sla-refresh-range') : [];
             var sri;
             for (sri = 0; sri < slaRanges.length; sri++) {
@@ -1147,6 +1149,18 @@
             }
         }
 
+        function focusSlaSettings() {
+            sideOpen.sla = true;
+            inspOpen.sla = true;
+            if (!slaUi.projects.length && !slaUi.loading) {
+                loadSlaProjects();
+            }
+        }
+
+        function slaControl(pdId) {
+            return document.getElementById(pdId) || document.getElementById(String(pdId || '').replace(/^pd-/, 'el-'));
+        }
+
         function onSlaEdit() {
             if (!slaUi.projectKey) {
                 return;
@@ -1156,15 +1170,15 @@
             if (enabled) slaUi.layout.enabled = !!enabled.checked;
             var title = document.getElementById('pd-sla-title');
             if (title) block.title = title.value || 'SLA';
-            var variant = document.getElementById('pd-sla-variant');
+            var variant = slaControl('pd-sla-variant');
             if (variant) block.variant = variant.value || 'portal';
-            var theme = document.getElementById('pd-sla-theme');
+            var theme = slaControl('pd-sla-theme');
             if (theme) block.theme = theme.value || 'brand';
             var zone = document.getElementById('pd-sla-zone');
             if (zone) block.zone = zone.value || 'in-details';
-            var timeMode = document.getElementById('pd-sla-timemode');
+            var timeMode = slaControl('pd-sla-timemode');
             if (timeMode) block.timeMode = timeMode.value || 'remaining';
-            var timeStyle = document.getElementById('pd-sla-timestyle');
+            var timeStyle = slaControl('pd-sla-timestyle');
             if (timeStyle) block.timeStyle = timeStyle.value || 'precise';
             var textSource = document.getElementById('pd-sla-textsource');
             if (textSource) block.textSource = textSource.value || 'portal';
@@ -1270,12 +1284,14 @@
                     slaUi.dirty = false;
                     slaUi.notice = 'SLA сохранено. Клиенты увидят новый вид на портале.';
                     renderSide();
+                    renderInspector();
                 },
                 function (status, text) {
                     slaUi.saving = false;
                     var body = parseJson(text, {});
                     slaUi.error = (body && body.message) || ('Ошибка сохранения SLA (' + status + ')');
                     renderSide();
+                    renderInspector();
                 });
         }
 
@@ -1631,6 +1647,9 @@
             selectedId = id;
             inspOpen.box = true;
             inspOpen.fill = true;
+            if (el.type === 'slaBlock') {
+                focusSlaSettings();
+            }
             // Locked layers can still be selected (and deleted) — just not dragged.
             if (!el.locked) {
                 var pt = boardPoint(evt);
@@ -1833,6 +1852,39 @@
                     p.gradientAngle != null ? p.gradientAngle : 135, '°');
 
             var extraBody = '';
+            var slaInspBody = '';
+            if (el.type === 'slaBlock') {
+                focusSlaSettings();
+                var slaCfg = ensureSlaLayoutObj();
+                slaInspBody = ''
+                    + '<p class="pd-hint" style="margin:0 0 0.5rem;font-size:11px;color:#64748b">'
+                    + 'Выберите вид отображения. Затем сохраните SLA.</p>'
+                    + field('Как показывать',
+                        presetRow('el-sla-variant', SLA_VARIANTS, slaCfg.variant || 'portal')
+                        + '<input type="hidden" id="el-sla-variant" value="'
+                        + esc(slaCfg.variant || 'portal') + '"/>')
+                    + segField('Тема', 'el-sla-theme', [
+                        { v: 'brand', label: 'Портал' },
+                        { v: 'jira', label: 'Jira' }
+                    ], slaCfg.theme === 'jira' ? 'jira' : 'brand')
+                    + segField('Какое время', 'el-sla-timemode', [
+                        { v: 'remaining', label: 'Осталось' },
+                        { v: 'elapsed', label: 'Прошло' },
+                        { v: 'goal', label: 'Цель' }
+                    ], slaCfg.timeMode || 'remaining')
+                    + segField('Формат', 'el-sla-timestyle', [
+                        { v: 'spoken', label: 'Словами' },
+                        { v: 'largest', label: 'Крупно' },
+                        { v: 'precise', label: 'Точно' }
+                    ], slaCfg.timeStyle || 'precise')
+                    + '<button type="button" class="aui-button aui-button-primary" id="el-sla-save"'
+                    + ' style="width:100%;margin-top:0.45rem">Сохранить вид SLA</button>'
+                    + (slaUi.notice ? '<p class="pd-hint" style="color:#006644">'
+                        + esc(slaUi.notice) + '</p>' : '')
+                    + (slaUi.error ? '<p class="pd-hint" style="color:#de350b">'
+                        + esc(slaUi.error) + '</p>' : '');
+                inspOpen.sla = true;
+            }
             var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
                 || el.type === 'image' || el.type === 'heading' || el.type === 'text'
                 || el.type === 'panel';
@@ -2068,6 +2120,7 @@
                 +   '<div class="pd-insp-type">' + esc(typeLabels[el.type] || el.type) + '</div>'
                 +   '<div class="pd-insp-title">' + esc(el.name || typeLabels[el.type] || el.type) + '</div>'
                 + '</div>'
+                + (slaInspBody ? acc('sla', 'Вид SLA', inspOpen, slaInspBody) : '')
                 + acc('box', 'Блок', inspOpen, boxBody)
                 + acc('text', 'Текст', inspOpen, textBody)
                 + acc('fill', 'Внешний вид', inspOpen, fillBody)
@@ -2084,6 +2137,13 @@
                     var aid = tog.getAttribute('data-acc-toggle');
                     inspOpen[aid] = !inspOpen[aid];
                     renderInspector();
+                    return;
+                }
+                var slaSaveBtn = evt.target.closest ? evt.target.closest('#el-sla-save') : null;
+                if (slaSaveBtn) {
+                    evt.preventDefault();
+                    onSlaEdit();
+                    saveSlaConfig();
                     return;
                 }
                 if (el.type !== 'requestList') {
@@ -2109,12 +2169,23 @@
                 }
             };
 
-            bindVisualControls(host, applyInspector);
+            bindVisualControls(host, function () {
+                if (el.type === 'slaBlock') {
+                    onSlaEdit();
+                    return;
+                }
+                applyInspector();
+            });
 
             var nodes = host.querySelectorAll('input, textarea, select');
             var ni;
             for (ni = 0; ni < nodes.length; ni++) {
                 if (nodes[ni].type === 'file' || nodes[ni].type === 'range' || nodes[ni].type === 'color') continue;
+                if (String(nodes[ni].id || '').indexOf('el-sla-') === 0) {
+                    nodes[ni].addEventListener('change', onSlaEdit);
+                    nodes[ni].addEventListener('input', onSlaEdit);
+                    continue;
+                }
                 nodes[ni].addEventListener('input', applyInspector);
                 nodes[ni].addEventListener('change', applyInspector);
             }
