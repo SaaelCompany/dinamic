@@ -2077,7 +2077,17 @@ html {
 
 .cp-ah-request-grid {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.35rem;
+}
+
+.pf-layer[data-el-type="reqAssets"] .pf-assets-host,
+.pf-layer[data-el-type="reqAssets"] .cp-ah-request,
+.pf-layer[data-el-type="reqAssets"] .cp-ah-request-grid,
+.pf-layer[data-el-type="reqAssets"] .asset-tree-picker-preview {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .pf-assets-host .asset-tree-picker-preview,

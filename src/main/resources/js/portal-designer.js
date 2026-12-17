@@ -3137,19 +3137,14 @@
                 var visualMoved = movedW * contentScale;
                 var desiredX = snapValue(drag.origX + dx);
                 el.w = snapValue(movedW);
-                if (el.type === 'slaBlock') {
-                    // Width stays. The whole banner, including its right edge,
-                    // can slide right until a sliver is still on the card.
+                var maxX;
+                if (visualMoved >= boardLimit - 8) {
                     var keep = Math.min(80, Math.max(40, visualMoved));
-                    el.x = Math.max(0, Math.min(Math.max(0, boardLimit - keep), desiredX));
+                    maxX = Math.max(0, boardLimit - keep);
                 } else {
-                    if (visualMoved > boardLimit) {
-                        movedW = Math.max(40, boardLimit / contentScale);
-                        visualMoved = movedW * contentScale;
-                        el.w = snapValue(movedW);
-                    }
-                    el.x = Math.max(0, Math.min(Math.max(0, boardLimit - visualMoved), desiredX));
+                    maxX = Math.max(0, boardLimit - visualMoved);
                 }
+                el.x = Math.max(0, Math.min(maxX, desiredX));
                 el.y = Math.max(0, snapValue(drag.origY + dy));
             } else {
                 var rdx = dx / contentScale;

@@ -1521,21 +1521,17 @@
                     boxScale = 0.4;
                 }
                 var visualW = w * boxScale;
-                if (el.type !== 'slaBlock' && visualW > board) {
-                    el.w = Math.max(40, board / boxScale);
-                    w = el.w;
-                    visualW = w * boxScale;
-                    changed = true;
-                }
                 if (x < 0) {
                     el.x = 0;
                     x = 0;
                     changed = true;
                 }
-                if (el.type === 'slaBlock') {
-                    var keep = Math.min(80, Math.max(40, visualW || 40));
-                    if (x > board - keep) {
-                        el.x = Math.max(0, board - keep);
+                // Scale shrinks the block toward its own corner. Do not rewrite
+                // the width the user set, and do not pin a full-width block at x=0.
+                if (visualW >= board - 8) {
+                    var keepWide = Math.min(80, Math.max(40, visualW || 40));
+                    if (x > board - keepWide) {
+                        el.x = Math.max(0, board - keepWide);
                         changed = true;
                     }
                 } else if (x + visualW > board) {
@@ -3768,7 +3764,10 @@
         var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
             + Number(el.w || 100) + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
         if (contentScale < 0.999) {
-            box += 'zoom:' + contentScale + ';';
+            // zoom would also scale left/top toward the canvas origin and
+            // stack this block on whatever sits above it. scale() keeps the
+            // corner where the user placed it.
+            box += 'transform:scale(' + contentScale + ');transform-origin:0 0;';
         }
         var layerBg = resolveBackground(props);
         if (layerBg) {
@@ -3792,7 +3791,8 @@
             box += 'opacity:' + layerOpacity + ';';
         }
         return '<div class="pf-layer" data-el-id="' + esc(el.id) + '" data-el-type="' + esc(type)
-            + '" data-auto-height="' + (autoH ? '1' : '0') + '" style="' + box + '">' + inner + '</div>';
+            + '" data-auto-height="' + (autoH ? '1' : '0')
+            + '" data-content-scale="' + contentScale + '" style="' + box + '">' + inner + '</div>';
     }
 
     function contentBottom(els) {
@@ -4037,8 +4037,38 @@
             if (!(designH > 0)) {
                 designH = node.offsetHeight || 0;
             }
+            var boxScale = parseFloat(node.getAttribute('data-content-scale'));
+            if (!(boxScale > 0) || boxScale > 1) {
+                boxScale = 1;
+            }
             var height = node.offsetHeight || 0;
             var width = node.offsetWidth || 0;
+            var scrollH = node.scrollHeight || 0;
+            if (scrollH > height) {
+                height = scrollH;
+            }
+            // Occupied size is the painted size. A scaled block must not keep
+            // the unscaled box, or the next block is pushed too far or covered.
+            height *= boxScale;
+            width *= boxScale;
+            if (node.getBoundingClientRect) {
+                var nodeRect = node.getBoundingClientRect();
+                var boardZoom = 1;
+                if (window.getComputedStyle) {
+                    var parsedZoom = parseFloat(window.getComputedStyle(board).zoom);
+                    if (!isNaN(parsedZoom) && parsedZoom > 0 && parsedZoom <= 1) {
+                        boardZoom = parsedZoom;
+                    }
+                }
+                var paintedW = nodeRect.width / boardZoom;
+                var paintedH = nodeRect.height / boardZoom;
+                if (paintedW > width) {
+                    width = paintedW;
+                }
+                if (paintedH > height) {
+                    height = paintedH;
+                }
+            }
             if (height <= 0 || width <= 0) {
                 continue;
             }
@@ -4046,7 +4076,7 @@
                 node: node,
                 designTop: designTop,
                 designLeft: designLeft,
-                designH: designH,
+                designH: designH * boxScale,
                 height: height,
                 width: width,
                 shift: 0
