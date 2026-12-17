@@ -1364,36 +1364,28 @@
                 + '</div>';
         }
 
-        function visualNumber(label, id, min, max, value, unit, presets) {
-            return field(label,
-                (presets && presets.length ? presetRow(id, presets, value) : '')
-                + sliderInner(id, min, max, value, unit));
-        }
-
-        function presetRow(targetId, items, current) {
-            var html = '<div class="pd-presets pd-presets-soft">';
-            var i;
-            for (i = 0; i < items.length; i++) {
-                var it = items[i];
-                var on = String(current) === String(it.v);
-                html += '<button type="button" class="pd-chip' + (on ? ' is-on' : '') + '"'
-                    + ' data-set-target="' + esc(targetId) + '" data-set-value="' + esc(it.v) + '"'
-                    + (it.range != null ? ' data-set-range="' + esc(it.range) + '"' : '')
-                    + '>' + esc(it.label) + '</button>';
-            }
-            return html + '</div>';
+        function visualNumber(label, id, min, max, value, unit) {
+            return field(label, sliderInner(id, min, max, value, unit));
         }
 
         function segField(label, id, items, current) {
-            var html = '<div class="pd-seg" data-seg="' + esc(id) + '">';
+            var html = '<select class="pd-input" id="' + esc(id) + '">';
             var i;
+            var cur = String(current == null ? '' : current);
+            var found = false;
+            for (i = 0; i < items.length; i++) {
+                if (String(items[i].v) === cur) found = true;
+            }
+            if (!found) {
+                html += '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>';
+            }
             for (i = 0; i < items.length; i++) {
                 var it = items[i];
-                html += '<button type="button" class="' + (String(current) === String(it.v) ? 'is-on' : '') + '"'
-                    + ' data-set-target="' + esc(id) + '" data-set-value="' + esc(it.v) + '">'
-                    + esc(it.label) + '</button>';
+                html += '<option value="' + esc(it.v) + '"'
+                    + (String(it.v) === cur ? ' selected' : '') + '>'
+                    + esc(it.label) + '</option>';
             }
-            return field(label, html + '<input type="hidden" id="' + esc(id) + '" value="' + esc(current) + '"/>');
+            return field(label, html + '</select>');
         }
 
         function colorField(label, id, value, fallback) {
@@ -1408,35 +1400,6 @@
 
         function bindVisualControls(host, onChange) {
             if (!host) return;
-            host.addEventListener('click', function (evt) {
-                var btn = evt.target.closest ? evt.target.closest('[data-set-target]') : null;
-                if (!btn || !host.contains(btn)) return;
-                evt.preventDefault();
-                var targetId = btn.getAttribute('data-set-target');
-                var value = btn.getAttribute('data-set-value');
-                var input = document.getElementById(targetId);
-                var range = document.getElementById(targetId + '-range');
-                var readout = host.querySelector('[data-for="' + targetId + '"]');
-                if (input) input.value = value;
-                if (range) {
-                    var rv = btn.getAttribute('data-set-range');
-                    range.value = rv != null ? rv : String(Math.min(Number(range.max), Number(value) || 0));
-                }
-                if (readout) {
-                    readout.textContent = value + (readout.getAttribute('data-unit') || '');
-                }
-                var group = btn.parentNode;
-                if (group) {
-                    var chips = group.querySelectorAll('[data-set-target="' + targetId + '"]');
-                    var i;
-                    for (i = 0; i < chips.length; i++) {
-                        if (chips[i].classList) {
-                            chips[i].classList.toggle('is-on', chips[i] === btn);
-                        }
-                    }
-                }
-                if (onChange) onChange();
-            });
             var ranges = host.querySelectorAll('.pd-range');
             var ri;
             for (ri = 0; ri < ranges.length; ri++) {
@@ -1488,13 +1451,7 @@
             var boardBg = layout.boardBackground || portal.cardBg || '#ffffff';
             return ''
                 + field('Ширина холста',
-                    presetRow('pf-board-w', [
-                        { v: 720, label: '720' },
-                        { v: 960, label: '960' },
-                        { v: 1200, label: '1200' },
-                        { v: 1440, label: '1440' }
-                    ], boardW)
-                    + '<div class="pd-inline-px">'
+                    '<div class="pd-inline-px">'
                     +   '<input class="pd-input" type="number" id="pf-board-w" min="480" max="2400" step="10" value="'
                     +     esc(boardW) + '"/>'
                     +   '<span class="pd-px-unit">px</span>'
@@ -3601,14 +3558,12 @@
                     ]);
             var shapeBody = ''
                 + sliderField('Отступ внутри', 'el-pad', 0, 40, padVal, 'px')
-                + field('Стекло',
-                    presetRow('el-glass', [
-                        { v: 'off', label: 'Выкл' },
-                        { v: 'soft', label: 'Мягкое' },
-                        { v: 'strong', label: 'Сильное' }
-                    ], p.glassPreset || 'off')
-                    + '<input type="hidden" id="el-glass" value="' + esc(p.glassPreset || 'off') + '"/>'
-                    + '<input type="hidden" id="el-blur" value="' + esc(p.blur != null ? p.blur : 0) + '"/>');
+                + segField('Стекло', 'el-glass', [
+                    { v: 'off', label: 'Выкл' },
+                    { v: 'soft', label: 'Мягкое' },
+                    { v: 'strong', label: 'Сильное' }
+                ], p.glassPreset || 'off')
+                + '<input type="hidden" id="el-blur" value="' + esc(p.blur != null ? p.blur : 0) + '"/>';
             var fillBody = ''
                 + colorField('Фон', 'el-bg', bgVal || bgColorVal, bgColorVal)
                 + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
@@ -3631,14 +3586,12 @@
                 ])
                 + colorField('Цвет обводки', 'el-bc', borderParts.color || '#e2e8f0', '#e2e8f0')
                 + '<input type="hidden" id="el-bs" value="' + esc(borderParts.style || 'solid') + '"/>'
-                + field('Тень',
-                    presetRow('el-shadow', [
-                        { v: '', label: 'Нет' },
-                        { v: '0 4px 12px rgba(15,23,42,.08)', label: 'Лёгкая' },
-                        { v: '0 8px 16px rgba(15,23,42,.12)', label: 'Средняя' },
-                        { v: '0 12px 24px rgba(15,23,42,.16)', label: 'Сильная' }
-                    ], p.boxShadow || '')
-                    + '<input type="hidden" id="el-shadow" value="' + esc(p.boxShadow || '') + '"/>');
+                + segField('Тень', 'el-shadow', [
+                    { v: '', label: 'Нет' },
+                    { v: '0 4px 12px rgba(15,23,42,.08)', label: 'Лёгкая' },
+                    { v: '0 8px 16px rgba(15,23,42,.12)', label: 'Средняя' },
+                    { v: '0 12px 24px rgba(15,23,42,.16)', label: 'Сильная' }
+                ], p.boxShadow || '');
 
             var extraBody = '';
             var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
