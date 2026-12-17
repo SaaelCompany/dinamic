@@ -1510,9 +1510,21 @@
                 }
                 var w = Number(el.w || 0);
                 var x = Number(el.x || 0);
-                if (w > board) {
-                    el.w = board;
-                    w = board;
+                var boxScale = 1;
+                if (el.props && el.props.contentScale != null && el.props.contentScale !== '') {
+                    boxScale = Number(el.props.contentScale);
+                }
+                if (isNaN(boxScale) || boxScale <= 0 || boxScale > 1) {
+                    boxScale = 1;
+                }
+                if (boxScale < 0.4) {
+                    boxScale = 0.4;
+                }
+                var visualW = w * boxScale;
+                if (visualW > board) {
+                    el.w = Math.max(40, board / boxScale);
+                    w = el.w;
+                    visualW = w * boxScale;
                     changed = true;
                 }
                 if (x < 0) {
@@ -1520,8 +1532,8 @@
                     x = 0;
                     changed = true;
                 }
-                if (x + w > board) {
-                    el.x = Math.max(0, board - w);
+                if (x + visualW > board) {
+                    el.x = Math.max(0, board - visualW);
                     changed = true;
                 }
             }
