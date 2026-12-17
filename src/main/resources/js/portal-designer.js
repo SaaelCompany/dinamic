@@ -1615,8 +1615,7 @@
                     block.riskPercent != null ? block.riskPercent : 20, '%')
                 + sliderField('Обновление, сек', 'pd-sla-refresh', 15, 300,
                     block.refreshSeconds != null ? block.refreshSeconds : 60, 'с')
-                + '<button type="button" class="aui-button aui-button-primary" id="pd-sla-save"'
-                + ' style="width:100%;margin-top:0.55rem">Сохранить SLA</button>'
+                + '<p class="pd-hint">Сохраняется вместе с макетом, кнопкой «Сохранить».</p>'
                 + (slaUi.notice ? '<p class="pd-hint" style="color:#006644">'
                     + esc(slaUi.notice) + '</p>' : '')
                 + (slaUi.error ? '<p class="pd-hint" style="color:#de350b">'
@@ -1740,6 +1739,7 @@
                 slaUi.layout = body.layout || body;
                 slaUi.catalog = body.catalog || [];
                 slaUi.dirty = false;
+                slaUi.ready = true;
                 ensureSlaLayoutObj();
                 renderInspector();
             }, function (status) {
@@ -1757,11 +1757,16 @@
             });
         }
 
-        function saveSlaConfig() {
+        function saveSlaConfig(done) {
             if (!slaUi.layout || slaUi.saving) {
+                if (done) {
+                    done(!slaUi.saving, slaUi.saving ? 'SLA уже сохраняется' : '');
+                }
                 return;
             }
-            onSlaEdit();
+            if (document.getElementById('pd-sla-enabled') || document.getElementById('pd-sla-title')) {
+                onSlaEdit();
+            }
             slaUi.saving = true;
             slaUi.notice = '';
             slaUi.error = '';
@@ -1775,16 +1780,20 @@
                         slaUi.layout = body.layout;
                     }
                     slaUi.dirty = false;
-                    slaUi.notice = 'SLA сохранено для всех проектов.';
-                    renderSide();
-                    renderInspector();
+                    slaUi.ready = true;
+                    slaUi.notice = '';
+                    if (done) {
+                        done(true);
+                    }
                 },
                 function (status, text) {
                     slaUi.saving = false;
                     var body = parseJson(text, {});
-                    slaUi.error = (body && body.message) || ('Ошибка сохранения SLA (' + status + ')');
-                    renderSide();
-                    renderInspector();
+                    var message = (body && body.message) || ('Ошибка сохранения SLA (' + status + ')');
+                    slaUi.error = message;
+                    if (done) {
+                        done(false, message);
+                    }
                 });
         }
 
@@ -2547,12 +2556,6 @@
                     evt.preventDefault();
                     movePortalOrder(moveBtn.getAttribute('data-portal-id'),
                         Number(moveBtn.getAttribute('data-portal-move')) || 0);
-                    return;
-                }
-                var slaSave = evt.target.closest ? evt.target.closest('#pd-sla-save') : null;
-                if (slaSave) {
-                    evt.preventDefault();
-                    saveSlaConfig();
                 }
             };
             bindPortalPropControls(host);
@@ -3884,9 +3887,11 @@
             branding.portalLayout = 'html-portal';
             branding.customCss = portal.customCss || '';
 
-            var pending = 2;
+            var includeSla = !!(slaUi.ready && slaUi.layout);
+            var pending = includeSla ? 3 : 2;
             var okLayout = false;
             var okBrand = false;
+            var okSla = !includeSla;
             var errMsg = '';
             var savedWidth = layout.artboardWidth;
             function doneOne() {
@@ -3895,14 +3900,24 @@
                     return;
                 }
                 saving = false;
-                if (okLayout) {
+                if (okLayout && okBrand && okSla) {
                     dirty = false;
-                    setStatus(okBrand
-                        ? ('Сохранено (холст ' + savedWidth + 'px). Откройте портал (F5).')
-                        : 'Макет сохранён; бренд: ' + (errMsg || 'ошибка'));
+                    setStatus('Сохранено (холст ' + savedWidth + 'px). Откройте портал (F5).');
+                } else if (okLayout) {
+                    dirty = false;
+                    setStatus('Макет сохранён. ' + (errMsg || 'Часть настроек не записалась.'));
                 } else {
                     setStatus(errMsg || 'Ошибка сохранения');
                 }
+            }
+            if (includeSla) {
+                saveSlaConfig(function (ok, message) {
+                    okSla = !!ok;
+                    if (!ok && message) {
+                        errMsg = (errMsg ? errMsg + '; ' : '') + message;
+                    }
+                    doneOne();
+                });
             }
             sendJson('PUT', api('/rest/dynamic-fields/1.0/portal-layout'), layout, function (text) {
                 var saved = parseJson(text, null);

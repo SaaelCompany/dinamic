@@ -2318,8 +2318,8 @@
                         +       '<span class="cp-person-role">Наблюдатель</span></div></div>'
                         + '</div>'
                         + '<div class="cp-participant-add">'
-                        +   '<label class="cp-participant-add-label">Добавить участника</label>'
-                        +   '<input disabled placeholder="Начните вводить имя…"/>'
+                        +   '<input class="cp-picker-input" disabled'
+                        +     ' placeholder="Добавить участника" aria-label="Добавить участника"/>'
                         + '</div></section>')
                     : '')
                 +   '</div>'
