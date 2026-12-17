@@ -3653,28 +3653,44 @@
                 if (isNaN(base) || base < 0) {
                     base = 0;
                 }
-                var prevMin = board.style.minHeight;
-                // Measure against the designed height. A min-height left over
-                // from the expanded asset card would otherwise pin the board.
-                muteFitWrites();
-                board.style.minHeight = (base > 0 ? base : 0) + 'px';
+                // Measure the layers as they are. Dropping min-height to the
+                // design size first clamps the document scroll to the top,
+                // and restoring the height does not bring the scroll back.
                 var max = boardContentBottom(board);
                 if (max <= 0) {
-                    board.style.minHeight = prevMin;
                     continue;
                 }
                 var need = Math.ceil(max + 48);
                 if (need < base) {
                     need = base;
                 }
-                var cur = parseInt(prevMin, 10) || 0;
-                if (Math.abs(need - cur) > 1) {
-                    if ((need + 'px') !== board.style.minHeight) {
-                        muteFitWrites();
+                var cur = parseInt(board.style.minHeight, 10) || 0;
+                if (Math.abs(need - cur) <= 1) {
+                    continue;
+                }
+                var scrollX = window.pageXOffset || document.documentElement.scrollLeft || 0;
+                var scrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+                var scroller = board.parentElement;
+                var scrollerX = 0;
+                var scrollerY = 0;
+                while (scroller && scroller !== document.body
+                        && scroller !== document.documentElement) {
+                    if (scroller.scrollHeight > scroller.clientHeight + 8) {
+                        scrollerX = scroller.scrollLeft || 0;
+                        scrollerY = scroller.scrollTop || 0;
+                        break;
                     }
-                    board.style.minHeight = need + 'px';
-                } else if (board.style.minHeight !== prevMin) {
-                    board.style.minHeight = prevMin;
+                    scroller = scroller.parentElement;
+                }
+                muteFitWrites();
+                board.style.minHeight = need + 'px';
+                var nowY = window.pageYOffset || document.documentElement.scrollTop || 0;
+                if (scrollY > 80 && nowY + 40 < scrollY && window.scrollTo) {
+                    window.scrollTo(scrollX, scrollY);
+                }
+                if (scroller && scrollerY > 40 && (scroller.scrollTop || 0) + 40 < scrollerY) {
+                    scroller.scrollLeft = scrollerX;
+                    scroller.scrollTop = scrollerY;
                 }
             }
         } finally {
