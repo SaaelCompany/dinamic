@@ -6934,6 +6934,7 @@
                                 +   ' data-attach-style="' + escapeHtml(attachStyle) + '">'
                                 +   (attachStyle === 'toolbar'
                                     ? ('<div class="cp-comment-composer">'
+                                        + '<h3 class="cp-comment-composer-title">Добавить комментарий</h3>'
                                         + '<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
                                         + '<textarea id="cp-comment" name="body" rows="3"'
                                         + ' placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'

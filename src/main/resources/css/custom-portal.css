@@ -717,14 +717,19 @@ body.cp-body header[data-test-id="customer-portal-header"] {
     color: var(--cp-ink, #102A33);
 }
 
-.psla-theme-brand .psla-state-running .psla-time,
-.psla-theme-brand .psla-time.psla-state-running,
-.psla-theme-brand .psla-state-met .psla-time,
+.psla-theme-brand .psla-state-running .psla-time:not(.psla-banner-time),
+.psla-theme-brand .psla-time.psla-state-running:not(.psla-banner-time),
+.psla-theme-brand .psla-state-met .psla-time:not(.psla-banner-time),
 .psla-theme-brand .psla-fill.psla-state-running,
 .psla-theme-brand .psla-fill.psla-state-met,
 .psla-theme-brand .psla-dot.psla-state-running,
 .psla-theme-brand .psla-dot.psla-state-met {
     color: var(--cp-accent, #1FA7A0);
+}
+
+.psla-theme-brand .psla-banner .psla-banner-time,
+.psla-theme-brand .psla-banner .psla-time {
+    color: #172b4d !important;
 }
 
 .psla-theme-brand .psla-fill.psla-state-running,

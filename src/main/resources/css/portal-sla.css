@@ -34,7 +34,7 @@
     max-width: none;
 }
 
-/* Banner SLA — horizontal card like the ApexTech mockup */
+/* Banner SLA — ApexTech mockup: soft icon + soft status pill */
 .psla-banner-list {
     display: grid;
     gap: 0.65rem;
@@ -42,43 +42,47 @@
 
 .psla-banner {
     display: grid;
-    grid-template-columns: minmax(12rem, 1.1fr) minmax(0, 1.4fr) auto;
+    grid-template-columns: minmax(11.5rem, 0.95fr) minmax(0, 1.55fr) auto;
     align-items: center;
-    gap: 0.85rem 1.15rem;
-    padding: 0.95rem 1.15rem;
-    border: 1px solid var(--psla-card-border, #E2E8F0);
-    border-radius: var(--psla-card-radius, 12px);
-    background: var(--psla-card-bg, #FFFFFF);
+    gap: 0;
+    padding: 0.85rem 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: var(--psla-card-radius, 10px);
+    background: #ffffff;
     box-sizing: border-box;
+    box-shadow: none;
 }
 
 .psla-banner-brand {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.7rem;
     min-width: 0;
+    padding-right: 1rem;
 }
 
 .psla-banner-ico {
     display: inline-grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     flex: 0 0 auto;
-    background: #2563eb;
-    color: #fff;
+    background: #deebff;
+    color: #0747a6;
 }
 
 .psla-banner-ico .psla-icon {
-    width: 22px;
-    height: 22px;
-    color: #fff;
+    width: 20px;
+    height: 20px;
+    color: #0747a6;
 }
 
 .psla-banner-ico .psla-icon svg {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    fill: none;
 }
 
 .psla-banner-brand-copy {
@@ -86,121 +90,162 @@
 }
 
 .psla-banner-title {
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 700;
-    color: #0f172a;
-    line-height: 1.25;
+    color: #172b4d;
+    line-height: 1.2;
 }
 
 .psla-banner-lead {
-    margin-top: 0.15rem;
-    font-size: 0.82rem;
-    color: #94a3b8;
+    margin-top: 0.12rem;
+    font-size: 0.8rem;
+    color: #6b778c;
     line-height: 1.35;
 }
 
 .psla-banner-mid {
     min-width: 0;
-    padding-left: 1rem;
-    border-left: 1px solid var(--psla-card-border, #E2E8F0);
+    padding: 0.15rem 1.15rem;
+    border-left: 1px solid #e5e7eb;
 }
 
 .psla-banner-metric {
-    margin: 0 0 0.2rem;
-    font-size: 0.72rem;
+    margin: 0 0 0.15rem;
+    font-size: 0.68rem;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: #6b778c;
 }
 
 .psla-banner-time {
     display: block;
-    font-size: 1.35rem;
+    font-size: 1.28rem;
     font-weight: 700;
     line-height: 1.25;
-    color: #0f172a;
+    color: #172b4d;
     font-variant-numeric: tabular-nums;
 }
 
 .psla-banner-hint {
-    margin-top: 0.2rem;
-    font-size: 0.82rem;
-    color: #94a3b8;
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+    color: #6b778c;
 }
 
 .psla-banner-side {
     display: flex;
     justify-content: flex-end;
     align-items: center;
+    padding-left: 0.75rem;
 }
 
 .psla-banner-badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.85rem 0.4rem 0.55rem;
+    gap: 0.45rem;
+    padding: 0.38rem 0.8rem 0.38rem 0.4rem;
     border-radius: 999px;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 600;
     white-space: nowrap;
-    background: #16a34a;
-    color: #fff;
+    background: #e3fcef;
+    color: #006644;
+    border: 0;
 }
 
 .psla-banner-badge .psla-icon {
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.22);
+    background: #36b37e;
     color: #fff;
     display: inline-grid;
     place-items: center;
+    flex: 0 0 auto;
 }
 
 .psla-banner-badge .psla-icon svg {
-    width: 12px;
-    height: 12px;
+    width: 11px;
+    height: 11px;
+    stroke: #fff;
+    fill: none;
 }
 
 .psla-banner.psla-state-at_risk .psla-banner-badge,
 .psla-banner-badge.psla-state-at_risk {
-    background: #d97706;
+    background: #FFFAE6;
+    color: #974F0C;
+}
+
+.psla-banner.psla-state-at_risk .psla-banner-badge .psla-icon,
+.psla-banner-badge.psla-state-at_risk .psla-icon {
+    background: #FFAB00;
+    color: #fff;
 }
 
 .psla-banner.psla-state-breached .psla-banner-badge,
 .psla-banner.psla-state-missed .psla-banner-badge,
 .psla-banner-badge.psla-state-breached,
 .psla-banner-badge.psla-state-missed {
-    background: #dc2626;
+    background: #FFEBE6;
+    color: #BF2600;
+}
+
+.psla-banner.psla-state-breached .psla-banner-badge .psla-icon,
+.psla-banner.psla-state-missed .psla-banner-badge .psla-icon,
+.psla-banner-badge.psla-state-breached .psla-icon,
+.psla-banner-badge.psla-state-missed .psla-icon {
+    background: #DE350B;
+    color: #fff;
 }
 
 .psla-banner.psla-state-paused .psla-banner-badge,
 .psla-banner-badge.psla-state-paused,
 .psla-banner.psla-state-inactive .psla-banner-badge,
 .psla-banner-badge.psla-state-inactive {
-    background: #64748b;
+    background: #F4F5F7;
+    color: #42526E;
+}
+
+.psla-banner.psla-state-paused .psla-banner-badge .psla-icon,
+.psla-banner-badge.psla-state-paused .psla-icon,
+.psla-banner.psla-state-inactive .psla-banner-badge .psla-icon,
+.psla-banner-badge.psla-state-inactive .psla-icon {
+    background: #6B778C;
+    color: #fff;
 }
 
 .psla-banner.psla-state-running .psla-banner-time,
 .psla-banner.psla-state-met .psla-banner-time {
-    color: #0f172a;
+    color: #172b4d;
+}
+
+/* Banner should ignore brand theme overrides that paint times green */
+.psla-theme-brand .psla-banner .psla-banner-time,
+.psla-theme-brand .psla-banner .psla-time {
+    color: #172b4d !important;
 }
 
 @media (max-width: 720px) {
     .psla-banner {
         grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .psla-banner-brand {
+        padding-right: 0;
     }
 
     .psla-banner-mid {
-        padding-left: 0;
+        padding: 0.75rem 0 0;
         border-left: 0;
-        padding-top: 0.65rem;
-        border-top: 1px solid var(--psla-card-border, #E2E8F0);
+        border-top: 1px solid #e5e7eb;
     }
 
     .psla-banner-side {
         justify-content: flex-start;
+        padding-left: 0;
     }
 }
 

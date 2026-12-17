@@ -989,7 +989,7 @@
 
             var mid = el("div", "psla-banner-mid");
             if (block.showName !== false && metric.name) {
-                mid.appendChild(el("div", "psla-banner-metric", metric.name));
+                mid.appendChild(el("div", "psla-banner-metric", String(metric.name).toUpperCase()));
             }
             mid.appendChild(bannerTimeNode(metric, block, model, described));
             mid.appendChild(el("div", "psla-banner-hint",

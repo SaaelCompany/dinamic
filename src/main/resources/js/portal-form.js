@@ -1851,6 +1851,15 @@
             + '<path d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 01-7.78-7.78l9.19-9.19a3.5 3.5 0 014.95 4.95l-9.2 9.19a1.5 1.5 0 01-2.12-2.12l8.49-8.48"/></svg>';
     }
 
+    function emojiIconHtml() {
+        return '<svg class="cp-tool-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"'
+            + ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            + '<circle cx="12" cy="12" r="9"></circle>'
+            + '<path d="M8 14s1.5 2 4 2 4-2 4-2"></path>'
+            + '<line x1="9" y1="9" x2="9.01" y2="9"></line>'
+            + '<line x1="15" y1="9" x2="15.01" y2="9"></line></svg>';
+    }
+
     function sendPlaneIconHtml() {
         return '<svg class="pf-btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
             + '<path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L15 12 3.5 13.8z"/></svg>';
@@ -1920,6 +1929,7 @@
         var live = !!opts.live;
         var inputId = opts.inputId || 'cp-comment-files';
         var disabled = live ? '' : ' disabled';
+        var showEmoji = props.showEmoji !== false;
         return ''
             + '<div class="cp-comment-toolbar">'
             +   '<div class="cp-comment-tools">'
@@ -1929,6 +1939,10 @@
             +       paperclipIconHtml()
             +       '<span class="cp-sr-only">Вложение</span>'
             +     '</label>'
+            +     (showEmoji
+                ? ('<button type="button" class="cp-tool-btn" title="Эмодзи" disabled'
+                    + ' aria-label="Эмодзи">' + emojiIconHtml() + '</button>')
+                : '')
             +   '</div>'
             +   '<div class="cp-comment-toolbar-right">'
             +     '<div class="cp-attach-names" data-attach-names hidden></div>'
@@ -2111,11 +2125,11 @@
                 +       '<span class="psla-icon psla-icon-clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>'
                 +       '<div class="psla-banner-brand-copy"><div class="psla-banner-title">SLA</div>'
                 +         '<div class="psla-banner-lead">Соглашение об уровне услуг</div></div></div>'
-                +     '<div class="psla-banner-mid"><div class="psla-banner-metric">Time to resolution</div>'
+                +     '<div class="psla-banner-mid"><div class="psla-banner-metric">TIME TO RESOLUTION</div>'
                 +       '<span class="psla-time psla-banner-time">2 дн. 14 ч. 33 мин.</span>'
                 +       '<div class="psla-banner-hint">Оставшееся время</div></div>'
                 +     '<div class="psla-banner-side"><span class="psla-banner-badge psla-state-running">'
-                +       '<span class="psla-icon psla-icon-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>'
+                +       '<span class="psla-icon psla-icon-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></span>'
                 +       'В пределах SLA</span></div>'
                 +   '</div></div></div></div>';
         }
@@ -2148,12 +2162,24 @@
             + 'Пример вида «' + esc(previewBlock.variant) + '»: на портале — только метрики этой заявки.</p>';
         if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
             var mount = document.createElement('div');
+            var metrics = sampleSlaMetrics();
+            // Banner mockup is a single horizontal card — preview the resolution metric.
+            if (previewBlock.variant === 'banner' && metrics.length > 1) {
+                var bi;
+                var bannerMetrics = [];
+                for (bi = 0; bi < metrics.length; bi++) {
+                    if (metrics[bi].id === 'time-to-resolution') {
+                        bannerMetrics.push(metrics[bi]);
+                    }
+                }
+                metrics = bannerMetrics.length ? bannerMetrics : [metrics[metrics.length - 1]];
+            }
             var model = {
                 enabled: true,
                 locale: 'ru',
-                hoursPerDay: 8,
-                daysPerWeek: 5,
-                metrics: sampleSlaMetrics()
+                hoursPerDay: previewBlock.variant === 'banner' ? 24 : 8,
+                daysPerWeek: previewBlock.variant === 'banner' ? 7 : 5,
+                metrics: metrics
             };
             // Canvas already has its own chrome — embed without a second "SLA" title.
             var ok = window.PortalSlaRender.render(mount, previewBlock, model, {
@@ -2303,6 +2329,7 @@
         if (attachStyle === 'toolbar') {
             composer = ''
                 + '<div class="cp-comment-composer">'
+                +   '<h3 class="cp-comment-composer-title">Добавить комментарий</h3>'
                 +   '<textarea rows="3" disabled placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'
                 +   commentAttachToolbarHtml(previewProps, { live: false, inputId: 'pd-comment-files' })
                 + '</div>';
