@@ -1881,6 +1881,17 @@
             return slaUi.layout.blocks[0];
         }
 
+        function slaVariantSelect(current) {
+            var html = '<select class="pd-input" id="pd-sla-variant">';
+            var i;
+            for (i = 0; i < SLA_VARIANTS.length; i++) {
+                html += '<option value="' + esc(SLA_VARIANTS[i].v) + '"'
+                    + (SLA_VARIANTS[i].v === current ? ' selected' : '') + '>'
+                    + esc(SLA_VARIANTS[i].label) + '</option>';
+            }
+            return html + '</select>';
+        }
+
         function bannerOrderIds(block) {
             var raw = String((block && block.bannerOrder) || 'brand,time,badge').split(',');
             var known = { brand: 1, time: 1, badge: 1 };
@@ -1970,10 +1981,7 @@
                     : field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
                         + esc(block.title || 'SLA') + '"/>'))
                 + bannerLayoutFields(block)
-                + field('Как показывать',
-                    presetRow('pd-sla-variant', SLA_VARIANTS, block.variant || 'banner')
-                    + '<input type="hidden" id="pd-sla-variant" value="'
-                    + esc(block.variant || 'banner') + '"/>')
+                + field('Как показывать', slaVariantSelect(block.variant || 'banner'))
                 + segField('Тема', 'pd-sla-theme', [
                     { v: 'brand', label: 'Портал' },
                     { v: 'jira', label: 'Jira' }
@@ -2167,8 +2175,64 @@
             slaUi.dirty = true;
             slaUi.notice = '';
             slaUi.error = '';
+            writeSlaLook(block);
             if (pageId === 'request') {
                 renderCanvas();
+            } else {
+                scheduleLivePortal(false);
+            }
+        }
+
+        function writeSlaLook(block) {
+            if (!layout || !layout.pages || !block) {
+                return;
+            }
+            var name;
+            var changed = false;
+            for (name in layout.pages) {
+                if (!Object.prototype.hasOwnProperty.call(layout.pages, name)) {
+                    continue;
+                }
+                var page = layout.pages[name];
+                var els = page && page.elements;
+                if (!els) {
+                    continue;
+                }
+                var i;
+                for (i = 0; i < els.length; i++) {
+                    if (!els[i] || els[i].type !== 'slaBlock') {
+                        continue;
+                    }
+                    els[i].props = els[i].props || {};
+                    var p = els[i].props;
+                    p.variant = block.variant || 'banner';
+                    p.slaTheme = block.theme || 'brand';
+                    p.bannerOrder = block.bannerOrder || '';
+                    p.bannerSplit = !!block.bannerSplit;
+                    p.showBannerBrand = block.showBannerBrand !== false;
+                    p.showBannerTime = block.showBannerTime !== false;
+                    p.showBannerBadge = block.showBannerBadge !== false;
+                    p.showName = block.showName !== false;
+                    p.showPauseIcon = block.showPauseIcon !== false;
+                    p.showBreachTime = block.showBreachTime !== false;
+                    p.collapsed = !!block.collapsed;
+                    p.hideWhenEmpty = block.hideWhenEmpty !== false;
+                    p.showInList = !!block.showInList;
+                    p.timeMode = block.timeMode || 'remaining';
+                    p.timeStyle = block.timeStyle || 'precise';
+                    p.textSource = block.textSource || 'portal';
+                    p.metricMode = block.metricMode || 'all';
+                    if (block.riskPercent != null) {
+                        p.riskPercent = block.riskPercent;
+                    }
+                    if (block.title) {
+                        p.slaTitle = block.title;
+                    }
+                    changed = true;
+                }
+            }
+            if (changed) {
+                dirty = true;
             }
         }
 
@@ -3527,12 +3591,7 @@
             if (isNaN(contentScalePct)) contentScalePct = 100;
             if (contentScalePct < 40) contentScalePct = 40;
             if (contentScalePct > 100) contentScalePct = 100;
-            var contentScaleControl = visualNumber('Масштаб блока', 'el-content-scale', 40, 100, contentScalePct, '%', [
-                { v: 100, label: '100%' },
-                { v: 80, label: '80%' },
-                { v: 70, label: '70%' },
-                { v: 50, label: '50%' }
-            ]);
+            var contentScaleControl = sliderField('Масштаб блока', 'el-content-scale', 40, 100, contentScalePct, '%');
             var radiusControl = visualNumber(isBtn ? 'Скругление кнопки' : 'Скругление блока', 'el-radius', 0, 48, radiusVal, 'px', [
                         { v: 0, label: 'Прямой', range: 0 },
                         { v: 8, label: 'Мягкий', range: 8 },

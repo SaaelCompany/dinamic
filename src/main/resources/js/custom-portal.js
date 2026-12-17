@@ -1490,6 +1490,94 @@
         return !!(window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function');
     }
 
+    function slaLookProps() {
+        if (!layoutDoc || !layoutDoc.pages) {
+            return null;
+        }
+        var name;
+        for (name in layoutDoc.pages) {
+            if (!Object.prototype.hasOwnProperty.call(layoutDoc.pages, name)) {
+                continue;
+            }
+            var page = layoutDoc.pages[name];
+            var els = page && page.elements;
+            if (!els) {
+                continue;
+            }
+            var i;
+            for (i = 0; i < els.length; i++) {
+                if (els[i] && els[i].type === 'slaBlock' && !els[i].hidden && els[i].props) {
+                    return els[i].props;
+                }
+            }
+        }
+        return null;
+    }
+
+    function withSlaLook(block) {
+        var props = slaLookProps();
+        if (!block || !props || !props.variant) {
+            return block;
+        }
+        var copy = cloneSlaBlock(block);
+        copy.variant = props.variant;
+        if (props.slaTheme) {
+            copy.theme = props.slaTheme;
+        }
+        if (props.bannerOrder) {
+            copy.bannerOrder = props.bannerOrder;
+        }
+        if (props.bannerSplit != null) {
+            copy.bannerSplit = !!props.bannerSplit;
+        }
+        if (props.showBannerBrand != null) {
+            copy.showBannerBrand = props.showBannerBrand !== false;
+        }
+        if (props.showBannerTime != null) {
+            copy.showBannerTime = props.showBannerTime !== false;
+        }
+        if (props.showBannerBadge != null) {
+            copy.showBannerBadge = props.showBannerBadge !== false;
+        }
+        if (props.showName != null) {
+            copy.showName = props.showName !== false;
+        }
+        if (props.showPauseIcon != null) {
+            copy.showPauseIcon = props.showPauseIcon !== false;
+        }
+        if (props.showBreachTime != null) {
+            copy.showBreachTime = props.showBreachTime !== false;
+        }
+        if (props.collapsed != null) {
+            copy.collapsed = !!props.collapsed;
+        }
+        if (props.hideWhenEmpty != null) {
+            copy.hideWhenEmpty = props.hideWhenEmpty !== false;
+        }
+        if (props.showInList != null) {
+            copy.showInList = !!props.showInList;
+        }
+        if (props.timeMode) {
+            copy.timeMode = props.timeMode;
+        }
+        if (props.timeStyle) {
+            copy.timeStyle = props.timeStyle;
+        }
+        if (props.textSource) {
+            copy.textSource = props.textSource;
+        }
+        if (props.metricMode) {
+            copy.metricMode = props.metricMode;
+        }
+        if (props.riskPercent != null && props.riskPercent !== '') {
+            copy.riskPercent = props.riskPercent;
+        }
+        if (props.slaTitle) {
+            copy.title = props.slaTitle;
+        }
+        return copy;
+    }
+
     function slaBlockTheme(block) {
         return (block && block.theme === 'jira') ? 'jira' : 'brand';
     }
@@ -1543,7 +1631,7 @@
         var i;
         clear(host);
         for (i = 0; i < blocks.length; i++) {
-            var block = blocks[i];
+            var block = withSlaLook(blocks[i]);
             // Detail card skips list-only; list respects showInList.
             if (!dense && block.zone === 'my-requests') {
                 continue;
@@ -1562,9 +1650,9 @@
                 });
             } else if (block.zone === 'in-details' || host.getAttribute('data-cp-sla-slot') === 'canvas') {
                 // Hide empty metric slots so projects without "time to resolution"
-                // do not show blank SLA cards.
+                // do not show blank SLA cards. Collapsed follows the checkbox.
                 renderBlock = cloneSlaBlock(block, {
-                    collapsed: false,
+                    collapsed: !!block.collapsed,
                     hideWhenEmpty: block.hideWhenEmpty !== false
                 });
             }
@@ -1590,7 +1678,7 @@
         }
         var hasContent = !!host.firstChild;
         if (!hasContent && model.metrics && model.metrics.length && blocks.length) {
-            var fallback = cloneSlaBlock(blocks[0], {
+            var fallback = cloneSlaBlock(withSlaLook(blocks[0]), {
                 collapsed: false,
                 hideWhenEmpty: false,
                 metricMode: 'all',

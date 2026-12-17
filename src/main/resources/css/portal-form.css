@@ -2591,15 +2591,47 @@ html {
 .pf-preview-sla .psla-clock-item,
 .pf-preview-sla .psla-traffic-item {
     padding: 0.65rem 0.75rem;
-    border: 1px solid #dfe1e6;
+    border: 1px solid var(--psla-card-border, #dfe1e6);
     border-radius: var(--psla-card-radius, 10px);
-    background: #fff;
+    background: var(--psla-card-bg, #fff);
     box-sizing: border-box;
 }
 
 .cp-sla-canvas .psla-facts,
 .pf-preview-sla .psla-facts {
     border-left-width: 3px;
+}
+
+.cp-sla-canvas .psla-banner.psla-state-running,
+.cp-sla-canvas .psla-banner.psla-state-met,
+.cp-sla-canvas .psla-plain.psla-state-running,
+.cp-sla-canvas .psla-plain.psla-state-met,
+.cp-sla-canvas .psla-when.psla-state-running,
+.cp-sla-canvas .psla-when.psla-state-met,
+.cp-sla-canvas .psla-facts.psla-state-running,
+.cp-sla-canvas .psla-facts.psla-state-met,
+.cp-sla-canvas .psla-compact.psla-state-running,
+.cp-sla-canvas .psla-compact.psla-state-met,
+.cp-sla-canvas .psla-card.psla-state-running,
+.cp-sla-canvas .psla-card.psla-state-met {
+    border-color: var(--psla-ok-border, rgba(54, 179, 126, 0.45));
+    background: var(--psla-ok-bg, #fff);
+}
+
+.cp-sla-canvas .psla-banner.psla-state-breached,
+.cp-sla-canvas .psla-banner.psla-state-missed,
+.cp-sla-canvas .psla-plain.psla-state-breached,
+.cp-sla-canvas .psla-plain.psla-state-missed,
+.cp-sla-canvas .psla-when.psla-state-breached,
+.cp-sla-canvas .psla-when.psla-state-missed,
+.cp-sla-canvas .psla-facts.psla-state-breached,
+.cp-sla-canvas .psla-facts.psla-state-missed,
+.cp-sla-canvas .psla-compact.psla-state-breached,
+.cp-sla-canvas .psla-compact.psla-state-missed,
+.cp-sla-canvas .psla-card.psla-state-breached,
+.cp-sla-canvas .psla-card.psla-state-missed {
+    border-color: var(--psla-bad-border, rgba(255, 86, 48, 0.45));
+    background: var(--psla-bad-bg, #fff);
 }
 
 .cp-sla-canvas .psla-clock-item,
