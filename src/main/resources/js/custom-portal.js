@@ -6503,7 +6503,8 @@
             +     '" id="cp-participant-list">'
             +     '<p class="cp-empty">Загрузка…</p>'
             +   '</div>'
-            +   '<div class="cp-participant-add">'
+            + (opts.spanAdd ? '</section>' : '')
+            +   '<div class="cp-participant-add' + (opts.spanAdd ? ' cp-participant-add-span' : '') + '">'
             +     (compact ? ''
                 : '<label class="cp-participant-add-label" for="cp-participant-input">Добавить участника</label>')
             +     '<div class="cp-picker" data-picker="user" data-participant-add="1">'
@@ -6516,7 +6517,7 @@
             +     '</div>'
             +     '<div class="cp-participant-status" id="cp-participant-status" hidden></div>'
             +   '</div>'
-            + '</section>';
+            + (opts.spanAdd ? '' : '</section>');
     }
 
     function participantUserKey(user) {
@@ -6608,6 +6609,12 @@
         }
         root.setAttribute('data-wired', '1');
         var picker = root.querySelector('.cp-picker[data-participant-add="1"]');
+        if (!picker && root.nextElementSibling) {
+            var addRow = root.nextElementSibling;
+            if (addRow.className && String(addRow.className).indexOf('cp-participant-add') >= 0) {
+                picker = addRow.querySelector('.cp-picker[data-participant-add="1"]');
+            }
+        }
         var input = picker && picker.querySelector('.cp-picker-input');
         var results = picker && picker.querySelector('.cp-picker-results');
 
@@ -6992,6 +6999,7 @@
                             if (showPeopleCol) {
                                 details += participantsSectionHtml(issueKey, {
                                     compact: true,
+                                    spanAdd: true,
                                     title: peopleTitle
                                 });
                             }

@@ -61,7 +61,7 @@
         // Left = layers only. Right = one properties panel with Портал | Блок.
         var propsMode = 'portal';
         var portalOpen = { canvas: true, brand: false, sla: false, portals: false, advanced: false };
-        var portalSection = 'brand';
+        var portalSection = 'canvas';
         var inspOpen = { content: true, look: false, type: false };
         var inspSection = 'content';
         var SLA_VARIANTS = [
@@ -899,8 +899,21 @@
                 }
             }
             host.innerHTML = html + '</div></div>'
+                + '<button type="button" class="pd-tool" id="pd-canvas-settings">Холст</button>'
                 + '<p class="pd-tools-note">Блок двигается и меняет размер прямо на холсте.</p>';
             host.onclick = function (evt) {
+                var canvasBtn = evt.target.closest ? evt.target.closest('#pd-canvas-settings') : null;
+                if (canvasBtn) {
+                    evt.preventDefault();
+                    closeDesignerMenus();
+                    selectedId = null;
+                    propsMode = 'portal';
+                    portalSection = 'canvas';
+                    renderSide();
+                    renderCanvas();
+                    renderInspector();
+                    return;
+                }
                 var toggle = evt.target.closest ? evt.target.closest('#pd-add-toggle') : null;
                 if (toggle) {
                     evt.preventDefault();
@@ -1505,6 +1518,7 @@
             selectedId = id || null;
             if (!selectedId) {
                 propsMode = 'portal';
+                portalSection = 'canvas';
                 renderSide();
                 renderCanvas();
                 renderInspector();
@@ -2676,8 +2690,8 @@
 
         function renderPortalInspector(host) {
             var portalSections = [
-                { id: 'brand', label: 'Тема' },
                 { id: 'canvas', label: 'Холст' },
+                { id: 'brand', label: 'Тема' },
                 { id: 'sla', label: 'SLA' },
                 { id: 'portals', label: 'Порталы' }
             ];

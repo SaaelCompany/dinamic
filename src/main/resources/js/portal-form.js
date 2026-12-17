@@ -2525,10 +2525,11 @@
                         +     '<div class="cp-participant-copy"><strong>Мария Кузнецова</strong>'
                         +       '<span class="cp-person-role">Наблюдатель</span></div></div>'
                         + '</div>'
-                        + '<div class="cp-participant-add">'
+                        + '</section>'
+                        + '<div class="cp-participant-add cp-participant-add-span">'
                         +   '<input class="cp-picker-input" disabled'
                         +     ' placeholder="Добавить участника" aria-label="Добавить участника"/>'
-                        + '</div></section>')
+                        + '</div>')
                     : '')
                 +   '</div>'
                 + '</div>';
