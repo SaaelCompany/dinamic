@@ -144,6 +144,22 @@
         return type === 'brand' || type === 'nav' || type === 'navButton';
     }
 
+    var REQUEST_PART_TYPES = {
+        reqDescription: 'Описание',
+        reqAssignee: 'Исполнитель',
+        reqParticipants: 'Участники',
+        reqAttachments: 'Вложения',
+        reqFields: 'Поля заявки',
+        reqCommentList: 'Лента комментариев',
+        reqCommentInput: 'Поле комментария',
+        reqCommentSend: 'Кнопка отправки',
+        reqCommentAttach: 'Скрепка'
+    };
+
+    function isRequestPart(type) {
+        return !!REQUEST_PART_TYPES[type];
+    }
+
     function cloneEl(el) {
         try {
             return JSON.parse(JSON.stringify(el));
@@ -1605,6 +1621,7 @@
                 bodyHtml: body,
                 detailsHtml: detailsHtml,
                 commentsHtml: commentsHtml,
+                partsHtml: opts.partsHtml || null,
                 hasRequestComments: hasComments,
                 previewSla: !!opts.previewSla,
                 previewComments: !!opts.previewComments,
@@ -2385,6 +2402,68 @@
             + '</div>';
     }
 
+    function sampleRequestPartHtml(type, props, ctx) {
+        props = props || {};
+        ctx = ctx || {};
+        var title = props.text || REQUEST_PART_TYPES[type] || '';
+        if (type === 'reqDescription') {
+            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+                + '<div class="cp-request-body">' + esc(ctx.summary
+                    || 'Не открывается корпоративный портал. При входе появляется ошибка 500.')
+                + '</div>';
+        }
+        if (type === 'reqAssignee') {
+            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+                + '<div class="cp-person-card"><div class="cp-person-card-head">'
+                + '<span class="cp-avatar cp-avatar-fallback cp-avatar-lg" aria-hidden="true">А</span>'
+                + '<div class="cp-person-card-copy"><strong>Алексей Смирнов</strong>'
+                + '<span class="cp-person-role">Специалист IT-поддержки</span></div></div>'
+                + (props.showEmail === false ? ''
+                    : '<a class="cp-person-email" href="#"><span aria-hidden="true">✉</span> a.smirnov@example.com</a>')
+                + '</div>';
+        }
+        if (type === 'reqParticipants') {
+            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+                + '<div class="cp-participant-list cp-participant-list-compact">'
+                + '<div class="cp-participant-row"><span class="cp-avatar cp-avatar-fallback cp-avatar-sm">И</span>'
+                + '<div class="cp-participant-copy"><strong>Иван Петров</strong>'
+                + '<span class="cp-person-role">Инициатор</span></div></div></div>'
+                + '<div class="cp-participant-add"><input class="cp-picker-input" disabled'
+                + ' placeholder="' + esc(props.placeholder || 'Добавить участника') + '"/></div>';
+        }
+        if (type === 'reqAttachments') {
+            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+                + '<div class="cp-detail-attachments"><span class="cp-detail-attach-label">Вложения: 1 файл</span>'
+                + '<a class="cp-detail-attach-link" href="#"><span class="cp-detail-attach-ico">📎</span> Ошибка_500.png</a></div>';
+        }
+        if (type === 'reqFields') {
+            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+                + '<div class="cp-attrs cp-attrs-compact">'
+                + '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
+                + '<div class="cp-attr-value"><span class="pf-preview-pill">Открыто</span></div></div>'
+                + '<div class="cp-attr-row"><div class="cp-attr-label">Тип</div>'
+                + '<div class="cp-attr-value">Инцидент</div></div></div>';
+        }
+        if (type === 'reqCommentList') {
+            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+                + '<div class="cp-comment"><div class="cp-comment-meta">agent · только что</div>'
+                + '<div class="cp-comment-body">Приняли в работу, уточним модель принтера.</div></div>';
+        }
+        if (type === 'reqCommentInput') {
+            return '<textarea rows="3" disabled placeholder="'
+                + esc(props.placeholder || 'Напишите комментарий…') + '"></textarea>';
+        }
+        if (type === 'reqCommentSend') {
+            return sendButtonHtml(props, props.buttonText || 'Отправить');
+        }
+        if (type === 'reqCommentAttach') {
+            return '<div class="cp-comment-toolbar"><div class="cp-comment-tools">'
+                + '<span class="cp-tool-btn" title="Прикрепить файл">' + paperclipIconHtml() + '</span>'
+                + '</div></div>';
+        }
+        return '';
+    }
+
     function sampleRequestBodyHtml(issueKey, summary, props) {
         return sampleRequestDetailsHtml(issueKey, summary, props) + sampleRequestCommentsHtml();
     }
@@ -2753,12 +2832,13 @@
         // Content hosts always auto-height on live pages — fixed designer h is only a min.
         var autoH = props.autoHeight !== false && (type === 'projectList' || type === 'typeList'
             || type === 'requestList' || type === 'createForm' || type === 'requestBody'
-            || type === 'requestComments'
+            || type === 'requestComments' || isRequestPart(type)
             || type === 'profileCard' || type === 'heading' || type === 'text'
             || type === 'reqFilterStatus' || type === 'reqFilterScope'
             || type === 'reqFilterType' || type === 'reqSearch'
             || type === 'homeSearch' || type === 'slaBlock');
         if (type === 'createForm' || type === 'requestBody' || type === 'requestComments'
+                || (isRequestPart(type) && type !== 'reqCommentSend' && type !== 'reqCommentAttach')
                 || type === 'profileCard'
                 || type === 'projectList' || type === 'typeList' || type === 'requestList'
                 || type === 'slaBlock') {
@@ -2973,6 +3053,18 @@
             }
             inner = '<div class="pf-comments-host pf-free-host" style="' + createHostStyle(props) + '">'
                 + (commentsInner || emptyHostHint('Комментарии')) + '</div>';
+        } else if (isRequestPart(type)) {
+            var partInner = '';
+            if (ctx.previewDetails || ctx.previewComments) {
+                partInner = sampleRequestPartHtml(type, props, ctx);
+            } else if (ctx.partsHtml && ctx.partsHtml[type]) {
+                partInner = ctx.partsHtml[type];
+            }
+            var partHostClass = 'pf-part-host pf-free-host'
+                + (type === 'reqCommentSend' ? ' pf-comments-host' : '');
+            inner = '<div class="' + partHostClass + '" data-part="' + esc(type) + '" style="'
+                + createHostStyle(props) + '">'
+                + (partInner || emptyHostHint(REQUEST_PART_TYPES[type] || type)) + '</div>';
         } else {
             inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
@@ -3390,6 +3482,9 @@
         sampleRequestBodyHtml: sampleRequestBodyHtml,
         sampleRequestDetailsHtml: sampleRequestDetailsHtml,
         sampleRequestCommentsHtml: sampleRequestCommentsHtml,
+        sampleRequestPartHtml: sampleRequestPartHtml,
+        isRequestPart: isRequestPart,
+        REQUEST_PART_TYPES: REQUEST_PART_TYPES,
         sampleSlaPreviewHtml: sampleSlaPreviewHtml,
         sampleSlaMetrics: sampleSlaMetrics,
         requestDetailsLayoutOf: requestDetailsLayoutOf,

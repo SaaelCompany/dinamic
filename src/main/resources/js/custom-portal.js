@@ -769,6 +769,43 @@
             + (helpText ? '<p class="cp-help">' + escapeHtml(helpText) + '</p>' : '');
     }
 
+    function wireAtomicCommentParts(issueKey, deskId) {
+        var send = document.getElementById('cp-comment-send');
+        var area = document.getElementById('cp-comment');
+        var files = document.getElementById('cp-comment-files');
+        if (!send && !area && !files) {
+            return;
+        }
+        var form = document.getElementById('cp-comment-form');
+        if (!form) {
+            form = document.createElement('form');
+            form.id = 'cp-comment-form';
+            form.className = 'cp-form cp-comment-form';
+            form.hidden = true;
+            var board = document.querySelector('[data-pf-board]');
+            (board || document.body).appendChild(form);
+            form.addEventListener('submit', onCommentSubmit);
+        }
+        form.setAttribute('data-key', issueKey || '');
+        if (deskId != null && deskId !== '') {
+            form.setAttribute('data-desk', String(deskId));
+        }
+        wireCommentAttachToolbar(document);
+        if (send && send.getAttribute('data-send-wired') !== '1') {
+            send.setAttribute('data-send-wired', '1');
+            send.addEventListener('click', function (evt) {
+                evt.preventDefault();
+                if (form.requestSubmit) {
+                    form.requestSubmit();
+                } else {
+                    var ev = document.createEvent('Event');
+                    ev.initEvent('submit', true, true);
+                    form.dispatchEvent(ev);
+                }
+            });
+        }
+    }
+
     function wireCommentAttachToolbar(rootEl) {
         var root = rootEl || document;
         var input = root.querySelector('.cp-comment-toolbar input.cp-file');
@@ -5298,7 +5335,12 @@
     }
 
     function collectAttachmentFiles(formEl) {
-        var input = formEl.querySelector('input.cp-file[type="file"], input[name="attachment"][type="file"]');
+        var input = (formEl && formEl.querySelector)
+            ? formEl.querySelector('input.cp-file[type="file"], input[name="attachment"][type="file"]')
+            : null;
+        if (!input) {
+            input = document.getElementById('cp-comment-files');
+        }
         if (!input || !input.files || !input.files.length) {
             return [];
         }
@@ -6370,13 +6412,13 @@
             + '<span>' + escapeHtml(label) + '</span></span>';
     }
 
-    function personCardHtml(user, roleLabel) {
+    function personCardHtml(user, roleLabel, showEmail) {
         if (!user) {
             return '<div class="cp-person-card cp-person-card-empty">'
                 + '<span class="cp-meta">Не назначен</span></div>';
         }
         var label = user.displayName || user.name || 'Пользователь';
-        var email = user.emailAddress || user.email || '';
+        var email = showEmail === false ? '' : (user.emailAddress || user.email || '');
         var role = roleLabel || user.jobTitle || '';
         return ''
             + '<div class="cp-person-card">'
@@ -6442,7 +6484,8 @@
                 : '<label class="cp-participant-add-label" for="cp-participant-input">Добавить участника</label>')
             +     '<div class="cp-picker" data-picker="user" data-participant-add="1">'
             +       '<input id="cp-participant-input" class="cp-picker-input" type="text"'
-            +       ' placeholder="' + (compact ? 'Добавить участника' : 'Имя или логин') + '"'
+            +       ' placeholder="' + escapeHtml(opts.placeholder
+                || (compact ? 'Добавить участника' : 'Имя или логин')) + '"'
             +       ' aria-label="Добавить участника" autocomplete="off"/>'
             +       '<div class="cp-picker-results" hidden></div>'
             +       '<div class="cp-picker-chips" hidden></div>'
@@ -6995,6 +7038,86 @@
                                     + '</div>'
                                     + '<div class="cp-actions">' + sendBtn + '</div>';
                             }
+                            function partProps(type) {
+                                if (window.PortalForm && window.PortalForm.findPageElementProps) {
+                                    return window.PortalForm.findPageElementProps(layoutDoc, 'request', type) || {};
+                                }
+                                return {};
+                            }
+                            var descPart = partProps('reqDescription');
+                            var assigneePart = partProps('reqAssignee');
+                            var peoplePart = partProps('reqParticipants');
+                            var attachPart = partProps('reqAttachments');
+                            var fieldsPart = partProps('reqFields');
+                            var listPart = partProps('reqCommentList');
+                            var inputPart = partProps('reqCommentInput');
+                            var sendPart = partProps('reqCommentSend');
+                            var clipPart = partProps('reqCommentAttach');
+                            var partTitle = function (props, fallback) {
+                                return escapeHtml((props && props.text) || fallback);
+                            };
+                            var fieldRows = [];
+                            var fi;
+                            for (fi = 0; fi < attrRows.length; fi++) {
+                                var row = attrRows[fi] || '';
+                                if (fieldsPart.showStatus === false && row.indexOf('>Статус<') >= 0) continue;
+                                if (fieldsPart.showType === false && row.indexOf('>Тип<') >= 0) continue;
+                                if (fieldsPart.showReporter === false && row.indexOf('>Автор<') >= 0) continue;
+                                if (fieldsPart.showCreated === false && row.indexOf('>Создано<') >= 0) continue;
+                                if (fieldsPart.showCustom === false
+                                        && row.indexOf('>Статус<') < 0
+                                        && row.indexOf('>Тип<') < 0
+                                        && row.indexOf('>Автор<') < 0
+                                        && row.indexOf('>Создано<') < 0
+                                        && row.indexOf('>Тема<') < 0
+                                        && row.indexOf('>Исполнитель<') < 0) {
+                                    continue;
+                                }
+                                fieldRows.push(row);
+                            }
+                            var sendHtml = (window.PortalForm && window.PortalForm.liveSendButtonHtml)
+                                ? window.PortalForm.liveSendButtonHtml(sendPart, 'Отправить')
+                                : '<button type="button" class="cp-btn cp-btn-primary">Отправить</button>';
+                            sendHtml = sendHtml.replace('<button', '<button id="cp-comment-send"');
+                            var clipHtml = ''
+                                + '<div class="cp-comment-toolbar"><div class="cp-comment-tools">'
+                                + '<label class="cp-tool-btn" title="Прикрепить файл" for="cp-comment-files">'
+                                + '<input id="cp-comment-files" name="attachment" type="file" class="cp-file cp-file-hidden" multiple/>'
+                                + (window.PortalForm && window.PortalForm.paperclipIconHtml
+                                    ? '' : '')
+                                + '<svg class="cp-tool-ico" viewBox="0 0 24 24" aria-hidden="true">'
+                                + '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'
+                                + ' d="M16 7.5l-6.2 6.2a2.2 2.2 0 1 1-3.1-3.1l6.4-6.4a3.6 3.6 0 0 1 5.1 5.1l-6.6 6.6a5 5 0 0 1-7.1-7.1L11 2.3"/>'
+                                + '</svg></label></div>'
+                                + '<div class="cp-attach-names" data-attach-names hidden></div></div>';
+                            var partsHtml = {
+                                reqDescription: '<h3 class="cp-detail-col-title">' + partTitle(descPart, 'Описание') + '</h3>'
+                                    + (descriptionText
+                                        ? ('<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>')
+                                        : '<div class="cp-request-body cp-meta">Без описания</div>'),
+                                reqAssignee: '<h3 class="cp-detail-col-title">' + partTitle(assigneePart, 'Исполнитель') + '</h3>'
+                                    + personCardHtml(meta && meta.assignee, assigneePart.assigneeRole || '',
+                                        assigneePart.showEmail !== false),
+                                reqParticipants: participantsSectionHtml(issueKey, {
+                                    compact: true,
+                                    title: (peoplePart && peoplePart.text) || 'Участники',
+                                    placeholder: peoplePart && peoplePart.placeholder
+                                }),
+                                reqAttachments: '<h3 class="cp-detail-col-title">' + partTitle(attachPart, 'Вложения') + '</h3>'
+                                    + (attachmentsBlockHtml(attachmentList || [])
+                                        || '<div class="cp-meta">Нет вложений</div>'),
+                                reqFields: '<h3 class="cp-detail-col-title">' + partTitle(fieldsPart, 'Поля заявки') + '</h3>'
+                                    + '<div class="cp-attrs cp-attrs-compact">' + fieldRows.join('') + '</div>',
+                                reqCommentList: '<h3 class="cp-detail-col-title">' + partTitle(listPart, 'Комментарии') + '</h3>'
+                                    + commentsHtml,
+                                reqCommentInput: '<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
+                                    + '<textarea id="cp-comment" name="body" rows="3" placeholder="'
+                                    + escapeHtml((inputPart && inputPart.placeholder) || 'Напишите комментарий…')
+                                    + '"></textarea>'
+                                    + '<div id="cp-comment-status" class="cp-status" hidden></div>',
+                                reqCommentSend: sendHtml,
+                                reqCommentAttach: clipHtml
+                            };
                             var formHtml = ''
                                 + '<form id="cp-comment-form" class="cp-form cp-comment-form" style="margin-top:1rem" data-key="'
                                 +   escapeHtml(issueKey) + '" data-desk="'
@@ -7039,6 +7162,7 @@
                                     summary: title,
                                     detailsHtml: detailsHtml,
                                     commentsHtml: commentsBlockHtml,
+                                    partsHtml: partsHtml,
                                     // Legacy single-host layouts still accept combined bodyHtml.
                                     bodyHtml: detailsHtml + commentsBlockHtml
                                 }));
@@ -7048,6 +7172,7 @@
                                     wireCommentAttachToolbar(form);
                                     form.addEventListener('submit', onCommentSubmit);
                                 }
+                                wireAtomicCommentParts(issueKey, item.serviceDeskId);
                                 paintRequestAssets(issueKey, item, assetIds);
                                 wireRequestParticipants(issueKey);
                                 loadRequestSla(issueKey, false);
@@ -7260,9 +7385,10 @@
         e.preventDefault();
         var form = e.target;
         var key = form.getAttribute('data-key');
-        var area = form.querySelector('textarea');
+        var area = form.querySelector('textarea') || document.getElementById('cp-comment');
         var status = document.getElementById('cp-comment-status');
-        var button = form.querySelector('button[type="submit"]');
+        var button = form.querySelector('button[type="submit"]')
+            || document.getElementById('cp-comment-send');
         var body = area ? trim(area.value) : '';
         var files = collectAttachmentFiles(form);
         if (!body && !files.length) {
