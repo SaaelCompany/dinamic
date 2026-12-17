@@ -3315,6 +3315,11 @@
         if (!board || !board.querySelectorAll) {
             return;
         }
+        // Designer canvas is free placement. Pushing neighbours on every move
+        // makes the whole page jump and reshuffle under the cursor.
+        if (board.closest && board.closest('#pd-canvas')) {
+            return;
+        }
         var nodes = board.querySelectorAll('.pf-layer');
         var items = [];
         var i;
@@ -3428,6 +3433,9 @@
             var board = boards[b];
             board.setAttribute('data-force-fit', '1');
             board.setAttribute('data-auto-fit', '1');
+            if (board.closest && board.closest('#pd-canvas')) {
+                continue;
+            }
             if (board.getAttribute('data-pf-fit-watch') === '1') {
                 continue;
             }
