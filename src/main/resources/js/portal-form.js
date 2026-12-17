@@ -3318,57 +3318,6 @@
         // Layers keep the coordinates from the designer. Pushing a neighbour
         // down cascades through the table and drops controls to the bottom.
         return;
-        var nodes = board.querySelectorAll('.pf-layer');
-        var items = [];
-        var i;
-        for (i = 0; i < nodes.length; i++) {
-            var node = nodes[i];
-            var type = node.getAttribute('data-el-type') || '';
-            if (type === 'brand' || type === 'nav' || type === 'navButton') {
-                continue;
-            }
-            if (node.getAttribute('data-sla-empty') === '1') {
-                continue;
-            }
-            var style = window.getComputedStyle ? window.getComputedStyle(node) : null;
-            if (style && (style.display === 'none' || style.visibility === 'hidden')) {
-                continue;
-            }
-            var top = parseFloat(node.style.top);
-            if (isNaN(top)) {
-                top = node.offsetTop || 0;
-            }
-            var left = parseFloat(node.style.left);
-            if (isNaN(left)) {
-                left = node.offsetLeft || 0;
-            }
-            var height = Math.max(node.offsetHeight || 0, node.scrollHeight || 0);
-            var width = node.offsetWidth || 0;
-            if (height <= 0 || width <= 0) {
-                continue;
-            }
-            items.push({ node: node, top: top, left: left, height: height, width: width });
-        }
-        items.sort(function (a, b) {
-            return a.top - b.top || a.left - b.left;
-        });
-        var gap = 14;
-        var j;
-        for (j = 1; j < items.length; j++) {
-            var prev = items[j - 1];
-            var cur = items[j];
-            var overlapX = !(cur.left >= prev.left + prev.width - 12
-                || prev.left >= cur.left + cur.width - 12);
-            if (!overlapX) {
-                continue;
-            }
-            var prevBottom = prev.top + prev.height;
-            if (cur.top < prevBottom + gap) {
-                var nextTop = prevBottom + gap;
-                cur.node.style.top = nextTop + 'px';
-                cur.top = nextTop;
-            }
-        }
     }
 
     /** Grow white board so every page's content stays inside the card. */
