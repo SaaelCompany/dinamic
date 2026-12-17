@@ -855,6 +855,15 @@
             emojiToggle.addEventListener('click', function (evt) {
                 evt.preventDefault();
                 emojiPop.hidden = !emojiPop.hidden;
+                if (!emojiPop.hidden) {
+                    var rect = emojiToggle.getBoundingClientRect();
+                    emojiPop.style.position = 'fixed';
+                    emojiPop.style.left = Math.max(8, rect.left) + 'px';
+                    emojiPop.style.bottom = 'auto';
+                    emojiPop.style.zIndex = '80';
+                    var popH = emojiPop.offsetHeight || 80;
+                    emojiPop.style.top = Math.max(8, rect.top - popH - 6) + 'px';
+                }
             });
             emojiPop.addEventListener('click', function (evt) {
                 var choice = evt.target && evt.target.closest

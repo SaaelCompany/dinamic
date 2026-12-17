@@ -2278,6 +2278,26 @@
             + (props.borderColor || '#e2e8f0');
     }
 
+    function contentInsetProps(props) {
+        props = props || {};
+        var copy = {};
+        var key;
+        for (key in props) {
+            if (Object.prototype.hasOwnProperty.call(props, key)) {
+                copy[key] = props[key];
+            }
+        }
+        var pad = copy.padding != null && copy.padding !== '' ? Number(copy.padding) : 0;
+        var radius = copy.borderRadius != null && copy.borderRadius !== '' ? Number(copy.borderRadius) : 0;
+        if (isNaN(pad)) {
+            pad = 0;
+        }
+        if (!isNaN(radius) && radius > 16 && pad < Math.min(18, Math.round(radius * 0.34))) {
+            copy.padding = Math.min(18, Math.round(radius * 0.34));
+        }
+        return copy;
+    }
+
     function styleFromProps(props, extra) {
         props = props || {};
         var parts = [];
@@ -2319,9 +2339,9 @@
 
     function createHostStyle(props) {
         props = props || {};
-        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
         if (props.autoHeight !== false) {
-            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+            extra += 'height:auto;min-height:0;';
         } else {
             extra += 'height:100%;overflow:auto;';
         }
@@ -2376,7 +2396,7 @@
         if (props.commentPadY != null && props.commentPadY !== '') {
             extra += '--pf-comment-pad-y:' + Number(props.commentPadY) + 'px;';
         }
-        return styleFromProps(props, extra);
+        return styleFromProps(contentInsetProps(props), extra);
     }
 
     function tileGridCssVars(props) {
@@ -2392,9 +2412,9 @@
 
     function slaHostStyle(props) {
         props = props || {};
-        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
         if (props.autoHeight !== false) {
-            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+            extra += 'height:auto;min-height:0;';
         } else {
             extra += 'height:100%;overflow:auto;';
         }
@@ -2423,7 +2443,7 @@
         if (props.badBg) {
             extra += '--psla-bad-bg:' + props.badBg + ';';
         }
-        return styleFromProps(props, extra);
+        return styleFromProps(contentInsetProps(props), extra);
     }
 
     function paperclipIconHtml() {
@@ -2821,9 +2841,9 @@
 
     function requestBodyHostStyle(props) {
         props = props || {};
-        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
         if (props.autoHeight !== false) {
-            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+            extra += 'height:auto;min-height:0;';
         } else {
             extra += 'height:100%;overflow:auto;';
         }
@@ -2836,7 +2856,7 @@
         if (props.columnTitleColor) {
             extra += '--pf-detail-title:' + props.columnTitleColor + ';';
         }
-        return styleFromProps(props, extra);
+        return styleFromProps(contentInsetProps(props), extra);
     }
 
     function sampleRequestDetailsHtml(issueKey, summary, props) {
@@ -3474,9 +3494,9 @@
         var layoutMode = props.layout || 'list';
         var gap = props.tileGap != null ? props.tileGap : 10;
         var cols = Number(props.columns || 2) || 2;
-        var extra = 'width:100%;box-sizing:border-box;overflow:visible;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
         if (props.autoHeight !== false) {
-            extra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+            extra += 'height:auto;min-height:0;';
         } else {
             extra += 'height:100%;overflow:auto;';
         }
@@ -3485,7 +3505,7 @@
         } else {
             extra += 'display:flex;flex-direction:column;gap:' + gap + 'px;';
         }
-        return styleFromProps(props, extra);
+        return styleFromProps(contentInsetProps(props), extra);
     }
 
     function renderElement(el, ctx) {
@@ -3647,14 +3667,14 @@
                 typeHtml = buildDeskGroupsHtml(ctx.types, ctx.groups || [], ctx.deskId || '', props);
             }
             // Grid columns must land on inner .pf-tile-grid (via CSS vars), not the host.
-            var typeExtra = 'width:100%;box-sizing:border-box;overflow:visible;'
+            var typeExtra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;'
                 + tileGridCssVars(props);
             if (props.autoHeight !== false) {
-                typeExtra += 'height:auto;min-height:' + (props.minHeight || 40) + 'px;';
+                typeExtra += 'height:auto;min-height:0;';
             } else {
                 typeExtra += 'height:100%;overflow:auto;';
             }
-            inner = '<div class="pf-free-host pf-desk-host" style="' + styleFromProps(props, typeExtra) + '">'
+            inner = '<div class="pf-free-host pf-desk-host" style="' + styleFromProps(contentInsetProps(props), typeExtra) + '">'
                 + (typeHtml || '<p class="pf-empty">' + esc(p.emptyTypes) + '</p>') + '</div>';
         } else if (type === 'reqFilterStatus') {
             inner = buildReqFilterControlHtml('status', props);
