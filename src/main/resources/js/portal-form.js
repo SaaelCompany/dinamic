@@ -2992,27 +2992,39 @@
             mode = 'fold';
         }
         var icon = '<div class="asset-tree-portal-mine-icon" aria-hidden="true">Н</div>';
+        var status = '<span class="asset-tree-lozenge in_use">В работе</span>';
+        var lines = '<div class="asset-tree-picker-preview-lines">'
+            + '<p class="asset-tree-picker-preview-line"><span class="asset-tree-picker-preview-label">Тип</span>'
+            + '<span class="asset-tree-picker-preview-value">Ноутбук</span></p>'
+            + '<p class="asset-tree-picker-preview-line"><span class="asset-tree-picker-preview-label">Площадка</span>'
+            + '<span class="asset-tree-picker-preview-value">Офис</span></p>'
+            + '<p class="asset-tree-picker-preview-line"><span class="asset-tree-picker-preview-label">Инв. номер</span>'
+            + '<span class="asset-tree-picker-preview-value">IT-1042</span></p>'
+            + '</div>';
         var name = '<div class="asset-tree-picker-preview-title"><strong>Ноутбук ThinkPad</strong>'
-            + ' <span class="asset-tree-picker-preview-key">IT-1042</span></div>';
+            + '<span class="asset-tree-picker-preview-key">IT-1042</span></div>';
         var card;
         if (mode === 'row') {
             card = '<div class="asset-tree-picker-preview is-row"><div class="asset-tree-picker-preview-card">'
-                + icon + '<div class="asset-tree-picker-preview-copy">' + name
-                + '<p class="asset-tree-picker-preview-sub">Офис · В работе</p></div></div></div>';
-        } else if (mode === 'side') {
-            card = '<div class="asset-tree-picker-preview is-side"><div class="asset-tree-picker-preview-card">'
-                + icon + '<div class="asset-tree-picker-preview-copy">' + name
-                + '<p class="asset-tree-picker-preview-sub">Офис</p></div></div></div>';
-        } else if (mode === 'horizontal' || mode === 'tile') {
-            card = '<div class="asset-tree-picker-preview is-' + mode + '"><div class="asset-tree-picker-preview-card">'
-                + icon + '<div class="asset-tree-picker-preview-copy">' + name
-                + '<p class="asset-tree-picker-preview-sub">Офис</p></div></div></div>';
-        } else {
-            card = '<div class="asset-tree-picker-preview is-fold is-collapsed"><div class="asset-tree-picker-preview-card">'
+                + icon + '<div class="asset-tree-picker-preview-copy">'
+                + '<div class="asset-tree-picker-preview-title"><strong>Ноутбук ThinkPad</strong>'
+                + '<span class="asset-tree-picker-preview-key">IT-1042</span>' + status + '</div>'
+                + '<p class="asset-tree-picker-preview-sub">Ноутбук · Офис</p></div></div></div>';
+        } else if (mode === 'fold') {
+            card = '<div class="asset-tree-picker-preview is-fold is-collapsed">'
+                + '<div class="asset-tree-picker-preview-card">'
                 + '<div class="asset-tree-picker-preview-fold-head">' + icon
                 + '<div class="asset-tree-picker-preview-fold-copy">' + name
-                + '<div class="asset-tree-picker-preview-sub">Офис</div></div>'
-                + '<span class="asset-tree-picker-preview-fold-toggle">Подробнее</span></div></div></div>';
+                + '<div class="asset-tree-picker-preview-sub">Офис · ' + status + '</div></div>'
+                + '<span class="asset-tree-picker-preview-fold-toggle">Подробнее</span></div>'
+                + '<div class="asset-tree-picker-preview-fold-body" style="display:none">' + lines
+                + '<p class="asset-tree-picker-preview-hint">Карточка актива</p></div>'
+                + '</div></div>';
+        } else {
+            card = '<div class="asset-tree-picker-preview is-' + mode + '">'
+                + '<div class="asset-tree-picker-preview-card">' + icon
+                + '<div class="asset-tree-picker-preview-copy">' + name + status + lines
+                + '<p class="asset-tree-picker-preview-hint">Карточка актива</p></div></div></div>';
         }
         return '<div class="cp-ah-request">'
             + (title ? '<div class="cp-ah-request-head">' + esc(title) + '</div>' : '')
