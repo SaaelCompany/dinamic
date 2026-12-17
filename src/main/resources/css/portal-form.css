@@ -2527,6 +2527,18 @@ html {
 .pf-layer[data-el-type="requestBody"] > .pf-free-host {
     overflow: visible;
 }
+.pf-layer[data-el-type="slaBlock"] > .pf-free-host,
+.cp-sla-canvas {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.cp-sla-canvas .psla-block,
+.cp-sla-canvas .psla-body,
+.cp-sla-canvas .psla-banner-list,
+.cp-sla-canvas .psla-banner {
+    margin-top: 0;
+    margin-bottom: 0;
+}
 .pf-layer[data-auto-height="1"],
 .pf-layer[data-auto-height="1"] > .pf-free-host {
     height: auto !important;

@@ -2448,7 +2448,9 @@
         if (props.badBg) {
             extra += '--psla-bad-bg:' + props.badBg + ';';
         }
-        return styleFromProps(contentInsetProps(props), extra);
+        // The banner is the block. Host padding would sit outside the card
+        // and make the selection taller than the SLA itself.
+        return styleFromProps(props, extra);
     }
 
     function paperclipIconHtml() {
@@ -2795,11 +2797,6 @@
         var previewBlock = cloneSlaPreviewBlock(block);
         var themeClass = 'psla-theme-'
             + ((theme || previewBlock.theme) === 'jira' ? 'jira' : 'brand');
-        var hint = '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
-            + (previewBlock.variant === 'banner'
-                ? 'Двойной клик по тексту на баннере меняет подпись. Пустой текст возвращает подпись по умолчанию.'
-                : ('Пример вида «' + esc(previewBlock.variant) + '»: на портале — только метрики этой заявки.'))
-            + '</p>';
         if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
             var mount = document.createElement('div');
             var metrics = sampleSlaMetrics();
@@ -2833,10 +2830,10 @@
                     root.className = (root.className || '')
                         + ' ' + themeClass + ' pf-preview-sla psla-canvas-preview';
                 }
-                return mount.innerHTML + hint;
+                return mount.innerHTML;
             }
         }
-        return sampleSlaFallbackHtml(previewBlock.variant, themeClass) + hint;
+        return sampleSlaFallbackHtml(previewBlock.variant, themeClass);
     }
 
     function requestDetailsLayoutOf(props) {
@@ -3818,7 +3815,13 @@
             if (isNaN(userPad) || userPad < 0) {
                 userPad = 0;
             }
-            var cornerPad = layerRadius > 8 ? Math.min(32, Math.ceil(layerRadius * 0.45)) : 0;
+            // SLA's visible card already has its own padding. An inset here
+            // is empty space between the selection and the banner.
+            var cornerPad = (type !== 'slaBlock' && layerRadius > 8)
+                ? Math.min(32, Math.ceil(layerRadius * 0.45)) : 0;
+            if (type === 'slaBlock') {
+                userPad = 0;
+            }
             box += 'border-radius:' + layerRadius + 'px;';
             box += '--pf-user-pad:' + userPad + 'px;--pf-corner-pad:' + cornerPad + 'px;';
         }
