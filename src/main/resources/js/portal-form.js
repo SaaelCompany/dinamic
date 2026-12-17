@@ -1521,7 +1521,7 @@
                     boxScale = 0.4;
                 }
                 var visualW = w * boxScale;
-                if (visualW > board) {
+                if (el.type !== 'slaBlock' && visualW > board) {
                     el.w = Math.max(40, board / boxScale);
                     w = el.w;
                     visualW = w * boxScale;
@@ -1532,7 +1532,13 @@
                     x = 0;
                     changed = true;
                 }
-                if (x + visualW > board) {
+                if (el.type === 'slaBlock') {
+                    var keep = Math.min(80, Math.max(40, visualW || 40));
+                    if (x > board - keep) {
+                        el.x = Math.max(0, board - keep);
+                        changed = true;
+                    }
+                } else if (x + visualW > board) {
                     el.x = Math.max(0, board - visualW);
                     changed = true;
                 }

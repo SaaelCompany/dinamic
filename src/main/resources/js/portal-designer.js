@@ -2836,9 +2836,17 @@
                 return { x: 0, y: 0 };
             }
             var rect = board.getBoundingClientRect();
+            var zoom = 1;
+            if (window.getComputedStyle) {
+                var parsedZoom = parseFloat(window.getComputedStyle(board).zoom);
+                if (!isNaN(parsedZoom) && parsedZoom > 0 && parsedZoom <= 1) {
+                    zoom = parsedZoom;
+                }
+            }
+            // left/top are pre-zoom CSS pixels. getBoundingClientRect is visual.
             return {
-                x: (evt.clientX - rect.left) * (board.offsetWidth / Math.max(rect.width, 1)),
-                y: (evt.clientY - rect.top) * (board.offsetHeight / Math.max(rect.height, 1))
+                x: (evt.clientX - rect.left) / zoom,
+                y: (evt.clientY - rect.top) / zoom
             };
         }
 
@@ -3127,27 +3135,20 @@
             if (drag.mode === 'move') {
                 var movedW = Number(drag.origW) || Number(el.w) || 40;
                 var visualMoved = movedW * contentScale;
-                if (visualMoved > boardLimit) {
-                    movedW = Math.max(120, boardLimit / contentScale);
-                    visualMoved = movedW * contentScale;
-                }
                 var desiredX = snapValue(drag.origX + dx);
-                var maxX = Math.max(0, boardLimit - visualMoved);
-                // A full-width SLA is already against the right edge, so a drag
-                // to the right slides it by pulling the left edge in.
-                if (el.type === 'slaBlock' && desiredX > maxX && maxX < 24) {
-                    var overflow = desiredX - maxX;
-                    movedW = Math.max(120, movedW - overflow / contentScale);
-                    visualMoved = movedW * contentScale;
-                    if (visualMoved > boardLimit) {
-                        movedW = Math.max(120, boardLimit / contentScale);
-                        visualMoved = movedW * contentScale;
-                    }
-                    el.w = snapValue(movedW);
-                    el.x = Math.max(0, boardLimit - el.w * contentScale);
+                el.w = snapValue(movedW);
+                if (el.type === 'slaBlock') {
+                    // Width stays. The whole banner, including its right edge,
+                    // can slide right until a sliver is still on the card.
+                    var keep = Math.min(80, Math.max(40, visualMoved));
+                    el.x = Math.max(0, Math.min(Math.max(0, boardLimit - keep), desiredX));
                 } else {
-                    el.w = snapValue(movedW);
-                    el.x = Math.max(0, Math.min(maxX, desiredX));
+                    if (visualMoved > boardLimit) {
+                        movedW = Math.max(40, boardLimit / contentScale);
+                        visualMoved = movedW * contentScale;
+                        el.w = snapValue(movedW);
+                    }
+                    el.x = Math.max(0, Math.min(Math.max(0, boardLimit - visualMoved), desiredX));
                 }
                 el.y = Math.max(0, snapValue(drag.origY + dy));
             } else {
