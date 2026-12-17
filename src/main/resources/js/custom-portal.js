@@ -7365,7 +7365,83 @@
         return '';
     }
 
+    var assetSupportCache = {};
+
+    function setAssetLayersAbsent(absent) {
+        var layers = document.querySelectorAll('.pf-layer[data-el-type="reqAssets"]');
+        var i;
+        for (i = 0; i < layers.length; i++) {
+            if (absent) {
+                layers[i].setAttribute('data-asset-absent', '1');
+            } else {
+                layers[i].removeAttribute('data-asset-absent');
+            }
+        }
+    }
+
+    function requestTypeSupportsAssets(item, done) {
+        if (!assetHubFieldIds || !assetHubFieldIds.length) {
+            done(false);
+            return;
+        }
+        var deskId = item && item.serviceDeskId;
+        var typeId = item && item.requestType && item.requestType.id;
+        if (deskId == null || typeId == null) {
+            done(true);
+            return;
+        }
+        var cacheKey = String(deskId) + ':' + String(typeId);
+        if (assetSupportCache[cacheKey] != null) {
+            done(!!assetSupportCache[cacheKey]);
+            return;
+        }
+        getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(deskId)
+                + '/requesttype/' + encodeURIComponent(typeId) + '/field'), function (st, tx) {
+            var supports = false;
+            if (st >= 200 && st < 300) {
+                var fields = [];
+                try {
+                    var body = JSON.parse(tx) || {};
+                    fields = pageValues(body);
+                    if (!fields.length && body.requestTypeFields) {
+                        fields = body.requestTypeFields;
+                    }
+                } catch (e) {
+                    fields = [];
+                }
+                var i;
+                for (i = 0; i < fields.length; i++) {
+                    if (isAssetHubField(fields[i])) {
+                        supports = true;
+                        break;
+                    }
+                }
+            } else {
+                supports = true;
+            }
+            assetSupportCache[cacheKey] = supports;
+            done(supports);
+        });
+    }
+
     function paintRequestAssets(issueKey, item, assetIds) {
+        var host = document.getElementById('cp-ah-request');
+        requestTypeSupportsAssets(item, function (supports) {
+            if (!supports) {
+                setAssetLayersAbsent(true);
+                if (host) {
+                    host.hidden = true;
+                    host.innerHTML = '';
+                }
+                refitPortalBoard();
+                return;
+            }
+            setAssetLayersAbsent(false);
+            paintRequestAssetsNow(issueKey, item, assetIds);
+        });
+    }
+
+    function paintRequestAssetsNow(issueKey, item, assetIds) {
         var host = document.getElementById('cp-ah-request');
         if (!host) {
             return;
@@ -7794,7 +7870,7 @@
             history.scrollRestoration = 'manual';
         } catch (eScroll) {}
     }
-    function designerPageHash(page, deskId, force) {
+    function designerPageHash(page, deskId, force, issueKey) {
         if (!force || !page) {
             return '';
         }
@@ -7811,6 +7887,13 @@
             return '#/desk/' + deskId;
         }
         if (page === 'request') {
+            if (issueKey) {
+                var requestHash = '#/request/' + String(issueKey).toUpperCase();
+                if ((location.hash || '') === requestHash) {
+                    return '';
+                }
+                return requestHash;
+            }
             if (parseRoute().name === 'request') {
                 return '';
             }
@@ -7835,7 +7918,7 @@
             return;
         }
         layoutDoc = parsed;
-        var hash = designerPageHash(data.page, data.deskId, !!data.forcePage);
+        var hash = designerPageHash(data.page, data.deskId, !!data.forcePage, data.issueKey);
         var here = location.hash || '#/';
         if (hash && here !== hash) {
             location.hash = hash;

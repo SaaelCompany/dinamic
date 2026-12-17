@@ -3073,6 +3073,13 @@
                 + '</div>';
         }
         if (type === 'reqAssets') {
+            if (ctx.assetsHtml) {
+                return ctx.assetsHtml;
+            }
+            if (ctx.assetState === 'absent') {
+                return '<div class="pf-empty-host"><strong>' + esc(title || 'Активы') + '</strong>'
+                    + '<span>В проекте этой заявки активов нет. На портале блок не показывается.</span></div>';
+            }
             return sampleAssetPreviewHtml(props.assetLayout, title);
         }
         if (type === 'reqCommentInput') {
@@ -3603,9 +3610,9 @@
         } else if (type === 'slaBlock') {
             var slaBlock = ctx.slaBlock || null;
             var slaTheme = (slaBlock && slaBlock.theme) || ctx.slaTheme || 'brand';
-            var slaPreview = ctx.previewSla
-                ? sampleSlaPreviewHtml(slaBlock, slaTheme)
-                : '';
+            var slaPreview = ctx.slaHtml
+                ? ctx.slaHtml
+                : (ctx.previewSla ? sampleSlaPreviewHtml(slaBlock, slaTheme) : '');
             inner = '<div class="cp-sla-host cp-sla-canvas pf-free-host" data-cp-sla-slot="canvas"'
                 + ' style="' + slaHostStyle(props) + '" aria-live="polite">'
                 + slaPreview + '</div>';

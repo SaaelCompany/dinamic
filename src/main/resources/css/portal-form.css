@@ -2095,6 +2095,10 @@ html {
     padding: 6px 8px 6px 54px;
 }
 
+.pf-layer[data-asset-absent="1"] {
+    display: none !important;
+}
+
 .pf-assets-host .asset-tree-picker-preview,
 .pf-assets-host .asset-tree-picker-preview-card,
 .pf-layer[data-el-type="reqAssets"] .asset-tree-picker-preview,

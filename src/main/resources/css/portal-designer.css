@@ -224,6 +224,23 @@
     font-size: 13px;
 }
 
+.pd-preview-issue {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #42526e;
+}
+
+.pd-preview-issue select {
+    max-width: 220px;
+    min-height: 32px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
 #pd-canvas [data-pd-edit],
 #pd-canvas [data-psla-copy] {
     cursor: text;
@@ -1310,7 +1327,8 @@
 .pd-live-preview .pd-tools .pd-tool,
 .pd-live-preview .pd-handles,
 .pd-live-preview .pd-board-resize,
-.pd-live-preview .pd-board-size {
+.pd-live-preview .pd-board-size,
+.pd-live-preview .pd-preview-issue {
     display: none !important;
 }
 
