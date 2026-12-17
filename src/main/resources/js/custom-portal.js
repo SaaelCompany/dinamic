@@ -6982,7 +6982,8 @@
                         : {};
                     var detailsLayout = (bodyProps && bodyProps.detailsLayout === 'columns')
                         ? 'columns' : 'stack';
-                    var showAssigneeCol = !(bodyProps && bodyProps.showAssignee === false);
+                    var assigneeInDetails = !bodyProps || bodyProps.assigneeInDetails !== false;
+                    var showAssigneeCol = assigneeInDetails && !(bodyProps && bodyProps.showAssignee === false);
                     var showPeopleCol = !(bodyProps && bodyProps.showPeople === false);
                     var showAttachments = !(bodyProps && bodyProps.showAttachments === false);
                     var showMetaAttrs = !(bodyProps && bodyProps.showMeta === false);
@@ -7007,6 +7008,14 @@
                     if (window.PortalForm && window.PortalForm.ensureRequestPeopleBlocks) {
                         window.PortalForm.ensureRequestPeopleBlocks(layoutDoc, portalConfig());
                     }
+                    if (window.PortalForm && window.PortalForm.applyAssigneePlace) {
+                        window.PortalForm.applyAssigneePlace(layoutDoc);
+                    }
+                    bodyProps = (window.PortalForm && window.PortalForm.findPageElementProps)
+                        ? window.PortalForm.findPageElementProps(layoutDoc, 'request', 'requestBody')
+                        : bodyProps;
+                    assigneeInDetails = !bodyProps || bodyProps.assigneeInDetails !== false;
+                    showAssigneeCol = false;
                     if (window.PortalForm && window.PortalForm.tightenAssetChrome) {
                         window.PortalForm.tightenAssetChrome(layoutDoc);
                     }
@@ -7043,7 +7052,7 @@
                                 var metaOnly = [];
                                 var mi;
                                 for (mi = 0; mi < attrRows.length; mi++) {
-                                    if (showAssigneeCol && attrRows[mi]
+                                    if ((showAssigneeCol || !assigneeInDetails) && attrRows[mi]
                                             && attrRows[mi].indexOf('>Исполнитель<') >= 0) {
                                         continue;
                                     }
@@ -7072,7 +7081,18 @@
                             details += '</div>';
                         } else {
                             if (showMetaAttrs && attrRows.length) {
-                                details += '<div class="cp-attrs">' + attrRows.join('') + '</div>';
+                                var stackRows = [];
+                                var si;
+                                for (si = 0; si < attrRows.length; si++) {
+                                    if (!assigneeInDetails && attrRows[si]
+                                            && attrRows[si].indexOf('>Исполнитель<') >= 0) {
+                                        continue;
+                                    }
+                                    stackRows.push(attrRows[si]);
+                                }
+                                if (stackRows.length) {
+                                    details += '<div class="cp-attrs">' + stackRows.join('') + '</div>';
+                                }
                             }
                             details += descHtml + attachHtml;
                             if (showPeopleCol) {
@@ -7184,6 +7204,7 @@
                             var fi;
                             for (fi = 0; fi < attrRows.length; fi++) {
                                 var row = attrRows[fi] || '';
+                                if (!assigneeInDetails && row.indexOf('>Исполнитель<') >= 0) continue;
                                 if (fieldsPart.showStatus === false && row.indexOf('>Статус<') >= 0) continue;
                                 if (fieldsPart.showType === false && row.indexOf('>Тип<') >= 0) continue;
                                 if (fieldsPart.showReporter === false && row.indexOf('>Автор<') >= 0) continue;

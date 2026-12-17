@@ -986,6 +986,11 @@
                 +   '<input class="pd-input" type="number" id="pd-bar-h" min="400" max="5000" step="10"'
                 +     ' title="Высота холста" value="' + esc(layout.artboardHeight || 900) + '"/>'
                 +   '<span>px</span>'
+                +   '<span>Масштаб</span>'
+                +   '<input class="pd-input" type="number" id="pd-bar-scale" min="50" max="100" step="5"'
+                +     ' title="Масштаб всех блоков" value="'
+                +     esc(Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100)) + '"/>'
+                +   '<span>%</span>'
                 + '</span>'
                 + '<p class="pd-tools-note">Размер — в полях или за край белой карточки.</p>';
             host.onclick = function (evt) {
@@ -1024,6 +1029,11 @@
                 barH.addEventListener('input', onBarBoardSize);
                 barH.addEventListener('change', onBarBoardSize);
             }
+            var barScale = document.getElementById('pd-bar-scale');
+            if (barScale) {
+                barScale.addEventListener('input', onBarBoardSize);
+                barScale.addEventListener('change', onBarBoardSize);
+            }
         }
 
         function syncBoardSizeInputs() {
@@ -1031,7 +1041,9 @@
                 ['pd-bar-w', layout.artboardWidth],
                 ['pf-board-w', layout.artboardWidth],
                 ['pd-bar-h', layout.artboardHeight],
-                ['pf-board-h', layout.artboardHeight]
+                ['pf-board-h', layout.artboardHeight],
+                ['pd-bar-scale', Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100)],
+                ['pf-ui-scale', Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100)]
             ];
             var i;
             for (i = 0; i < pairs.length; i++) {
@@ -1044,18 +1056,32 @@
             if (autoH && document.activeElement !== autoH) {
                 autoH.checked = layout.autoBoardHeight !== false;
             }
+            var scalePct = Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100);
+            var scaleRange = document.getElementById('pf-ui-scale-range');
+            if (scaleRange && document.activeElement !== scaleRange) {
+                scaleRange.value = String(scalePct);
+            }
+            var scaleLabel = document.querySelector('[data-for="pf-ui-scale"]');
+            if (scaleLabel && document.activeElement !== document.getElementById('pf-ui-scale')) {
+                scaleLabel.textContent = scalePct + '%';
+            }
         }
 
         function onBarBoardSize() {
             var barW = document.getElementById('pd-bar-w');
             var barH = document.getElementById('pd-bar-h');
+            var barScale = document.getElementById('pd-bar-scale');
             var inspW = document.getElementById('pf-board-w');
             var inspH = document.getElementById('pf-board-h');
+            var inspScale = document.getElementById('pf-ui-scale');
             if (inspW && barW && document.activeElement === barW) {
                 inspW.value = barW.value;
             }
             if (inspH && barH && document.activeElement === barH) {
                 inspH.value = barH.value;
+            }
+            if (inspScale && barScale && document.activeElement === barScale) {
+                inspScale.value = barScale.value;
             }
             if (inspW && inspH) {
                 onThemeEdit();
@@ -1069,6 +1095,10 @@
             }
             if (!isNaN(nextH) && nextH >= 400) {
                 layout.artboardHeight = Math.min(5000, Math.round(nextH));
+            }
+            var nextScale = Number(barScale && barScale.value);
+            if (!isNaN(nextScale) && nextScale >= 50) {
+                layout.uiScale = Math.max(0.5, Math.min(1, nextScale / 100));
             }
             hydrateBoardSettings();
             dirty = true;
@@ -1452,6 +1482,8 @@
         function buildCanvasPropsHtml() {
             var boardW = layout.artboardWidth || 960;
             var boardH = layout.artboardHeight || 900;
+            var scalePct = Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100);
+            if (isNaN(scalePct)) scalePct = 100;
             var boardRadius = layout.boardRadius != null ? layout.boardRadius : 28;
             var boardBg = layout.boardBackground || portal.cardBg || '#ffffff';
             return ''
@@ -1473,6 +1505,13 @@
                     +     esc(boardH) + '"/>'
                     +   '<span class="pd-px-unit">px</span>'
                     + '</div>')
+                + visualNumber('Масштаб', 'pf-ui-scale', 50, 100, scalePct, '%', [
+                    { v: 100, label: '100%' },
+                    { v: 90, label: '90%' },
+                    { v: 80, label: '80%' },
+                    { v: 70, label: '70%' }
+                ])
+                + '<p class="pd-hint">Уменьшает все блоки, включая SLA, чтобы они помещались на холст.</p>'
                 + '<label class="pd-check"><input type="checkbox" id="pf-auto-h"'
                     + (layout.autoBoardHeight === false ? '' : ' checked')
                     + '/> Автовысота по контенту</label>'
@@ -1520,8 +1559,23 @@
                 +   colorField('Цвет 1', 'pf-accent-from', portal.accentFrom || '#0047BB', '#0047BB')
                 +   colorField('Цвет 2', 'pf-accent-to', portal.accentTo || '#0097D2', '#0097D2')
                 + '</div>'
+                + (function () {
+                    if (portal.pageBgUseGradient == null
+                            && /^linear-gradient/i.test(String(portal.pageBg || ''))) {
+                        portal.pageBgUseGradient = true;
+                    }
+                    return '';
+                })()
                 + colorField('Фон страницы', 'pf-page-bg',
-                    /^#/.test(portal.pageBg || '') ? portal.pageBg : '#f0f5fc', '#f0f5fc')
+                    /^#/.test(portal.pageBg || '') ? portal.pageBg : (portal.pageBgFrom || '#f0f5fc'), '#f0f5fc')
+                + '<label class="pd-check"><input type="checkbox" id="pf-page-grad"'
+                    + (portal.pageBgUseGradient ? ' checked' : '') + '/> Градиент фона страницы</label>'
+                + '<div class="pd-row pd-row-2">'
+                +   colorField('От', 'pf-page-gfrom', portal.pageBgFrom || '#f0f5fc', '#f0f5fc')
+                +   colorField('До', 'pf-page-gto', portal.pageBgTo || '#ffffff', '#ffffff')
+                + '</div>'
+                + sliderField('Угол фона', 'pf-page-gangle', 0, 360,
+                    portal.pageBgAngle != null ? portal.pageBgAngle : 145, '°')
                 + field('Фон-картинка страницы',
                     '<input class="pd-input pd-file" type="file" id="pf-page-bg-file" accept="image/*"/>'
                     + (portal.pageBgImage
@@ -2032,6 +2086,23 @@
             }
         }
 
+        function stretchBlockToBoard(el) {
+            if (!el) return;
+            beforeChange();
+            el.x = 0;
+            var fullW = Number(layout.artboardWidth || 960) || 960;
+            var fullScale = layout.uiScale != null ? Number(layout.uiScale) : 1;
+            if (!isNaN(fullScale) && fullScale > 0 && fullScale < 0.999) {
+                if (fullScale < 0.5) fullScale = 0.5;
+                fullW = Math.round(fullW / fullScale);
+            }
+            el.w = fullW;
+            dirty = true;
+            renderCanvas();
+            renderInspector();
+            endHistoryBatch();
+        }
+
         function focusSlaSettings() {
             propsMode = 'portal';
             portalSection = 'sla';
@@ -2235,9 +2306,25 @@
             if (accentToEl) {
                 portal.accentTo = accentToEl.value;
             }
-            if (pageBgEl && pageBgEl.value) {
-                // Color input is hex-only; keep non-hex page backgrounds (gradients) until replaced.
-                if (/^#/.test(pageBgEl.value) || /^#/.test(portal.pageBg || '')) {
+            var pageGradEl = document.getElementById('pf-page-grad');
+            var pageFromEl = document.getElementById('pf-page-gfrom');
+            var pageToEl = document.getElementById('pf-page-gto');
+            var pageAngleEl = document.getElementById('pf-page-gangle');
+            if (pageGradEl) {
+                portal.pageBgUseGradient = pageGradEl.checked;
+                if (pageFromEl) {
+                    portal.pageBgFrom = pageFromEl.value || '#f0f5fc';
+                }
+                if (pageToEl) {
+                    portal.pageBgTo = pageToEl.value || '#ffffff';
+                }
+                if (pageAngleEl) {
+                    portal.pageBgAngle = Number(pageAngleEl.value) || 145;
+                }
+                if (portal.pageBgUseGradient) {
+                    portal.pageBg = 'linear-gradient(' + (portal.pageBgAngle || 145) + 'deg, '
+                        + (portal.pageBgFrom || '#f0f5fc') + ', ' + (portal.pageBgTo || '#ffffff') + ')';
+                } else if (pageBgEl && pageBgEl.value) {
                     portal.pageBg = pageBgEl.value;
                 }
             }
@@ -2256,6 +2343,13 @@
             }
             if (!isNaN(nextH) && nextH >= 400) {
                 layout.artboardHeight = Math.min(5000, Math.round(nextH));
+            }
+            var scaleEl = document.getElementById('pf-ui-scale');
+            if (scaleEl) {
+                var scalePct = Number(scaleEl.value);
+                if (!isNaN(scalePct) && scalePct >= 50) {
+                    layout.uiScale = Math.max(0.5, Math.min(1, scalePct / 100));
+                }
             }
             var autoH = document.getElementById('pf-auto-h');
             if (autoH) {
@@ -3024,6 +3118,11 @@
                 dragMoved = true;
             }
             var boardLimit = Number(layout.artboardWidth || 960) || 960;
+            var limitScale = layout.uiScale != null ? Number(layout.uiScale) : 1;
+            if (!isNaN(limitScale) && limitScale > 0 && limitScale < 0.999) {
+                if (limitScale < 0.5) limitScale = 0.5;
+                boardLimit = Math.round(boardLimit / limitScale);
+            }
             if (drag.mode === 'move') {
                 var movedW = Number(el.w) || 40;
                 if (movedW > boardLimit) movedW = boardLimit;
@@ -3621,10 +3720,11 @@
                         { v: 'stack', label: 'Список' },
                         { v: 'columns', label: '3 колонки' }
                     ], p.detailsLayout === 'columns' ? 'columns' : 'stack')
-                    + '<p class="pd-hint">Исполнитель и участники — отдельные блоки на холсте. '
-                    + 'Колонки здесь включаются, только если этих блоков нет.</p>'
-                    + '<label class="pd-check"><input type="checkbox" id="el-show-assignee"'
-                    + (p.showAssignee === false ? '' : ' checked') + '/> Колонка исполнителя</label>'
+                    + segField('Исполнитель', 'el-assignee-place', [
+                        { v: 'details', label: 'В деталях' },
+                        { v: 'block', label: 'Отдельный блок' }
+                    ], layout.assigneePlace === 'details' ? 'details' : 'block')
+                    + '<p class="pd-hint">Один вид за раз: строка в деталях или карточка на холсте.</p>'
                     + '<label class="pd-check"><input type="checkbox" id="el-show-people"'
                     + (p.showPeople === false ? '' : ' checked') + '/> Колонка участников</label>'
                     + '<label class="pd-check"><input type="checkbox" id="el-show-attachments"'
@@ -3693,7 +3793,10 @@
                                 + esc(p.buttonText || 'Отправить') + '"/>'
                             + '<label class="pd-check"><input type="checkbox" id="el-btn-split"'
                             + (p.buttonSplit === false ? '' : ' checked')
-                            + '/> Кнопка со стрелкой (split)</label>')
+                            + '/> Кнопка со стрелкой (split)</label>'
+                            + (el.type === 'reqCommentCompose'
+                                ? '<button type="button" class="pd-tool" id="el-compose-full">На ширину холста</button>'
+                                : ''))
                         : '')
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>'
@@ -3706,8 +3809,8 @@
                     + '<input type="hidden" id="el-tile-border" value=""/>';
             } else if (el.type === 'slaBlock') {
                 extraBody += buildSlaSideHtml()
-                    + sliderField('Скругление карточек', 'el-sla-card-radius', 0, 28,
-                        p.cardRadius != null ? p.cardRadius : (p.borderRadius != null ? p.borderRadius : 10), 'px')
+                    + sliderField('Скругление карточек', 'el-sla-card-radius', 0, 48,
+                        p.borderRadius != null ? p.borderRadius : (p.cardRadius != null ? p.cardRadius : 10), 'px')
                     + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
                     + colorField('Обводка карточки', 'el-sla-card-border', p.cardBorder || '#DFE1E6', '#DFE1E6')
                     + colorField('В срок · обводка', 'el-sla-ok-border', p.okBorder || 'rgba(54,179,126,0.45)', '#36B37E')
@@ -3727,7 +3830,11 @@
                     extraBody += '<p class="pd-hint">Данные приходят из заявки. Здесь — как их показать.</p>';
                 }
                 if (el.type === 'reqAssignee') {
-                    extraBody += '<label class="pd-check"><input type="checkbox" id="el-show-email"'
+                    extraBody += segField('Где показывать', 'el-assignee-place', [
+                        { v: 'details', label: 'В деталях' },
+                        { v: 'block', label: 'Отдельный блок' }
+                    ], layout.assigneePlace === 'details' ? 'details' : 'block')
+                        + '<label class="pd-check"><input type="checkbox" id="el-show-email"'
                         + (p.showEmail === false ? '' : ' checked') + '/> Показывать почту</label>';
                 }
                 if (el.type === 'reqAssets') {
@@ -3883,6 +3990,12 @@
                 if (sectionBtn) {
                     inspSection = sectionBtn.getAttribute('data-insp-section') || 'content';
                     renderInspector();
+                    return;
+                }
+                var stretchCompose = evt.target.closest ? evt.target.closest('#el-compose-full') : null;
+                if (stretchCompose) {
+                    evt.preventDefault();
+                    stretchBlockToBoard(el);
                     return;
                 }
                 var openSla = evt.target.closest ? evt.target.closest('#el-open-sla') : null;
@@ -4484,6 +4597,10 @@
                 var assetLayoutEl = document.getElementById('el-asset-layout');
                 if (assetLayoutEl) el.props.assetLayout = assetLayoutEl.value || 'auto';
             }
+            var placeEl = document.getElementById('el-assignee-place');
+            if (placeEl && (el.type === 'requestBody' || el.type === 'reqAssignee')) {
+                layout.assigneePlace = placeEl.value === 'details' ? 'details' : 'block';
+            }
             if (el.type === 'requestBody') {
                 var detailsLayoutEl = document.getElementById('el-details-layout');
                 if (detailsLayoutEl) {
@@ -4583,9 +4700,18 @@
             }
             if (el.type === 'slaBlock') {
                 var slaCardRadius = document.getElementById('el-sla-card-radius');
-                if (slaCardRadius) {
+                var editingCard = slaCardRadius && document.activeElement
+                    && (document.activeElement === slaCardRadius
+                        || document.activeElement.id === 'el-sla-card-radius-range');
+                if (editingCard) {
                     el.props.cardRadius = Number(slaCardRadius.value);
                     if (isNaN(el.props.cardRadius)) el.props.cardRadius = 10;
+                    el.props.borderRadius = el.props.cardRadius;
+                    var blockRadius = document.getElementById('el-radius');
+                    if (blockRadius) blockRadius.value = String(el.props.cardRadius);
+                } else if (slaCardRadius) {
+                    el.props.cardRadius = el.props.borderRadius;
+                    slaCardRadius.value = String(el.props.borderRadius);
                 }
                 var slaCardBg = document.getElementById('el-sla-card-bg');
                 if (slaCardBg) el.props.cardBg = slaCardBg.value;

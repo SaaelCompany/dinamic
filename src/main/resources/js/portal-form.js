@@ -126,8 +126,8 @@
         return ''
             + '<a class="pf-logo" href="' + esc(href) + '"' + styleAttr + '>'
             +   logo
-            +   '<div class="pf-logo-text"><span data-pd-edit="logoText">' + esc(logoText) + '</span>'
-            +     (logoAccent ? ' <span data-pd-edit="logoAccent">' + esc(logoAccent) + '</span>' : '')
+            +   '<div class="pf-logo-text"><span class="pf-logo-name" data-pd-edit="logoText">' + esc(logoText) + '</span>'
+            +     (logoAccent ? ' <span class="pf-logo-accent" data-pd-edit="logoAccent">' + esc(logoAccent) + '</span>' : '')
             +   '</div>'
             + '</a>';
     }
@@ -1373,6 +1373,82 @@
         return layout;
     }
 
+    /**
+     * Assignee is either a field inside the details card or its own block.
+     */
+    function applyAssigneePlace(layout) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        var els = page.elements || [];
+        var body = null;
+        var assignee = null;
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (!els[i]) {
+                continue;
+            }
+            if (els[i].type === 'requestBody' && !els[i].hidden && !body) {
+                body = els[i];
+            }
+            if (els[i].type === 'reqAssignee' && !assignee) {
+                assignee = els[i];
+            }
+        }
+        var place = layout.assigneePlace;
+        if (place !== 'details' && place !== 'block') {
+            place = (assignee && !assignee.hidden) ? 'block' : 'details';
+            layout.assigneePlace = place;
+        }
+        if (body) {
+            body.props = body.props || {};
+            body.props.showAssignee = false;
+            body.props.assigneeInDetails = place === 'details';
+        }
+        if (place === 'details') {
+            if (assignee) {
+                assignee.hidden = true;
+            }
+            page.elements = els;
+            return layout;
+        }
+        if (!assignee) {
+            var bx = body ? Number(body.x || 40) : 40;
+            var by = body ? Number(body.y || 356) : 356;
+            var bw = body ? Number(body.w || 270) : 270;
+            var bh = body ? Math.max(160, Number(body.h || 200)) : 200;
+            var board = Number(layout.artboardWidth || 960) || 960;
+            var gap = 12;
+            var w = 220;
+            var x = bx + bw + gap;
+            var y = by;
+            if (x + w > board) {
+                x = bx;
+                y = by + bh + gap;
+                w = Math.min(bw, Math.max(160, board - x));
+            }
+            assignee = {
+                id: 'rq-assignee',
+                type: 'reqAssignee',
+                x: x,
+                y: y,
+                w: w,
+                h: bh,
+                z: 52,
+                locked: false,
+                hidden: false,
+                name: 'Исполнитель',
+                props: requestPeopleCard({ text: 'Исполнитель', showEmail: true, padding: 12 })
+            };
+            els.push(assignee);
+        } else {
+            assignee.hidden = false;
+        }
+        page.elements = els;
+        return layout;
+    }
+
     function tightenAssetChrome(layout) {
         if (!layout || layout.assetChromeTight) {
             return layout;
@@ -1413,6 +1489,16 @@
         var board = Number(layout.artboardWidth || 0);
         if (!board) {
             return layout;
+        }
+        var scale = layout.uiScale != null ? Number(layout.uiScale) : 1;
+        if (isNaN(scale) || scale <= 0 || scale > 1) {
+            scale = 1;
+        }
+        if (scale < 0.5) {
+            scale = 0.5;
+        }
+        if (scale < 0.999) {
+            board = Math.round(board / scale);
         }
         var changed = false;
         function clampList(els) {
@@ -2050,6 +2136,7 @@
             layout = ensureRequestCommentsElement(layout, p);
             layout = ensureRequestRegionBlocks(layout, p);
             layout = ensureRequestPeopleBlocks(layout, p);
+            layout = applyAssigneePlace(layout);
             layout = tightenAssetChrome(layout);
             layout = clampLayoutToArtboard(layout);
             layout = ensureSlaBlockElement(layout, p);
@@ -2297,10 +2384,10 @@
         } else {
             extra += 'height:100%;overflow:auto;';
         }
-        var radius = props.cardRadius != null && props.cardRadius !== ''
-            ? Number(props.cardRadius)
-            : (props.borderRadius != null && props.borderRadius !== ''
-                ? Number(props.borderRadius) : null);
+        var radius = props.borderRadius != null && props.borderRadius !== ''
+            ? Number(props.borderRadius)
+            : (props.cardRadius != null && props.cardRadius !== ''
+                ? Number(props.cardRadius) : null);
         if (radius != null && !isNaN(radius)) {
             extra += '--psla-card-radius:' + radius + 'px;';
         }
@@ -2819,7 +2906,7 @@
             + '<div class="cp-detail pf-preview-detail">'
             +   '<p class="pd-hint" style="margin:0 0 0.65rem;font-size:11px;color:#64748b">'
             +     'Пример оформления карточки — на портале будут данные выбранной заявки.</p>'
-            +   (showMeta ? '<div class="cp-attrs">' + metaRows(true) + '</div>' : '')
+            +   (showMeta ? '<div class="cp-attrs">' + metaRows(props.assigneeInDetails !== false) + '</div>' : '')
             +   '<div class="cp-request-body">' + esc(bodyText) + '</div>'
             +   attachHtml
             +   (showPeople
@@ -3697,10 +3784,26 @@
         }
         var boardW = (layout && layout.artboardWidth) || Number(p.cardMaxWidth || 720) || 720;
         var boardH = (layout && layout.artboardHeight) || 900;
+        var uiScale = layout && layout.uiScale != null ? Number(layout.uiScale) : 1;
+        if (isNaN(uiScale) || uiScale <= 0) {
+            uiScale = 1;
+        }
+        if (uiScale > 1) {
+            uiScale = 1;
+        }
+        if (uiScale < 0.5) {
+            uiScale = 0.5;
+        }
         var autoBoard = !layout || layout.autoBoardHeight !== false;
         var bottom = contentBottom(els) + 40;
         if (autoBoard) {
             boardH = Math.max(boardH, bottom);
+        }
+        var paintW = boardW;
+        var paintH = boardH;
+        if (uiScale < 0.999) {
+            paintW = Math.round(boardW / uiScale);
+            paintH = Math.round(boardH / uiScale);
         }
         var boardAlpha = clampAlpha(layout && layout.boardBgAlpha, 100) / 100;
         var boardColor = (layout && layout.boardBackground) || p.cardBg || '#ffffff';
@@ -3750,9 +3853,11 @@
             ? ((layout.boardBgPosition || 'center') + (boardColor ? ', center' : ''))
             : '';
         var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
-            + '<div class="pf-container pf-free-board" data-pf-board="1" data-pf-base-h="' + boardH
-            + '" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
-            + 'px;max-width:' + boardW + 'px;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
+            + '<div class="pf-container pf-free-board" data-pf-board="1" data-pf-base-h="' + paintH
+            + '" data-auto-fit="' + (autoBoard ? '1' : '0') + '" data-ui-scale="' + uiScale
+            + '" style="position:relative;width:' + paintW
+            + 'px;max-width:' + paintW + 'px;min-height:' + paintH + 'px;zoom:' + uiScale
+            + ';margin:0 auto;background:' + boardBg + ';'
             + (boardBgSize ? 'background-size:' + boardBgSize + ';' : '')
             + (boardBgPos ? 'background-position:' + boardBgPos + ';' : '')
             + (boardImage ? 'background-repeat:no-repeat;' : '')
@@ -4153,6 +4258,7 @@
         ensureRequestCommentsElement: ensureRequestCommentsElement,
         ensureRequestRegionBlocks: ensureRequestRegionBlocks,
         ensureRequestPeopleBlocks: ensureRequestPeopleBlocks,
+        applyAssigneePlace: applyAssigneePlace,
         tightenAssetChrome: tightenAssetChrome,
         clampLayoutToArtboard: clampLayoutToArtboard,
         ensureCreateFormElement: ensureCreateFormElement,

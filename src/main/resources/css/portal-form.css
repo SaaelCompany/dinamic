@@ -158,6 +158,12 @@ html {
 }
 
 .pf-logo-text span {
+    color: inherit;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+}
+
+.pf-logo-text .pf-logo-accent {
     background: linear-gradient(
         135deg,
         var(--pf-logo-accent-from, var(--pf-accent-from, #0047BB)),
@@ -1402,6 +1408,15 @@ html {
     border: 0;
 }
 
+.cp-comment-composer,
+.pf-layer[data-el-type="reqCommentCompose"] .cp-comment-form,
+.pf-layer[data-el-type="reqCommentCompose"] .pf-free-host,
+.pf-layer[data-el-type="reqCommentCompose"] .cp-comment-composer {
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+}
+
 .cp-comment-composer {
     display: grid;
     gap: 0.7rem;
@@ -2078,6 +2093,15 @@ html {
 .pf-assets-host .asset-tree-picker-preview.is-fold .asset-tree-picker-preview-fold-body,
 .pf-layer[data-el-type="reqAssets"] .asset-tree-picker-preview.is-fold .asset-tree-picker-preview-fold-body {
     padding: 6px 8px 6px 54px;
+}
+
+.pf-assets-host .asset-tree-picker-preview,
+.pf-assets-host .asset-tree-picker-preview-card,
+.pf-layer[data-el-type="reqAssets"] .asset-tree-picker-preview,
+.pf-layer[data-el-type="reqAssets"] .asset-tree-picker-preview-card,
+.cp-ah-request .asset-tree-picker-preview,
+.cp-ah-request .asset-tree-picker-preview-card {
+    box-shadow: none !important;
 }
 
 .pf-assets-host .asset-tree-picker-preview-card,
