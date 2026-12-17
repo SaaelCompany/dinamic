@@ -1495,8 +1495,11 @@
             inspOpen.look = false;
             inspOpen.type = true;
             var picked = findEl(selectedId);
-            if (picked && picked.type === 'slaBlock' && !slaUi.layout && !slaUi.loading) {
-                loadSlaConfig();
+            if (picked && picked.type === 'slaBlock') {
+                inspSection = 'type';
+                if (!slaUi.layout && !slaUi.loading) {
+                    loadSlaConfig();
+                }
             }
             renderSide();
             renderCanvas();
@@ -1764,6 +1767,7 @@
 
         function focusSlaSettings() {
             propsMode = 'portal';
+            portalSection = 'sla';
             portalOpen.sla = true;
             portalOpen.canvas = false;
             portalOpen.brand = false;
@@ -2826,17 +2830,7 @@
             }
 
             if (el.type === 'slaBlock') {
-                contentBody += ''
-                    + '<p class="pd-hint">Размер и место блока — на холсте. Вариант/тема/время — во вкладке «Портал» → SLA (превью обновляется сразу).</p>'
-                    + '<button type="button" class="aui-button aui-button-compact" id="el-open-sla" style="width:100%">Открыть настройки SLA</button>'
-                    + sliderField('Скругление карточек SLA', 'el-sla-card-radius', 0, 28,
-                        p.cardRadius != null ? p.cardRadius : (p.borderRadius != null ? p.borderRadius : 10), 'px')
-                    + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
-                    + colorField('Обводка карточки', 'el-sla-card-border', p.cardBorder || '#DFE1E6', '#DFE1E6')
-                    + colorField('В срок · обводка', 'el-sla-ok-border', p.okBorder || 'rgba(54,179,126,0.45)', '#36B37E')
-                    + colorField('В срок · фон', 'el-sla-ok-bg', p.okBg || '#F4FFF9', '#F4FFF9')
-                    + colorField('Просрочено · обводка', 'el-sla-bad-border', p.badBorder || 'rgba(255,86,48,0.45)', '#FF5630')
-                    + colorField('Просрочено · фон', 'el-sla-bad-bg', p.badBg || '#FFF8F7', '#FFF8F7');
+                contentBody += '<p class="pd-hint">Размер и место — на холсте. Вид SLA — на вкладке «SLA».</p>';
             }
 
             var radiusDefault = defaultRadiusFor(el);
@@ -3215,6 +3209,24 @@
                     + '<input type="hidden" id="el-tile-bg" value=""/>'
                     + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
                     + '<input type="hidden" id="el-tile-border" value=""/>';
+            } else if (el.type === 'slaBlock') {
+                extraBody += buildSlaSideHtml()
+                    + sliderField('Скругление карточек', 'el-sla-card-radius', 0, 28,
+                        p.cardRadius != null ? p.cardRadius : (p.borderRadius != null ? p.borderRadius : 10), 'px')
+                    + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
+                    + colorField('Обводка карточки', 'el-sla-card-border', p.cardBorder || '#DFE1E6', '#DFE1E6')
+                    + colorField('В срок · обводка', 'el-sla-ok-border', p.okBorder || 'rgba(54,179,126,0.45)', '#36B37E')
+                    + colorField('В срок · фон', 'el-sla-ok-bg', p.okBg || '#F4FFF9', '#F4FFF9')
+                    + colorField('Просрочено · обводка', 'el-sla-bad-border', p.badBorder || 'rgba(255,86,48,0.45)', '#FF5630')
+                    + colorField('Просрочено · фон', 'el-sla-bad-bg', p.badBg || '#FFF8F7', '#FFF8F7')
+                    + '<input type="hidden" id="el-layout" value="list"/>'
+                    + '<input type="hidden" id="el-cols" value="2"/>'
+                    + '<input type="hidden" id="el-gap" value="8"/>'
+                    + '<input type="hidden" id="el-tile-radius" value="0"/>'
+                    + '<input type="hidden" id="el-tile-bg" value=""/>'
+                    + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
+                    + '<input type="hidden" id="el-tile-border" value=""/>'
+                    + '<input type="hidden" id="el-auto" value="1"/>';
             } else if (isPart || el.type === 'createSubmit') {
                 if (isPart) {
                     extraBody += '<p class="pd-hint">Данные приходят из заявки. Здесь — как их показать.</p>';
@@ -3406,14 +3418,15 @@
                     onSlaEdit();
                 }
             });
+            if (el.type === 'slaBlock') {
+                bindSlaSideControls(host);
+            }
 
             var nodes = host.querySelectorAll('input, textarea, select');
             var ni;
             for (ni = 0; ni < nodes.length; ni++) {
                 if (nodes[ni].type === 'file' || nodes[ni].type === 'range' || nodes[ni].type === 'color') continue;
-                if (String(nodes[ni].id || '').indexOf('el-sla-') === 0) {
-                    nodes[ni].addEventListener('change', onSlaEdit);
-                    nodes[ni].addEventListener('input', onSlaEdit);
+                if (String(nodes[ni].id || '').indexOf('pd-sla-') === 0) {
                     continue;
                 }
                 nodes[ni].addEventListener('input', applyInspector);
