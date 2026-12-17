@@ -803,6 +803,44 @@
         }
         input.addEventListener('change', refreshNames);
         refreshNames();
+        var emojiToggle = root.querySelector('.cp-comment-toolbar [data-emoji-toggle]');
+        var emojiPop = root.querySelector('.cp-comment-toolbar [data-emoji-pop]');
+        var textarea = root.querySelector('textarea[name="body"]');
+        if (emojiToggle && emojiPop) {
+            emojiToggle.addEventListener('click', function (evt) {
+                evt.preventDefault();
+                emojiPop.hidden = !emojiPop.hidden;
+            });
+            emojiPop.addEventListener('click', function (evt) {
+                var choice = evt.target && evt.target.closest
+                    ? evt.target.closest('[data-emoji]') : null;
+                if (!choice) {
+                    return;
+                }
+                evt.preventDefault();
+                var ch = choice.getAttribute('data-emoji') || '';
+                if (textarea) {
+                    var start = typeof textarea.selectionStart === 'number'
+                        ? textarea.selectionStart : textarea.value.length;
+                    var end = typeof textarea.selectionEnd === 'number'
+                        ? textarea.selectionEnd : start;
+                    textarea.value = textarea.value.substring(0, start) + ch + textarea.value.substring(end);
+                    textarea.focus();
+                    try {
+                        textarea.setSelectionRange(start + ch.length, start + ch.length);
+                    } catch (ignore) {
+                        // Older browsers without selection API.
+                    }
+                }
+                emojiPop.hidden = true;
+            });
+            document.addEventListener('click', function (evt) {
+                if (!emojiPop.hidden && evt.target && !emojiPop.contains(evt.target)
+                        && !emojiToggle.contains(evt.target)) {
+                    emojiPop.hidden = true;
+                }
+            });
+        }
     }
 
     function wireDropzones(rootEl) {
@@ -1568,7 +1606,9 @@
         if (!running) {
             return;
         }
-        var times = document.querySelectorAll('.cp-sla-host .psla-time[data-psla-tick]');
+        var times = document.querySelectorAll('.cp-sla-host .psla-time[data-psla-tick],'
+            + ' .cp-sla-canvas .psla-time[data-psla-tick]');
+        var crossedZero = false;
         for (i = 0; i < times.length; i++) {
             if (times[i].getAttribute('data-psla-source') === 'jira') {
                 continue;
@@ -1594,7 +1634,11 @@
             var style = isBanner ? 'banner' : ((block && block.timeStyle) || 'precise');
             var dayHours = isBanner ? 24 : slaState.model.hoursPerDay;
             var weekDays = isBanner ? 7 : slaState.model.daysPerWeek;
-            if (isBanner && times[i].getAttribute('data-psla-abs') === '1' && ms < 0) {
+            if (isBanner && ms < 0) {
+                if (times[i].getAttribute('data-psla-abs') !== '1') {
+                    // Went overdue between polls: hint/badge still say "within SLA" — re-fetch.
+                    crossedZero = true;
+                }
                 ms = -ms;
             }
             var text = window.PortalSlaRender.formatDuration(
@@ -1609,6 +1653,10 @@
                 text = text.substring(1);
             }
             times[i].textContent = text;
+        }
+        if (crossedZero && slaState.issueKey && !slaState.zeroRefresh) {
+            slaState.zeroRefresh = true;
+            loadRequestSla(slaState.issueKey, true);
         }
     }
 
@@ -1645,6 +1693,9 @@
             } catch (e) {
                 resolveRequestSlaHost(null);
                 return;
+            }
+            if (slaState.issueKey !== issueKey) {
+                slaState.zeroRefresh = false;
             }
             slaState.model = model;
             slaState.issueKey = issueKey;
@@ -6359,9 +6410,12 @@
                 + '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> '
                 + escapeHtml(name) + '</a>';
         }
-        var countLabel = items.length === 1
-            ? 'Вложения: 1 файл'
-            : ('Вложения: ' + items.length + ' файла');
+        var n = items.length;
+        var n10 = n % 10;
+        var n100 = n % 100;
+        var word = (n10 === 1 && n100 !== 11) ? 'файл'
+            : ((n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) ? 'файла' : 'файлов');
+        var countLabel = 'Вложения: ' + n + ' ' + word;
         return '<div class="cp-detail-attachments">'
             + '<span class="cp-detail-attach-label">' + escapeHtml(countLabel) + '</span>'
             + links + '</div>';
@@ -6682,8 +6736,18 @@
         refresh();
     }
 
-    function renderRequest(issueKey, seq) {
+    function renderRequest(issueKey, seq, layoutReady) {
         loading('Загрузка заявки…');
+        if (!layoutReady) {
+            // Designer props (details columns, comment toolbar, SLA slot) must be known
+            // before the card HTML is built — cold deep links skip other routes' loadLayout.
+            loadLayout(function () {
+                if (isCurrentRoute(seq, 'request')) {
+                    renderRequest(issueKey, seq, true);
+                }
+            });
+            return;
+        }
         getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(issueKey)), function (status, text) {
             if (!isCurrentRoute(seq, 'request')) {
                 return;
@@ -6817,7 +6881,8 @@
                             ? ('<div class="cp-request-body">' + renderMultilineHtml(descriptionText) + '</div>')
                             : '<div class="cp-request-body cp-meta">Без описания</div>';
                         if (detailsLayout === 'columns') {
-                            details += '<div class="cp-detail-grid">';
+                            details += '<div class="cp-detail-grid cp-detail-cols-'
+                                + (1 + (showAssigneeCol ? 1 : 0) + (showPeopleCol ? 1 : 0)) + '">';
                             details += '<section class="cp-detail-col cp-detail-col-desc">'
                                 + '<h3 class="cp-detail-col-title">' + escapeHtml(descTitle) + '</h3>'
                                 + descHtml + attachHtml;
@@ -6826,7 +6891,8 @@
                                 var metaOnly = [];
                                 var mi;
                                 for (mi = 0; mi < attrRows.length; mi++) {
-                                    if (attrRows[mi] && attrRows[mi].indexOf('>Исполнитель<') >= 0) {
+                                    if (showAssigneeCol && attrRows[mi]
+                                            && attrRows[mi].indexOf('>Исполнитель<') >= 0) {
                                         continue;
                                     }
                                     metaOnly.push(attrRows[mi]);

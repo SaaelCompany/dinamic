@@ -1608,6 +1608,9 @@
                 hasRequestComments: hasComments,
                 previewSla: !!opts.previewSla,
                 previewComments: !!opts.previewComments,
+                previewDetails: !!opts.previewDetails,
+                issueKey: key,
+                summary: opts.summary || '',
                 slaBlock: opts.slaBlock || null,
                 slaTheme: opts.slaTheme || null
             });
@@ -1917,10 +1920,23 @@
         }
         return '<div class="cp-btn-split">'
             + main
-            + '<button type="button" class="cp-btn cp-btn-primary cp-btn-split-caret"'
-            + ' aria-label="Ещё" tabindex="-1">'
+            + '<button type="submit" class="cp-btn cp-btn-primary cp-btn-split-caret"'
+            + ' aria-label="' + esc(label) + '" title="' + esc(label) + '" tabindex="-1">'
             + '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor"'
             + ' d="M4.2 6.2L8 10l3.8-3.8"/></svg></button></div>';
+    }
+
+    var COMMENT_EMOJI = ['\uD83D\uDE42', '\uD83D\uDE0A', '\uD83D\uDE09', '\uD83D\uDC4D', '\uD83D\uDE4F',
+        '\uD83C\uDF89', '\u2705', '\u2757', '\uD83D\uDE15', '\uD83D\uDD25'];
+
+    function emojiChoicesHtml() {
+        var html = '';
+        var i;
+        for (i = 0; i < COMMENT_EMOJI.length; i++) {
+            html += '<button type="button" class="cp-emoji-choice" data-emoji="' + esc(COMMENT_EMOJI[i]) + '">'
+                + COMMENT_EMOJI[i] + '</button>';
+        }
+        return html;
     }
 
     function commentAttachToolbarHtml(props, opts) {
@@ -1940,8 +1956,11 @@
             +       '<span class="cp-sr-only">Вложение</span>'
             +     '</label>'
             +     (showEmoji
-                ? ('<button type="button" class="cp-tool-btn" title="Эмодзи" disabled'
-                    + ' aria-label="Эмодзи">' + emojiIconHtml() + '</button>')
+                ? ('<span class="cp-emoji-wrap">'
+                    + '<button type="button" class="cp-tool-btn" title="Эмодзи" aria-label="Эмодзи"'
+                    + ' data-emoji-toggle="1"' + disabled + '>' + emojiIconHtml() + '</button>'
+                    + '<span class="cp-emoji-pop" data-emoji-pop hidden>' + emojiChoicesHtml() + '</span>'
+                    + '</span>')
                 : '')
             +   '</div>'
             +   '<div class="cp-comment-toolbar-right">'
@@ -2230,25 +2249,45 @@
         var descTitle = props.descTitle || 'Описание';
         var assigneeTitle = props.assigneeTitle || 'Исполнитель';
         var peopleTitle = props.peopleTitle || 'Участники';
+        var assigneeRole = props.assigneeRole || 'Специалист IT-поддержки';
         var showAssignee = props.showAssignee !== false;
         var showPeople = props.showPeople !== false;
+        var showAttachments = props.showAttachments !== false;
+        var showMeta = props.showMeta !== false;
         var bodyText = summary
             || 'Не открывается корпоративный портал. При входе появляется ошибка 500. '
             + 'Нужна диагностика на стороне сервера приложений.';
+        var attachHtml = showAttachments
+            ? ('<div class="cp-detail-attachments">'
+                + '<span class="cp-detail-attach-label">Вложения: 1 файл</span>'
+                + '<a class="cp-detail-attach-link" href="#">'
+                +   '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> Ошибка_500.png</a>'
+                + '</div>')
+            : '';
+        function metaRows(includeAssignee) {
+            return '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
+                +   '<div class="cp-attr-value"><span class="pf-preview-pill">Открыто</span></div></div>'
+                + (includeAssignee
+                    ? ('<div class="cp-attr-row"><div class="cp-attr-label">Исполнитель</div>'
+                        + '<div class="cp-attr-value">Алексей Смирнов</div></div>')
+                    : '')
+                + '<div class="cp-attr-row"><div class="cp-attr-label">Тип</div>'
+                +   '<div class="cp-attr-value">Инцидент</div></div>';
+        }
         if (layout === 'columns') {
+            var colCount = 1 + (showAssignee ? 1 : 0) + (showPeople ? 1 : 0);
             return ''
                 + '<div class="cp-detail pf-preview-detail cp-detail-columns">'
                 +   '<p class="pd-hint" style="margin:0 0 0.65rem;font-size:11px;color:#64748b">'
-                +     'Пример карточки «Детали заявки» в 3 колонки — на портале подставятся живые данные.</p>'
-                +   '<div class="cp-detail-grid">'
+                +     'Пример карточки «Детали заявки» в колонки — на портале подставятся живые данные.</p>'
+                +   '<div class="cp-detail-grid cp-detail-cols-' + colCount + '">'
                 +     '<section class="cp-detail-col cp-detail-col-desc">'
                 +       '<h3 class="cp-detail-col-title">' + esc(descTitle) + '</h3>'
                 +       '<div class="cp-request-body">' + esc(bodyText) + '</div>'
-                +       '<div class="cp-detail-attachments">'
-                +         '<span class="cp-detail-attach-label">Вложения: 1 файл</span>'
-                +         '<a class="cp-detail-attach-link" href="#">'
-                +           '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> Ошибка_500.png</a>'
-                +       '</div>'
+                +       attachHtml
+                +       (showMeta
+                    ? '<div class="cp-attrs cp-attrs-compact">' + metaRows(!showAssignee) + '</div>'
+                    : '')
                 +     '</section>'
                 +     (showAssignee
                     ? ('<section class="cp-detail-col cp-detail-col-assignee">'
@@ -2258,7 +2297,7 @@
                         +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-lg" aria-hidden="true">А</span>'
                         +     '<div class="cp-person-card-copy">'
                         +       '<strong>Алексей Смирнов</strong>'
-                        +       '<span class="cp-person-role">Специалист IT-поддержки</span>'
+                        +       '<span class="cp-person-role">' + esc(assigneeRole) + '</span>'
                         +     '</div>'
                         +   '</div>'
                         +   '<a class="cp-person-email" href="mailto:a.smirnov@example.com">'
@@ -2266,7 +2305,7 @@
                         + '</div></section>')
                     : '')
                 +     (showPeople
-                    ? ('<section class="cp-detail-col cp-detail-col-people">'
+                    ? ('<section class="cp-detail-col cp-detail-col-people cp-participants cp-participants-compact">'
                         + '<h3 class="cp-detail-col-title">' + esc(peopleTitle) + '</h3>'
                         + '<div class="cp-participant-list cp-participant-list-compact">'
                         +   '<div class="cp-participant-row">'
@@ -2290,22 +2329,18 @@
             + '<div class="cp-detail pf-preview-detail">'
             +   '<p class="pd-hint" style="margin:0 0 0.65rem;font-size:11px;color:#64748b">'
             +     'Пример оформления карточки — на портале будут данные выбранной заявки.</p>'
-            +   '<div class="cp-attrs">'
-            +     '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
-            +       '<div class="cp-attr-value"><span class="pf-preview-pill">Открыто</span></div></div>'
-            +     '<div class="cp-attr-row"><div class="cp-attr-label">Исполнитель</div>'
-            +       '<div class="cp-attr-value">Не назначен</div></div>'
-            +     '<div class="cp-attr-row"><div class="cp-attr-label">Тип</div>'
-            +       '<div class="cp-attr-value">Инцидент</div></div>'
-            +   '</div>'
+            +   (showMeta ? '<div class="cp-attrs">' + metaRows(true) + '</div>' : '')
             +   '<div class="cp-request-body">' + esc(bodyText) + '</div>'
-            +   '<div class="cp-participants">'
-            +     '<h2 class="pf-section-title">Участники запроса</h2>'
-            +     '<p class="pd-hint" style="font-size:12px;color:#64748b;margin:0 0 0.5rem">'
-            +       'Участники видят заявку и получают уведомления.</p>'
-            +     '<div class="cp-field"><label>Добавить участника</label>'
-            +       '<input disabled placeholder="Начните вводить имя…"/></div>'
-            +   '</div>'
+            +   attachHtml
+            +   (showPeople
+                ? ('<div class="cp-participants">'
+                    + '<h2 class="pf-section-title">Участники запроса</h2>'
+                    + '<p class="pd-hint" style="font-size:12px;color:#64748b;margin:0 0 0.5rem">'
+                    +   'Участники видят заявку и получают уведомления.</p>'
+                    + '<div class="cp-field"><label>Добавить участника</label>'
+                    +   '<input disabled placeholder="Начните вводить имя…"/></div>'
+                    + '</div>')
+                : '')
             + '</div>';
     }
 

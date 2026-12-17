@@ -1421,6 +1421,11 @@ html {
     resize: vertical;
 }
 
+.pf-comments-host .cp-comment-composer textarea {
+    border-width: 1px !important;
+    min-height: 5.5rem;
+}
+
 .cp-comment-composer textarea:focus {
     outline: none;
     border-color: #4c9aff;
@@ -1726,6 +1731,14 @@ html {
 }
 
 /* Request details — 3-column card (Описание / Исполнитель / Участники) */
+.cp-detail-columns .cp-detail-grid.cp-detail-cols-2 {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.cp-detail-columns .cp-detail-grid.cp-detail-cols-1 {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .cp-detail-columns .cp-detail-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -1918,7 +1931,8 @@ html {
 }
 
 @media (max-width: 860px) {
-    .cp-detail-columns .cp-detail-grid {
+    .cp-detail-columns .cp-detail-grid,
+    .cp-detail-columns .cp-detail-grid.cp-detail-cols-2 {
         grid-template-columns: 1fr;
     }
 
@@ -2429,4 +2443,44 @@ html {
 }
 .cp-ah-mine-empty {
     color: #64748b;
+}
+
+.cp-emoji-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.cp-emoji-pop {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(5, 32px);
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid #dfe1e6;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(9, 30, 66, 0.16);
+}
+
+.cp-emoji-pop[hidden] {
+    display: none;
+}
+
+.cp-emoji-choice {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+}
+
+.cp-emoji-choice:hover {
+    background: #f4f5f7;
 }

@@ -993,7 +993,7 @@
             }
             mid.appendChild(bannerTimeNode(metric, block, model, described));
             mid.appendChild(el("div", "psla-banner-hint",
-                bannerHintLabel(described.state, (block.timeMode || "remaining"), locale)));
+                bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale)));
             card.appendChild(mid);
 
             var side = el("div", "psla-banner-side");
