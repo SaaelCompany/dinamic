@@ -2986,7 +2986,7 @@
             + '</div></div>';
     }
 
-    function sampleAssetPreviewHtml(layout, title) {
+    function sampleAssetPreviewHtml(layout) {
         var mode = String(layout || 'fold');
         if (mode === 'auto' || mode === '') {
             mode = 'fold';
@@ -3027,7 +3027,6 @@
                 + '<p class="asset-tree-picker-preview-hint">Карточка актива</p></div></div></div>';
         }
         return '<div class="cp-ah-request">'
-            + (title ? '<div class="cp-ah-request-head">' + esc(title) + '</div>' : '')
             + '<div class="cp-ah-request-grid">' + card + '</div></div>';
     }
 
@@ -3106,7 +3105,7 @@
                 return '<div class="pf-empty-host"><strong>' + esc(title || 'Активы') + '</strong>'
                     + '<span>В проекте этой заявки активов нет. На портале блок не показывается.</span></div>';
             }
-            return sampleAssetPreviewHtml(props.assetLayout, title);
+            return sampleAssetPreviewHtml(props.assetLayout);
         }
         if (type === 'reqCommentInput') {
             return '<textarea rows="3" disabled placeholder="'
@@ -3789,7 +3788,9 @@
             box += 'border-radius:' + Number(props.borderRadius) + 'px;';
         }
         if (autoH) {
-            box += 'height:auto;min-height:' + Number(el.h || 40) + 'px;';
+            // Height is the painted content. A stored min-height kept an empty
+            // box and made the next block (assets, comments) sit on top of it.
+            box += 'height:auto;min-height:0;';
         } else {
             box += 'height:' + Number(el.h || 40) + 'px;';
         }

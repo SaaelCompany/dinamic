@@ -2703,12 +2703,30 @@
             // Never refit mid-drag — board rect changes make layers jump under the cursor.
             if (!drag) {
                 setTimeout(function () {
-                    if (!drag) fitBoardToContent();
+                    if (!drag) {
+                        syncAutoHeights();
+                        fitBoardToContent();
+                    }
                 }, 0);
                 setTimeout(function () {
                     if (!drag) fitBoardToContent();
                 }, 50);
                 scheduleLivePortal(false);
+            }
+        }
+
+        function syncAutoHeights() {
+            var nodes = document.querySelectorAll('#pd-canvas .pf-layer[data-auto-height="1"]');
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                var node = nodes[i];
+                node.style.height = 'auto';
+                node.style.minHeight = '0px';
+                var el = findEl(node.getAttribute('data-el-id'));
+                var h = node.offsetHeight || 0;
+                if (el && h > 0) {
+                    el.h = h;
+                }
             }
         }
 
@@ -3184,12 +3202,12 @@
                 node.style.left = el.x + 'px';
                 node.style.top = el.y + 'px';
                 node.style.width = el.w + 'px';
-                if (node.getAttribute('data-auto-height') === '1' && drag.mode === 'move') {
-                    // Keep auto-height layers from collapsing under an inline height.
+                if (node.getAttribute('data-auto-height') === '1') {
                     node.style.height = 'auto';
-                    node.style.minHeight = el.h + 'px';
+                    node.style.minHeight = '0px';
                 } else {
                     node.style.height = el.h + 'px';
+                    node.style.minHeight = '';
                 }
             }
             var ix = document.getElementById('el-x');
