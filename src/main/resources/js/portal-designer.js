@@ -1362,8 +1362,9 @@
 
         function buildBrandPropsHtml() {
             return ''
-                + field('Название', '<input class="pd-input" id="pf-logo-text" value="' + esc(portal.logoText || '') + '"/>')
-                + field('Подпись', '<input class="pd-input" id="pf-logo-accent" value="' + esc(portal.logoAccent || '') + '"/>')
+                + '<p class="pd-hint">Название и подпись бренда — двойной клик по тексту на холсте.</p>'
+                + '<input type="hidden" id="pf-logo-text" value="' + esc(portal.logoText || '') + '"/>'
+                + '<input type="hidden" id="pf-logo-accent" value="' + esc(portal.logoAccent || '') + '"/>'
                 + field('Логотип', '<input class="pd-input pd-file" type="file" id="pf-logo-file" accept="image/*"/>')
                 + '<input type="hidden" id="pf-logo-url" value="' + esc(portal.logoUrl || '') + '"/>'
                 + '<div class="pd-row pd-row-2">'
@@ -2512,13 +2513,13 @@
             var wrap = document.getElementById('pd-canvas-wrap');
             if (window.PointerEvent) {
                 wrap.addEventListener('pointerdown', onPointerDown);
-            wrap.addEventListener('dblclick', onBannerTextDblClick);
+            wrap.addEventListener('dblclick', onCanvasTextDblClick);
                 window.addEventListener('pointermove', onPointerMove);
                 window.addEventListener('pointerup', onPointerUp);
                 window.addEventListener('pointercancel', onPointerUp);
             } else {
                 wrap.addEventListener('mousedown', onPointerDown);
-                wrap.addEventListener('dblclick', onBannerTextDblClick);
+                wrap.addEventListener('dblclick', onCanvasTextDblClick);
                 window.addEventListener('mousemove', onPointerMove);
                 window.addEventListener('mouseup', onPointerUp);
             }
@@ -2589,42 +2590,88 @@
             };
         }
 
-        function commitBannerText(node, cancelled) {
+        function canvasEditNode(target) {
+            if (!target || !target.closest) {
+                return null;
+            }
+            return target.closest('[data-pd-edit], [data-psla-copy]');
+        }
+
+        function commitCanvasText(node, cancelled) {
             if (!node || node.getAttribute('data-editing') !== '1') {
                 return;
             }
             node.removeAttribute('data-editing');
-            var key = node.getAttribute('data-psla-copy');
-            var block = ensureSlaLayoutObj();
-            if (!cancelled && key) {
-                var text = String(node.textContent || '').replace(/^\s+|\s+$/g, '');
+            var text = String(node.value != null && (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA')
+                ? node.value : (node.textContent || '')).replace(/^\s+|\s+$/g, '');
+            if (!cancelled) {
+                var slaKey = node.getAttribute('data-psla-copy');
+                var propKey = node.getAttribute('data-pd-edit');
                 beforeChange();
-                if (key === 'title') {
-                    block.title = text || 'SLA';
-                } else if (key === 'subtitle') {
-                    block.subtitle = text;
-                } else {
-                    block.bannerCopy = block.bannerCopy || {};
-                    if (text) {
-                        block.bannerCopy[key] = text;
-                    } else if (block.bannerCopy[key]) {
-                        delete block.bannerCopy[key];
+                if (slaKey) {
+                    var block = ensureSlaLayoutObj();
+                    if (slaKey === 'title') {
+                        block.title = text || 'SLA';
+                    } else if (slaKey === 'subtitle') {
+                        block.subtitle = text;
+                    } else {
+                        block.bannerCopy = block.bannerCopy || {};
+                        if (text) block.bannerCopy[slaKey] = text;
+                        else if (block.bannerCopy[slaKey]) delete block.bannerCopy[slaKey];
+                    }
+                    slaUi.dirty = true;
+                } else if (propKey) {
+                    var layer = node.closest ? node.closest('.pf-layer') : null;
+                    var el = layer ? findEl(layer.getAttribute('data-el-id')) : null;
+                    if (el) {
+                        el.props = el.props || {};
+                        if (propKey === 'buttonText') {
+                            el.props.buttonText = text || 'Отправить';
+                        } else if (propKey === 'logoText' || propKey === 'logoAccent') {
+                            el.props[propKey] = text;
+                            if (propKey === 'logoText') {
+                                portal.logoText = text;
+                                var portalLogo = document.getElementById('pf-logo-text');
+                                if (portalLogo) portalLogo.value = text;
+                            }
+                            if (propKey === 'logoAccent') {
+                                portal.logoAccent = text;
+                                var portalAccent = document.getElementById('pf-logo-accent');
+                                if (portalAccent) portalAccent.value = text;
+                            }
+                        } else {
+                            el.props[propKey] = text;
+                        }
+                        if (propKey === 'text' && el.type === 'heading' && pageId === 'home') {
+                            portal.homeTitle = text;
+                        }
+                        if (propKey === 'text' && el.type === 'text' && pageId === 'home') {
+                            portal.homeSubtitle = text;
+                        }
+                        if (propKey === 'text' && el.type === 'navButton' && el.props.navKey === 'home') {
+                            portal.navProjects = text;
+                        }
+                        if (propKey === 'text' && el.type === 'navButton' && el.props.navKey === 'requests') {
+                            portal.navRequests = text;
+                        }
+                        var mirror = document.getElementById(propKey === 'text' ? 'el-text'
+                            : (propKey === 'logoText' ? 'el-logo-text'
+                                : (propKey === 'logoAccent' ? 'el-logo-accent' : '')));
+                        if (mirror && selectedId === el.id) mirror.value = el.props[propKey] || '';
                     }
                 }
-                slaUi.dirty = true;
                 dirty = true;
-                setStatus('Текст баннера изменён. Сохраните макет.');
+                setStatus('Текст изменён. Сохраните макет.');
                 endHistoryBatch();
             }
             renderCanvas();
         }
 
-        function onBannerTextDblClick(evt) {
+        function onCanvasTextDblClick(evt) {
             if (previewMode) {
                 return;
             }
-            var node = evt.target && evt.target.closest
-                ? evt.target.closest('[data-psla-copy]') : null;
+            var node = canvasEditNode(evt.target);
             var wrap = document.getElementById('pd-canvas-wrap');
             if (!node || !wrap || !wrap.contains(node) || node.getAttribute('data-editing') === '1') {
                 return;
@@ -2633,27 +2680,40 @@
             evt.stopPropagation();
             drag = null;
             node.setAttribute('data-editing', '1');
-            node.setAttribute('contenteditable', 'true');
-            node.className += (node.className ? ' ' : '') + 'is-editing';
+            var field = node.tagName === 'INPUT' || node.tagName === 'TEXTAREA';
+            if (field) {
+                node.disabled = false;
+                node.readOnly = false;
+                if (!node.value && node.getAttribute('placeholder')) {
+                    node.value = node.getAttribute('placeholder');
+                }
+            } else {
+                node.setAttribute('contenteditable', 'true');
+                if (node.className.indexOf('is-editing') < 0) {
+                    node.className += (node.className ? ' ' : '') + 'is-editing';
+                }
+            }
             node.focus();
-            if (window.getSelection && document.createRange) {
+            if (!field && window.getSelection && document.createRange) {
                 var range = document.createRange();
                 range.selectNodeContents(node);
                 var sel = window.getSelection();
                 sel.removeAllRanges();
                 sel.addRange(range);
+            } else if (field && node.select) {
+                node.select();
             }
             node.addEventListener('blur', function () {
-                commitBannerText(node, false);
+                commitCanvasText(node, false);
             });
             node.addEventListener('keydown', function (keyEvt) {
                 var key = keyEvt.key || '';
-                if (key === 'Enter') {
+                if (key === 'Enter' && node.tagName !== 'TEXTAREA') {
                     keyEvt.preventDefault();
                     node.blur();
                 } else if (key === 'Escape') {
                     keyEvt.preventDefault();
-                    commitBannerText(node, true);
+                    commitCanvasText(node, true);
                 }
             });
         }
@@ -2663,7 +2723,7 @@
                 return;
             }
             var editing = evt.target && evt.target.closest
-                ? evt.target.closest('[data-psla-copy][data-editing="1"]') : null;
+                ? evt.target.closest('[data-editing="1"]') : null;
             if (editing) {
                 return;
             }
@@ -2688,8 +2748,7 @@
             if (!el) {
                 return;
             }
-            var copyHit = evt.target && evt.target.closest
-                ? evt.target.closest('[data-psla-copy]') : null;
+            var copyHit = canvasEditNode(evt.target);
             if (copyHit && layer.contains(copyHit)) {
                 selectedId = id;
                 propsMode = 'block';
@@ -2760,9 +2819,13 @@
             if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
                 dragMoved = true;
             }
+            var boardLimit = Number(layout.artboardWidth || 960) || 960;
             if (drag.mode === 'move') {
-                el.x = Math.max(0, snapValue(drag.origX + dx));
+                var movedW = Number(el.w) || 40;
+                if (movedW > boardLimit) movedW = boardLimit;
+                el.x = Math.max(0, Math.min(boardLimit - movedW, snapValue(drag.origX + dx)));
                 el.y = Math.max(0, snapValue(drag.origY + dy));
+                el.w = movedW;
             } else {
                 var w = drag.origW;
                 var h = drag.origH;
@@ -2786,6 +2849,8 @@
                 el.y = Math.max(0, snapValue(y));
                 el.w = snapValue(w);
                 el.h = snapValue(h);
+                if (el.w > boardLimit) el.w = boardLimit;
+                if (el.x + el.w > boardLimit) el.x = Math.max(0, boardLimit - el.w);
             }
             dirty = true;
             var node = document.querySelector('.pf-layer[data-el-id="' + drag.id + '"]');
@@ -2984,9 +3049,8 @@
             var fs = p.fontSize != null ? p.fontSize : 16;
             var fw = p.fontWeight != null ? p.fontWeight : 700;
             if (isTextual || el.type === 'navButton') {
-                contentBody += field('Текст',
-                    '<textarea class="pd-input pd-textarea" id="el-text" rows="2">'
-                    + esc(p.text || '') + '</textarea>')
+                contentBody += '<p class="pd-hint">Текст меняется двойным кликом по надписи на холсте.</p>'
+                    + '<input type="hidden" id="el-text" value="' + esc(p.text || '') + '"/>'
                     + visualNumber('Размер текста', 'el-fs', 10, 48, fs, 'px', [
                         { v: 12, label: 'Мелкий' },
                         { v: 14, label: 'Обычный' },
@@ -3033,10 +3097,9 @@
                 var brandAccentTo = p.accentTo || portal.accentTo || brandAccentColor;
                 var brandFs = p.fontSize != null ? p.fontSize : 18;
                 contentBody += ''
-                    + field('Текст бренда',
-                        '<input class="pd-input" id="el-logo-text" value="' + esc(brandText) + '"/>')
-                    + field('Акцентный текст',
-                        '<input class="pd-input" id="el-logo-accent" value="' + esc(brandAccent) + '"/>')
+                    + '<p class="pd-hint">Название и акцент — двойной клик по тексту бренда на холсте.</p>'
+                    + '<input type="hidden" id="el-logo-text" value="' + esc(brandText) + '"/>'
+                    + '<input type="hidden" id="el-logo-accent" value="' + esc(brandAccent) + '"/>'
                     + colorField('Цвет текста', 'el-brand-color', brandColor, '#0f172a')
                     + '<div class="pd-row pd-row-2">'
                     +   colorField('Цвет акцента', 'el-brand-accent', brandAccentColor, '#0047BB')
@@ -3353,18 +3416,11 @@
                     + (p.showAttachments === false ? '' : ' checked') + '/> Вложения под описанием</label>'
                     + '<label class="pd-check"><input type="checkbox" id="el-show-meta"'
                     + (p.showMeta === false ? '' : ' checked') + '/> Мета-поля (статус, тип…)</label>'
-                    + field('Заголовок описания',
-                        '<input class="pd-input" id="el-desc-title" value="'
-                        + esc(p.descTitle || 'Описание') + '"/>')
-                    + field('Заголовок исполнителя',
-                        '<input class="pd-input" id="el-assignee-title" value="'
-                        + esc(p.assigneeTitle || 'Исполнитель') + '"/>')
-                    + field('Заголовок участников',
-                        '<input class="pd-input" id="el-people-title" value="'
-                        + esc(p.peopleTitle || 'Участники') + '"/>')
-                    + field('Роль исполнителя (подпись)',
-                        '<input class="pd-input" id="el-assignee-role" value="'
-                        + esc(p.assigneeRole || '') + '" placeholder="Специалист IT-поддержки"/>')
+                    + '<p class="pd-hint">Заголовки колонок и роль — двойной клик по тексту на холсте.</p>'
+                    + '<input type="hidden" id="el-desc-title" value="' + esc(p.descTitle || 'Описание') + '"/>'
+                    + '<input type="hidden" id="el-assignee-title" value="' + esc(p.assigneeTitle || 'Исполнитель') + '"/>'
+                    + '<input type="hidden" id="el-people-title" value="' + esc(p.peopleTitle || 'Участники') + '"/>'
+                    + '<input type="hidden" id="el-assignee-role" value="' + esc(p.assigneeRole || '') + '"/>'
                     + colorField('Цвет разделителей', 'el-divider-color',
                         p.dividerColor || '#e2e8f0', '#e2e8f0')
                     + colorField('Цвет заголовков колонок', 'el-col-title-color',
@@ -3418,9 +3474,8 @@
                                 { v: 'icon', label: 'Иконка' },
                                 { v: 'both', label: 'Оба' }
                             ], p.buttonMode || 'both')
-                            + field('Подпись кнопки',
-                                '<input class="pd-input" id="el-btn-text" value="'
-                                + esc(p.buttonText || 'Отправить') + '"/>')
+                            + '<input type="hidden" id="el-btn-text" value="'
+                                + esc(p.buttonText || 'Отправить') + '"/>'
                             + '<label class="pd-check"><input type="checkbox" id="el-btn-split"'
                             + (p.buttonSplit === false ? '' : ' checked')
                             + '/> Кнопка со стрелкой (split)</label>')
@@ -3472,9 +3527,8 @@
                         + '<p class="pd-hint">Пять видов из AssetsHub. «Как в проекте» берёт настройку портала проекта.</p>';
                 }
                 if (el.type === 'reqParticipants' || el.type === 'reqCommentInput') {
-                    extraBody += field('Подсказка в поле',
-                        '<input class="pd-input" id="el-placeholder" value="'
-                        + esc(p.placeholder || '') + '"/>');
+                    extraBody += '<input type="hidden" id="el-placeholder" value="'
+                        + esc(p.placeholder || '') + '"/>';
                 }
                 if (el.type === 'reqFields') {
                     extraBody += '<label class="pd-check"><input type="checkbox" id="el-show-status"'
@@ -3510,9 +3564,8 @@
                             { v: 'icon', label: 'Иконка' },
                             { v: 'both', label: 'Оба' }
                         ], p.buttonMode || 'text')
-                        + field('Подпись',
-                            '<input class="pd-input" id="el-btn-text" value="'
-                            + esc(p.buttonText || p.text || 'Отправить') + '"/>');
+                        + '<input type="hidden" id="el-btn-text" value="'
+                            + esc(p.buttonText || p.text || 'Отправить') + '"/>';
                 }
                 extraBody += '<input type="hidden" id="el-layout" value="list"/>'
                     + '<input type="hidden" id="el-cols" value="2"/>'

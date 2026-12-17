@@ -152,6 +152,25 @@
     color: #172b4d;
 }
 
+#pd-canvas [data-pd-edit],
+#pd-canvas [data-psla-copy] {
+    cursor: text;
+    border-radius: 4px;
+}
+
+#pd-canvas [data-pd-edit]:hover,
+#pd-canvas [data-psla-copy]:hover {
+    outline: 1px dashed #4c9aff;
+    outline-offset: 2px;
+}
+
+#pd-canvas [data-pd-edit].is-editing,
+#pd-canvas [data-psla-copy].is-editing {
+    outline: 2px solid #4c9aff;
+    outline-offset: 2px;
+    background: #ffffff;
+}
+
 .pd-banner-part {
     display: flex;
     align-items: center;

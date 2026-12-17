@@ -42,8 +42,11 @@
 
 .psla-banner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0;
+    max-width: 100%;
+    min-width: 0;
     padding: 0.85rem 1rem;
     border: 1px solid #e5e7eb;
     border-radius: var(--psla-card-radius, 10px);
@@ -84,8 +87,9 @@
     display: flex;
     align-items: center;
     gap: 0.7rem;
-    flex: 1 1 11.5rem;
+    flex: 1 1 10rem;
     min-width: 0;
+    max-width: 100%;
     padding-right: 0.4rem;
 }
 
@@ -148,8 +152,9 @@
 }
 
 .psla-banner-mid {
-    flex: 1.4 1 12rem;
+    flex: 1.4 1 8rem;
     min-width: 0;
+    max-width: 100%;
     padding: 0.15rem 0;
 }
 

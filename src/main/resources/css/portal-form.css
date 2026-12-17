@@ -2307,7 +2307,11 @@ html {
 }
 
 
-/* Freeform layout layers */
+/* Freeform layout layers. The card's own padding must not shrink the
+   coordinate box, otherwise blocks near the right edge paint outside it. */
+.pf-freeform .pf-container.pf-free-board {
+    padding: 0;
+}
 .pf-freeform .pf-free-board {
     position: relative;
     box-sizing: border-box;

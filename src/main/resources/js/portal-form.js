@@ -126,8 +126,8 @@
         return ''
             + '<a class="pf-logo" href="' + esc(href) + '"' + styleAttr + '>'
             +   logo
-            +   '<div class="pf-logo-text">' + esc(logoText)
-            +     (logoAccent ? ' <span>' + esc(logoAccent) + '</span>' : '')
+            +   '<div class="pf-logo-text"><span data-pd-edit="logoText">' + esc(logoText) + '</span>'
+            +     (logoAccent ? ' <span data-pd-edit="logoAccent">' + esc(logoAccent) + '</span>' : '')
             +   '</div>'
             + '</a>';
     }
@@ -711,7 +711,7 @@
         var style = styleFromProps(styleProps,
             'box-sizing:border-box;width:100%;height:100%;min-height:36px;'
             + 'padding:0 ' + padX + 'px;--pf-ctrl-pad-x:' + padX + 'px;');
-        return '<input type="search" class="pf-req-search pf-req-control" data-req-search="1"'
+        return '<input type="search" class="pf-req-search pf-req-control" data-req-search="1" data-pd-edit="text"'
             + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '" style="' + style + '"/>';
     }
 
@@ -730,7 +730,7 @@
         var style = styleFromProps(styleProps,
             'box-sizing:border-box;width:100%;min-height:40px;');
         return '<div class="pf-home-search-wrap">'
-            + '<input type="search" class="pf-home-search pf-home-control" data-home-search="1"'
+            + '<input type="search" class="pf-home-search pf-home-control" data-home-search="1" data-pd-edit="text"'
             + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '" style="' + style + '"/>'
             + '<div class="pf-home-search-hits" hidden></div>'
             + '</div>';
@@ -1403,6 +1403,64 @@
         return layout;
     }
 
+    /**
+     * Keep every block inside the artboard so it cannot paint past the card.
+     */
+    function clampLayoutToArtboard(layout) {
+        if (!layout || layout.canvasClamped) {
+            return layout;
+        }
+        var board = Number(layout.artboardWidth || 0);
+        if (!board) {
+            layout.canvasClamped = true;
+            return layout;
+        }
+        var changed = false;
+        function clampList(els) {
+            var i;
+            for (i = 0; i < (els || []).length; i++) {
+                var el = els[i];
+                if (!el) {
+                    continue;
+                }
+                var w = Number(el.w || 0);
+                var x = Number(el.x || 0);
+                if (w > board) {
+                    el.w = board;
+                    w = board;
+                    changed = true;
+                }
+                if (x < 0) {
+                    el.x = 0;
+                    x = 0;
+                    changed = true;
+                }
+                if (x + w > board) {
+                    el.x = Math.max(0, board - w);
+                    changed = true;
+                }
+            }
+        }
+        var pages = layout.pages || {};
+        var name;
+        for (name in pages) {
+            if (pages.hasOwnProperty(name) && pages[name] && pages[name].elements) {
+                clampList(pages[name].elements);
+            }
+        }
+        if (layout.chrome && layout.chrome.elements) {
+            clampList(layout.chrome.elements);
+        }
+        layout.canvasClamped = true;
+        if (changed) {
+            layout._requestRegionsDirty = true;
+            if (!layout._layoutNote) {
+                layout._layoutNote = 'Блоки сдвинуты внутрь холста. Сохраните макет.';
+            }
+        }
+        return layout;
+    }
+
     function ensureCreateFormElement(layout, portal) {
         if (!layout || !layout.pages || !layout.pages.create) {
             return layout;
@@ -1994,6 +2052,7 @@
             layout = ensureRequestRegionBlocks(layout, p);
             layout = ensureRequestPeopleBlocks(layout, p);
             layout = tightenAssetChrome(layout);
+            layout = clampLayoutToArtboard(layout);
             layout = ensureSlaBlockElement(layout, p);
         }
         var hasComments = !!(layout && pageHasVisibleHost(layout, 'request', 'requestComments'));
@@ -2300,10 +2359,10 @@
                 + icon + '</button>';
         } else if (mode === 'icon-text' || mode === 'both') {
             main = '<button type="button" class="cp-btn cp-btn-primary" disabled>'
-                + icon + '<span>' + esc(label) + '</span></button>';
+                + icon + '<span data-pd-edit="buttonText">' + esc(label) + '</span></button>';
         } else {
             main = '<button type="button" class="cp-btn cp-btn-primary" disabled>'
-                + esc(label) + '</button>';
+                + '<span data-pd-edit="buttonText">' + esc(label) + '</span></button>';
         }
         if (!split) {
             return main;
@@ -2713,7 +2772,7 @@
                 +     'Пример карточки «Детали заявки» в колонки — на портале подставятся живые данные.</p>'
                 +   '<div class="cp-detail-grid cp-detail-cols-' + colCount + '">'
                 +     '<section class="cp-detail-col cp-detail-col-desc">'
-                +       '<h3 class="cp-detail-col-title">' + esc(descTitle) + '</h3>'
+                +       '<h3 class="cp-detail-col-title" data-pd-edit="descTitle">' + esc(descTitle) + '</h3>'
                 +       '<div class="cp-request-body">' + esc(bodyText) + '</div>'
                 +       attachHtml
                 +       (showMeta
@@ -2722,13 +2781,13 @@
                 +     '</section>'
                 +     (showAssignee
                     ? ('<section class="cp-detail-col cp-detail-col-assignee">'
-                        + '<h3 class="cp-detail-col-title">' + esc(assigneeTitle) + '</h3>'
+                        + '<h3 class="cp-detail-col-title" data-pd-edit="assigneeTitle">' + esc(assigneeTitle) + '</h3>'
                         + '<div class="cp-person-card">'
                         +   '<div class="cp-person-card-head">'
                         +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-lg" aria-hidden="true">А</span>'
                         +     '<div class="cp-person-card-copy">'
                         +       '<strong>Алексей Смирнов</strong>'
-                        +       '<span class="cp-person-role">' + esc(assigneeRole) + '</span>'
+                        +       '<span class="cp-person-role" data-pd-edit="assigneeRole">' + esc(assigneeRole) + '</span>'
                         +     '</div>'
                         +   '</div>'
                         +   '<a class="cp-person-email" href="mailto:a.smirnov@example.com">'
@@ -2737,7 +2796,7 @@
                     : '')
                 +     (showPeople
                     ? ('<section class="cp-detail-col cp-detail-col-people cp-participants cp-participants-compact">'
-                        + '<h3 class="cp-detail-col-title">' + esc(peopleTitle) + '</h3>'
+                        + '<h3 class="cp-detail-col-title" data-pd-edit="peopleTitle">' + esc(peopleTitle) + '</h3>'
                         + '<div class="cp-participant-list cp-participant-list-compact">'
                         +   '<div class="cp-participant-row">'
                         +     '<span class="cp-avatar cp-avatar-fallback cp-avatar-sm" aria-hidden="true">И</span>'
@@ -2796,7 +2855,7 @@
         if (attachStyle === 'toolbar') {
             composer = ''
                 + '<div class="cp-comment-composer">'
-                +   '<h3 class="cp-comment-composer-title">Добавить комментарий</h3>'
+                +   '<h3 class="cp-comment-composer-title" data-pd-edit="text">Добавить комментарий</h3>'
                 +   '<textarea rows="3" disabled placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'
                 +   commentAttachToolbarHtml(previewProps, { live: false, inputId: 'pd-comment-files' })
                 + '</div>';
@@ -2865,36 +2924,36 @@
         ctx = ctx || {};
         var title = props.text || REQUEST_PART_TYPES[type] || '';
         if (type === 'reqDescription') {
-            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+            return '<h3 class="cp-detail-col-title" data-pd-edit="text">' + esc(title) + '</h3>'
                 + '<div class="cp-request-body">' + esc(ctx.summary
                     || 'Не открывается корпоративный портал. При входе появляется ошибка 500.')
                 + '</div>';
         }
         if (type === 'reqAssignee') {
-            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+            return '<h3 class="cp-detail-col-title" data-pd-edit="text">' + esc(title) + '</h3>'
                 + '<div class="cp-person-card"><div class="cp-person-card-head">'
                 + '<span class="cp-avatar cp-avatar-fallback cp-avatar-lg" aria-hidden="true">А</span>'
                 + '<div class="cp-person-card-copy"><strong>Алексей Смирнов</strong>'
-                + '<span class="cp-person-role">Специалист IT-поддержки</span></div></div>'
+                + '<span class="cp-person-role" data-pd-edit="assigneeRole">Специалист IT-поддержки</span></div></div>'
                 + (props.showEmail === false ? ''
                     : '<a class="cp-person-email" href="#"><span aria-hidden="true">✉</span> a.smirnov@example.com</a>')
                 + '</div>';
         }
         if (type === 'reqParticipants') {
-            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+            return '<h3 class="cp-detail-col-title" data-pd-edit="text">' + esc(title) + '</h3>'
                 + '<div class="cp-participant-list cp-participant-list-compact">'
                 + '<div class="cp-participant-row"><span class="cp-avatar cp-avatar-fallback cp-avatar-sm">И</span>'
                 + '<div class="cp-participant-copy"><strong>Иван Петров</strong>'
                 + '<span class="cp-person-role">Инициатор</span></div></div></div>'
-                + '<div class="cp-participant-add"><input class="cp-picker-input" disabled'
+                + '<div class="cp-participant-add"><input class="cp-picker-input" data-pd-edit="placeholder" disabled'
                 + ' placeholder="' + esc(props.placeholder || 'Добавить участника') + '"/></div>';
         }
         if (type === 'reqAttachments') {
-            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+            return '<h3 class="cp-detail-col-title" data-pd-edit="text">' + esc(title) + '</h3>'
                 + sampleFileCardsHtml();
         }
         if (type === 'reqFields') {
-            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+            return '<h3 class="cp-detail-col-title" data-pd-edit="text">' + esc(title) + '</h3>'
                 + '<div class="cp-attrs cp-attrs-compact">'
                 + '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
                 + '<div class="cp-attr-value"><span class="pf-preview-pill">Открыто</span></div></div>'
@@ -2902,7 +2961,7 @@
                 + '<div class="cp-attr-value">Инцидент</div></div></div>';
         }
         if (type === 'reqCommentList') {
-            return '<h3 class="cp-detail-col-title">' + esc(title || 'Комментарий') + '</h3>'
+            return '<h3 class="cp-detail-col-title" data-pd-edit="text">' + esc(title || 'Комментарий') + '</h3>'
                 + '<div class="cp-comment"><div class="cp-comment-meta">agent · только что</div>'
                 + '<div class="cp-comment-body">Приняли в работу, уточним модель принтера.</div></div>';
         }
@@ -2921,7 +2980,7 @@
                 composeProps.buttonSplit = false;
             }
             return '<div class="cp-comment-composer">'
-                + '<h3 class="cp-comment-composer-title">' + esc(title || 'Добавить комментарий') + '</h3>'
+                + '<h3 class="cp-comment-composer-title" data-pd-edit="text">' + esc(title || 'Добавить комментарий') + '</h3>'
                 + '<textarea rows="3" disabled placeholder="'
                 + esc(props.placeholder || 'Напишите комментарий…') + '"></textarea>'
                 + commentAttachToolbarHtml(composeProps, { live: false, inputId: 'pd-comment-compose-files' })
@@ -3388,7 +3447,7 @@
             if (isProfileNav && !showProfileLabel) {
                 innerHtml = avatarMarkup(ctx.userAvatarUrl, profileTitle);
             } else {
-                innerHtml = esc(label);
+                innerHtml = '<span data-pd-edit="text">' + esc(label) + '</span>';
             }
             inner = '<a class="pf-nav-btn' + (isActive ? ' is-active' : '')
                 + (isProfileNav && !showProfileLabel ? ' pf-nav-btn-avatar' : '')
@@ -3401,14 +3460,14 @@
         } else if (type === 'heading') {
             var title = props.text != null && props.text !== '' ? props.text : (ctx.heading || '');
             inner = wrapObjectLink(
-                '<h1 class="pf-title pf-free-heading" style="' + styleFromProps(props) + '">' + esc(title) + '</h1>',
+                '<h1 class="pf-title pf-free-heading" data-pd-edit="text" style="' + styleFromProps(props) + '">' + esc(title) + '</h1>',
                 props
             );
         } else if (type === 'text') {
             var t = props.text != null ? props.text : '';
             var bar = props.accentBar ? ' pf-free-accent' : '';
             inner = wrapObjectLink(
-                '<p class="pf-subtitle pf-free-text' + bar + '" style="' + styleFromProps(props) + '">' + esc(t) + '</p>',
+                '<p class="pf-subtitle pf-free-text' + bar + '" data-pd-edit="text" style="' + styleFromProps(props) + '">' + esc(t) + '</p>',
                 props
             );
         } else if (type === 'image') {
@@ -3439,11 +3498,11 @@
             inner = '<a class="pf-free-btn" href="' + esc(props.href || '#/') + '" style="'
                 + styleFromProps(bprops, 'display:flex;align-items:center;justify-content:center;width:100%;height:100%;'
                     + 'text-decoration:none;box-sizing:border-box;font-weight:600')
-                + '">' + esc(props.text || 'Кнопка') + '</a>';
+                + '"><span data-pd-edit="text">' + esc(props.text || 'Кнопка') + '</span></a>';
         } else if (type === 'panel') {
             inner = wrapObjectLink(
                 '<div class="pf-free-panel" style="' + styleFromProps(props,
-                    'width:100%;height:100%;box-sizing:border-box;') + '">' + esc(props.text || '') + '</div>',
+                    'width:100%;height:100%;box-sizing:border-box;') + '"><span data-pd-edit="text">' + esc(props.text || '') + '</span></div>',
                 props
             );
         } else if (type === 'projectList') {
@@ -3576,7 +3635,7 @@
                 pageInner = '<a class="cp-btn" href="' + esc(cancelHref) + '" style="'
                     + 'display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%;'
                     + 'box-sizing:border-box;text-decoration:none;">'
-                    + esc(props.text || 'Отмена') + '</a>';
+                    + '<span data-pd-edit="text">' + esc(props.text || 'Отмена') + '</span></a>';
             }
             var pageHostClass = 'pf-part-host pf-free-host'
                 + (type === 'createSubmit' ? ' pf-comments-host' : '');
@@ -3584,7 +3643,7 @@
                 + createHostStyle(props) + '">'
                 + (pageInner || emptyHostHint(PAGE_PART_TYPES[type] || type)) + '</div>';
         } else {
-            inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
+            inner = '<div data-pd-edit="text" style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
 
         var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
@@ -3633,6 +3692,9 @@
         // Page body only — shared chrome lives in layout.chrome
         if (layout && layout.pages && layout.pages[pageName]) {
             layout.pages[pageName].elements = pageBodyElements(layout, pageName, p);
+        }
+        if (layout) {
+            clampLayoutToArtboard(layout);
         }
         var boardW = (layout && layout.artboardWidth) || Number(p.cardMaxWidth || 720) || 720;
         var boardH = (layout && layout.artboardHeight) || 900;
@@ -4093,6 +4155,7 @@
         ensureRequestRegionBlocks: ensureRequestRegionBlocks,
         ensureRequestPeopleBlocks: ensureRequestPeopleBlocks,
         tightenAssetChrome: tightenAssetChrome,
+        clampLayoutToArtboard: clampLayoutToArtboard,
         ensureCreateFormElement: ensureCreateFormElement,
         pageHasReqControls: pageHasReqControls,
         pageHasHomeSearch: pageHasHomeSearch,
