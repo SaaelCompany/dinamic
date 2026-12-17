@@ -2292,8 +2292,13 @@
         if (isNaN(pad)) {
             pad = 0;
         }
-        if (!isNaN(radius) && radius > 16 && pad < Math.min(18, Math.round(radius * 0.34))) {
-            copy.padding = Math.min(18, Math.round(radius * 0.34));
+        if (!isNaN(radius) && radius > 8) {
+            // The corner arc eats about 0.3 of the radius. Less padding
+            // puts the first letters on the curve and overflow clips them.
+            var need = Math.min(32, Math.ceil(radius * 0.45));
+            if (pad < need) {
+                copy.padding = need;
+            }
         }
         return copy;
     }
@@ -2339,7 +2344,7 @@
 
     function createHostStyle(props) {
         props = props || {};
-        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;border-radius:inherit;';
         if (props.autoHeight !== false) {
             extra += 'height:auto;min-height:0;';
         } else {
@@ -2412,7 +2417,7 @@
 
     function slaHostStyle(props) {
         props = props || {};
-        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;border-radius:inherit;';
         if (props.autoHeight !== false) {
             extra += 'height:auto;min-height:0;';
         } else {
@@ -2841,7 +2846,7 @@
 
     function requestBodyHostStyle(props) {
         props = props || {};
-        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;border-radius:inherit;';
         if (props.autoHeight !== false) {
             extra += 'height:auto;min-height:0;';
         } else {
@@ -3494,7 +3499,7 @@
         var layoutMode = props.layout || 'list';
         var gap = props.tileGap != null ? props.tileGap : 10;
         var cols = Number(props.columns || 2) || 2;
-        var extra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;';
+        var extra = 'width:100%;box-sizing:border-box;overflow:visible;border-radius:inherit;';
         if (props.autoHeight !== false) {
             extra += 'height:auto;min-height:0;';
         } else {
@@ -3667,7 +3672,7 @@
                 typeHtml = buildDeskGroupsHtml(ctx.types, ctx.groups || [], ctx.deskId || '', props);
             }
             // Grid columns must land on inner .pf-tile-grid (via CSS vars), not the host.
-            var typeExtra = 'width:100%;box-sizing:border-box;overflow:hidden;border-radius:inherit;'
+            var typeExtra = 'width:100%;box-sizing:border-box;overflow:visible;border-radius:inherit;'
                 + tileGridCssVars(props);
             if (props.autoHeight !== false) {
                 typeExtra += 'height:auto;min-height:0;';
@@ -3805,7 +3810,17 @@
             box += 'background:' + layerBg + ';';
         }
         if (props.borderRadius != null && props.borderRadius !== '') {
-            box += 'border-radius:' + Number(props.borderRadius) + 'px;';
+            var layerRadius = Number(props.borderRadius);
+            if (isNaN(layerRadius) || layerRadius < 0) {
+                layerRadius = 0;
+            }
+            var userPad = props.padding != null && props.padding !== '' ? Number(props.padding) : 0;
+            if (isNaN(userPad) || userPad < 0) {
+                userPad = 0;
+            }
+            var cornerPad = layerRadius > 8 ? Math.min(32, Math.ceil(layerRadius * 0.45)) : 0;
+            box += 'border-radius:' + layerRadius + 'px;';
+            box += '--pf-user-pad:' + userPad + 'px;--pf-corner-pad:' + cornerPad + 'px;';
         }
         if (autoH) {
             // Height is the painted content. A stored min-height kept an empty

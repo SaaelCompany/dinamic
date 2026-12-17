@@ -2516,9 +2516,12 @@ html {
     box-sizing: border-box;
 }
 .pf-free-host {
-    overflow: hidden;
     border-radius: inherit;
     max-width: 100%;
+}
+.pf-layer > .pf-free-host {
+    overflow: visible !important;
+    padding: max(var(--pf-user-pad, 0px), var(--pf-corner-pad, 0px)) !important;
 }
 .pf-layer[data-el-type="slaBlock"] > .pf-free-host,
 .pf-layer[data-el-type="requestBody"] > .pf-free-host {
