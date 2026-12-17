@@ -1566,6 +1566,14 @@ html {
     box-sizing: border-box;
 }
 
+.pf-part-host .pf-avatar,
+.pf-part-host img.pf-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+
 .pf-part-host textarea {
     width: 100%;
     min-height: 4.5rem;

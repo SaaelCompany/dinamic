@@ -160,6 +160,34 @@
         return !!REQUEST_PART_TYPES[type];
     }
 
+    var PAGE_PART_TYPES = {
+        profileAvatar: 'Аватар',
+        profileName: 'Имя',
+        profileEmail: 'Почта',
+        profileLogin: 'Логин',
+        createSubmit: 'Кнопка заявки',
+        createCancel: 'Отмена'
+    };
+
+    function isPagePart(type) {
+        return !!PAGE_PART_TYPES[type];
+    }
+
+    function pageHasElement(layout, pageName, type) {
+        var page = layout && layout.pages && layout.pages[pageName];
+        var els = page && page.elements;
+        var i;
+        if (!els) {
+            return false;
+        }
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === type && !els[i].hidden) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function cloneEl(el) {
         try {
             return JSON.parse(JSON.stringify(el));
@@ -1535,7 +1563,13 @@
                 userName: opts.userName || name,
                 userAvatarUrl: opts.userAvatarUrl || opts.avatarUrl,
                 heading: p.profileTitle,
-                profileHtml: profileHtml
+                profileHtml: profileHtml,
+                partsHtml: {
+                    profileAvatar: avatar,
+                    profileName: '<div class="pf-profile-name">' + esc(name) + '</div>',
+                    profileEmail: '<div class="pf-meta">' + esc(email || 'Почта не указана') + '</div>',
+                    profileLogin: '<div class="pf-meta">' + esc(String(key || 'логин')) + '</div>'
+                }
             });
         }
         return shell({
@@ -2839,6 +2873,8 @@
             || type === 'homeSearch' || type === 'slaBlock');
         if (type === 'createForm' || type === 'requestBody' || type === 'requestComments'
                 || (isRequestPart(type) && type !== 'reqCommentSend' && type !== 'reqCommentAttach')
+                || (isPagePart(type) && type !== 'createSubmit' && type !== 'createCancel'
+                    && type !== 'profileAvatar')
                 || type === 'profileCard'
                 || type === 'projectList' || type === 'typeList' || type === 'requestList'
                 || type === 'slaBlock') {
@@ -3029,6 +3065,9 @@
             var createFields = ctx.fieldsHtml;
             if (ctx.previewCreate) {
                 createFields = sampleCreateFieldsHtml(p.submitLabel, props);
+                if (pageHasElement(ctx.layout, 'create', 'createSubmit')) {
+                    createFields = createFields.replace(/<div class="cp-actions">[\s\S]*?<\/div>/, '');
+                }
             }
             inner = '<div class="pf-create-host pf-free-host" style="' + createHostStyle(props) + '">'
                 + (createFields || emptyHostHint('Форма создания заявки')) + '</div>';
@@ -3065,6 +3104,26 @@
             inner = '<div class="' + partHostClass + '" data-part="' + esc(type) + '" style="'
                 + createHostStyle(props) + '">'
                 + (partInner || emptyHostHint(REQUEST_PART_TYPES[type] || type)) + '</div>';
+        } else if (isPagePart(type)) {
+            var pageInner = (ctx.partsHtml && ctx.partsHtml[type]) || '';
+            if (type === 'createSubmit') {
+                var submitLabel = props.buttonText || props.text || p.submitLabel || 'Отправить заявку';
+                var submitHtml = ctx.previewCreate
+                    ? sendButtonHtml(props, submitLabel)
+                    : liveSendButtonHtml(props, submitLabel);
+                pageInner = submitHtml.replace('<button', '<button form="cp-create-form"');
+            } else if (type === 'createCancel') {
+                var cancelHref = '#/desk/' + encodeURIComponent(ctx.deskId || '');
+                pageInner = '<a class="cp-btn" href="' + esc(cancelHref) + '" style="'
+                    + 'display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%;'
+                    + 'box-sizing:border-box;text-decoration:none;">'
+                    + esc(props.text || 'Отмена') + '</a>';
+            }
+            var pageHostClass = 'pf-part-host pf-free-host'
+                + (type === 'createSubmit' ? ' pf-comments-host' : '');
+            inner = '<div class="' + pageHostClass + '" data-part="' + esc(type) + '" style="'
+                + createHostStyle(props) + '">'
+                + (pageInner || emptyHostHint(PAGE_PART_TYPES[type] || type)) + '</div>';
         } else {
             inner = '<div style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
@@ -3485,6 +3544,9 @@
         sampleRequestPartHtml: sampleRequestPartHtml,
         isRequestPart: isRequestPart,
         REQUEST_PART_TYPES: REQUEST_PART_TYPES,
+        isPagePart: isPagePart,
+        PAGE_PART_TYPES: PAGE_PART_TYPES,
+        pageHasElement: pageHasElement,
         sampleSlaPreviewHtml: sampleSlaPreviewHtml,
         sampleSlaMetrics: sampleSlaMetrics,
         requestDetailsLayoutOf: requestDetailsLayoutOf,

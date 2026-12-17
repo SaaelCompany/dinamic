@@ -835,14 +835,33 @@
                     ['button', 'Кнопка'],
                     ['navButton', 'Кнопка меню'],
                     ['panel', 'Панель'],
-                    ['brand', 'Бренд'],
-                    ['homeSearch', 'Поиск проектов']
+                    ['brand', 'Бренд']
+                ] },
+                { label: 'Портал', items: [
+                    ['homeSearch', 'Поиск'],
+                    ['projectList', 'Список проектов']
+                ] },
+                { label: 'Типы запросов', items: [
+                    ['typeList', 'Список типов']
+                ] },
+                { label: 'Создание заявки', items: [
+                    ['createForm', 'Поля формы'],
+                    ['createSubmit', 'Кнопка отправки'],
+                    ['createCancel', 'Отмена']
                 ] },
                 { label: 'Список заявок', items: [
                     ['reqFilterStatus', 'Фильтр статуса'],
                     ['reqFilterScope', 'Фильтр автора'],
                     ['reqFilterType', 'Фильтр типа'],
-                    ['reqSearch', 'Поиск заявок']
+                    ['reqSearch', 'Поиск заявок'],
+                    ['requestList', 'Таблица заявок']
+                ] },
+                { label: 'Профиль', items: [
+                    ['profileAvatar', 'Аватар'],
+                    ['profileName', 'Имя'],
+                    ['profileEmail', 'Почта'],
+                    ['profileLogin', 'Логин'],
+                    ['profileCard', 'Карточка целиком']
                 ] },
                 { label: 'Карточка заявки', items: [
                     ['slaBlock', 'SLA'],
@@ -896,7 +915,12 @@
                 requestBody: 'Описание заявки',
                 requestComments: 'Комментарии',
                 createForm: 'Форма',
-                slaBlock: 'SLA'
+                createSubmit: 'Кнопка заявки',
+                slaBlock: 'SLA',
+                projectList: 'Список проектов',
+                typeList: 'Список типов',
+                requestList: 'Таблица заявок',
+                profileCard: 'Карточка профиля'
             };
             if (uniqueHosts[type]) {
                 var existing = elements();
@@ -922,7 +946,17 @@
                 reqCommentList: [560, 240],
                 reqCommentInput: [560, 130],
                 reqCommentSend: [180, 48],
-                reqCommentAttach: [48, 48]
+                reqCommentAttach: [48, 48],
+                profileAvatar: [72, 72],
+                profileName: [280, 40],
+                profileEmail: [280, 32],
+                profileLogin: [280, 32],
+                createSubmit: [220, 48],
+                createCancel: [140, 48],
+                projectList: [560, 280],
+                typeList: [560, 280],
+                requestList: [720, 360],
+                profileCard: [360, 120]
             };
             var typeNames = {
                 brand: 'Бренд',
@@ -943,7 +977,18 @@
                 reqCommentList: 'Лента комментариев',
                 reqCommentInput: 'Поле комментария',
                 reqCommentSend: 'Кнопка отправки',
-                reqCommentAttach: 'Скрепка'
+                reqCommentAttach: 'Скрепка',
+                profileAvatar: 'Аватар',
+                profileName: 'Имя',
+                profileEmail: 'Почта',
+                profileLogin: 'Логин',
+                profileCard: 'Карточка профиля',
+                createForm: 'Поля формы',
+                createSubmit: 'Кнопка заявки',
+                createCancel: 'Отмена',
+                projectList: 'Список проектов',
+                typeList: 'Список типов',
+                requestList: 'Таблица заявок'
             };
             var el = {
                 id: uid(type),
@@ -982,7 +1027,8 @@
                         : (isReqCtrl ? '#172b4d' : '#0f172a'),
                     align: type === 'navButton' || type === 'button' ? 'center' : 'left',
                     background: type === 'panel' || type === 'requestBody' || type === 'requestComments'
-                        || (partSize[type] && type !== 'reqCommentSend' && type !== 'reqCommentAttach')
+                        || (partSize[type] && type !== 'reqCommentSend' && type !== 'reqCommentAttach'
+                            && type !== 'createSubmit' && type !== 'createCancel' && type !== 'profileAvatar')
                         ? '#ffffff'
                         : (type === 'navButton' ? '#0047BB'
                             : (isReqCtrl ? '#ffffff'
@@ -995,7 +1041,8 @@
                         : (type === 'requestBody' || type === 'requestComments' ? 18
                             : (type === 'homeSearch' ? 12 : (isReqCtrl ? 8 : 12))),
                     padding: type === 'requestBody' || type === 'requestComments' ? 16
-                        : (type === 'reqCommentSend' || type === 'reqCommentAttach' ? 0
+                        : (type === 'reqCommentSend' || type === 'reqCommentAttach'
+                            || type === 'createSubmit' || type === 'createCancel' || type === 'profileAvatar' ? 0
                             : (partSize[type] ? 12 : 8)),
                     borderWidth: type === 'homeSearch' ? 2 : (isReqCtrl ? 1 : 0),
                     borderStyle: 'solid',
@@ -1021,13 +1068,18 @@
                     assigneeTitle: type === 'requestBody' ? 'Исполнитель' : undefined,
                     peopleTitle: type === 'requestBody' ? 'Участники' : undefined,
                     attachStyle: type === 'requestComments' ? 'toolbar' : undefined,
-                    buttonMode: (type === 'requestComments' || type === 'reqCommentSend') ? 'text' : undefined,
+                    buttonMode: (type === 'requestComments' || type === 'reqCommentSend' || type === 'createSubmit')
+                        ? 'text' : undefined,
                     buttonSplit: type === 'requestComments' ? false : undefined,
-                    buttonText: (type === 'requestComments' || type === 'reqCommentSend') ? 'Отправить' : undefined,
-                    buttonBg: type === 'reqCommentSend' ? (portal.accentFrom || '#0047BB') : undefined,
-                    buttonColor: type === 'reqCommentSend' ? '#ffffff' : undefined,
-                    buttonRadius: type === 'reqCommentSend' ? 8 : undefined,
-                    autoHeight: (type === 'reqCommentSend' || type === 'reqCommentAttach') ? false : true,
+                    buttonText: (type === 'requestComments' || type === 'reqCommentSend') ? 'Отправить'
+                        : (type === 'createSubmit' ? 'Отправить заявку' : undefined),
+                    buttonBg: (type === 'reqCommentSend' || type === 'createSubmit')
+                        ? (portal.accentFrom || '#0047BB') : undefined,
+                    buttonColor: (type === 'reqCommentSend' || type === 'createSubmit') ? '#ffffff' : undefined,
+                    buttonRadius: (type === 'reqCommentSend' || type === 'createSubmit') ? 8 : undefined,
+                    autoHeight: (type === 'reqCommentSend' || type === 'reqCommentAttach'
+                        || type === 'createSubmit' || type === 'createCancel' || type === 'profileAvatar')
+                        ? false : true,
                     placeholder: type === 'reqCommentInput' ? 'Напишите комментарий…'
                         : (type === 'reqParticipants' ? 'Добавить участника' : undefined),
                     showEmail: type === 'reqAssignee' ? true : undefined,
@@ -2670,9 +2722,12 @@
             var isBtn = el.type === 'button' || el.type === 'navButton';
             var isPart = window.PortalForm && window.PortalForm.isRequestPart
                 && window.PortalForm.isRequestPart(el.type);
+            var isPagePart = window.PortalForm && window.PortalForm.isPagePart
+                && window.PortalForm.isPagePart(el.type);
             var isTextual = el.type === 'heading' || el.type === 'text' || isBtn || el.type === 'panel'
                 || el.type === 'reqSearch' || el.type === 'homeSearch'
-                || (isPart && el.type !== 'reqCommentSend' && el.type !== 'reqCommentAttach');
+                || (isPart && el.type !== 'reqCommentSend' && el.type !== 'reqCommentAttach')
+                || (isPagePart && el.type !== 'profileAvatar' && el.type !== 'createSubmit');
             var showMedia = el.type === 'image' || el.type === 'brand' || el.type === 'button';
             var typeLabels = {
                 button: 'Кнопка', navButton: 'Кнопка меню', heading: 'Заголовок', text: 'Текст',
@@ -2686,6 +2741,8 @@
                 reqFields: 'Поля заявки', reqCommentList: 'Лента комментариев',
                 reqCommentInput: 'Поле комментария', reqCommentSend: 'Кнопка отправки',
                 reqCommentAttach: 'Скрепка',
+                profileAvatar: 'Аватар', profileName: 'Имя', profileEmail: 'Почта',
+                profileLogin: 'Логин', createSubmit: 'Кнопка заявки', createCancel: 'Отмена',
                 reqFilterStatus: 'Фильтр статуса', reqFilterScope: 'Фильтр связи',
                 reqFilterType: 'Фильтр типа', reqSearch: 'Поиск заявок'
             };
@@ -3158,8 +3215,10 @@
                     + '<input type="hidden" id="el-tile-bg" value=""/>'
                     + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
                     + '<input type="hidden" id="el-tile-border" value=""/>';
-            } else if (isPart) {
-                extraBody += '<p class="pd-hint">Данные приходят из заявки. Здесь — как их показать.</p>';
+            } else if (isPart || el.type === 'createSubmit') {
+                if (isPart) {
+                    extraBody += '<p class="pd-hint">Данные приходят из заявки. Здесь — как их показать.</p>';
+                }
                 if (el.type === 'reqAssignee') {
                     extraBody += '<label class="pd-check"><input type="checkbox" id="el-show-email"'
                         + (p.showEmail === false ? '' : ' checked') + '/> Показывать почту</label>';
@@ -3187,7 +3246,7 @@
                         + colorField('Фон поля', 'el-input-bg', p.inputBg || '#ffffff', '#ffffff')
                         + colorField('Обводка поля', 'el-input-border', p.inputBorder || '#e5e7eb', '#e5e7eb');
                 }
-                if (el.type === 'reqCommentSend') {
+                if (el.type === 'reqCommentSend' || el.type === 'createSubmit') {
                     extraBody += sliderField('Скругление кнопки', 'el-btn-radius', 0, 28,
                         p.buttonRadius != null ? p.buttonRadius : 8, 'px')
                         + colorField('Цвет кнопки', 'el-btn-bg',
@@ -3248,7 +3307,8 @@
             if (hasTypeExtras) {
                 sections.push({
                     id: 'type',
-                    label: (el.type === 'requestComments' || el.type === 'reqCommentSend') ? 'Кнопка'
+                    label: (el.type === 'requestComments' || el.type === 'reqCommentSend'
+                        || el.type === 'createSubmit') ? 'Кнопка'
                         : (isPart ? 'Данные' : typeTitle)
                 });
             }
@@ -3927,7 +3987,7 @@
                 if (colTitleColorEl) el.props.columnTitleColor = colTitleColorEl.value;
             }
             if (el.type === 'createForm' || el.type === 'requestComments' || el.type === 'reqCommentSend'
-                    || el.type === 'reqCommentInput') {
+                    || el.type === 'reqCommentInput' || el.type === 'createSubmit') {
                 var fieldGap = document.getElementById('el-field-gap');
                 if (fieldGap) {
                     el.props.fieldGap = Number(fieldGap.value);

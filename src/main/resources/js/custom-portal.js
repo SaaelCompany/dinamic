@@ -5883,17 +5883,28 @@
                                         fail('UI портала не загружен');
                                         return;
                                     }
+                                    var externalSend = window.PortalForm && window.PortalForm.pageHasElement
+                                        && window.PortalForm.pageHasElement(layoutDoc, 'create', 'createSubmit');
+                                    var externalCancel = window.PortalForm && window.PortalForm.pageHasElement
+                                        && window.PortalForm.pageHasElement(layoutDoc, 'create', 'createCancel');
+                                    var createActions = '';
+                                    if (!externalSend) {
+                                        createActions += '<button type="submit" class="cp-btn cp-btn-primary">'
+                                            + escapeHtml((portalConfig() || {}).submitLabel || 'Отправить заявку')
+                                            + '</button>';
+                                    }
+                                    if (!externalCancel) {
+                                        createActions += '<a class="cp-btn" href="#/desk/'
+                                            + encodeURIComponent(deskId) + '">Отмена</a>';
+                                    }
                                     var formInner = ''
                                         + '<form id="cp-create-form" class="cp-form cp-create-form pf-form" data-desk="'
                                         +   escapeHtml(deskId) + '" data-type="' + escapeHtml(requestTypeId)
                                         + '" data-project="' + escapeHtml(projectKey || '') + '">'
                                         +   fieldsHtml
-                                        +   '<div class="cp-actions pf-actions">'
-                                        +     '<button type="submit" class="cp-btn cp-btn-primary">'
-                                        +       escapeHtml((portalConfig() || {}).submitLabel || 'Отправить заявку')
-                                        +     '</button>'
-                                        +     '<a class="cp-btn" href="#/desk/' + encodeURIComponent(deskId) + '">Отмена</a>'
-                                        +   '</div>'
+                                        +   (createActions
+                                            ? ('<div class="cp-actions pf-actions">' + createActions + '</div>')
+                                            : '')
                                         +   '<div id="cp-form-status"></div>'
                                         + '</form>';
                                     paintHtml(window.PortalForm.renderCreate({
