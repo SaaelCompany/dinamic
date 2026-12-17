@@ -3518,9 +3518,10 @@
     /**
      * Live portal only. Auto-height blocks (details, assets, comments, lists)
      * grow past the height saved in the designer and cover whatever sits below.
-     * Push a block down only when a block stacked above it actually grew into it.
-     * Side-by-side controls stay put, and blocks the user placed on top of each
-     * other on purpose are not unpacked. The designer canvas is never moved.
+     * Push a block down only when the block above it actually covers it.
+     * Extra line-height inside a gap does not move the page. Side-by-side
+     * controls stay put, and blocks placed on top of each other on purpose
+     * are not unpacked. The designer canvas is never moved.
      */
     function reflowFreeformLayers(board) {
         if (!board || !board.querySelectorAll) {
@@ -3604,12 +3605,14 @@
                 if (cur.designTop < prev.designTop + prev.designH - 2) {
                     continue;
                 }
-                var gap = cur.designTop - (prev.designTop + prev.designH);
-                if (gap < 0) {
-                    gap = 0;
-                }
+                // Move only when the block above actually covers this one.
+                // A few extra pixels of line-height must not slide the whole page.
                 var prevBottom = prev.designTop + prev.shift + prev.height;
-                var needed = prevBottom + gap - cur.designTop;
+                var overlapY = prevBottom - cur.designTop;
+                if (overlapY <= 4) {
+                    continue;
+                }
+                var needed = overlapY + 8;
                 if (needed > shift) {
                     shift = needed;
                 }
