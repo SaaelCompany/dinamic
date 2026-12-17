@@ -2520,6 +2520,10 @@ html {
     border-radius: inherit;
     max-width: 100%;
 }
+.pf-layer[data-el-type="slaBlock"] > .pf-free-host,
+.pf-layer[data-el-type="requestBody"] > .pf-free-host {
+    overflow: visible;
+}
 .pf-layer[data-auto-height="1"],
 .pf-layer[data-auto-height="1"] > .pf-free-host {
     height: auto !important;

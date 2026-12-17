@@ -3825,6 +3825,7 @@
         }
         return '<div class="pf-layer" data-el-id="' + esc(el.id) + '" data-el-type="' + esc(type)
             + '" data-auto-height="' + (autoH ? '1' : '0')
+            + '" data-design-h="' + Number(el.h || 0)
             + '" data-content-scale="' + contentScale + '" style="' + box + '">' + inner + '</div>';
     }
 
@@ -4047,7 +4048,13 @@
             if (!node.getAttribute('data-pf-design-top')) {
                 var designTop0 = parseFloat(node.style.top);
                 var designLeft0 = parseFloat(node.style.left);
-                var designH0 = parseFloat(node.style.minHeight);
+                // Saved designer height, not the live one. A second SLA row
+                // makes the block taller than the canvas; using the live
+                // height made the block below look intentionally overlapped.
+                var designH0 = parseFloat(node.getAttribute('data-design-h'));
+                if (!(designH0 > 0)) {
+                    designH0 = parseFloat(node.style.minHeight);
+                }
                 if (!(designH0 > 0)) {
                     designH0 = parseFloat(node.style.height);
                 }
