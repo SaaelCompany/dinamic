@@ -6971,10 +6971,10 @@
                                 commentProps = {};
                             }
                             if (commentProps.buttonMode == null) {
-                                commentProps.buttonMode = 'both';
+                                commentProps.buttonMode = 'text';
                             }
                             if (commentProps.buttonSplit == null) {
-                                commentProps.buttonSplit = true;
+                                commentProps.buttonSplit = false;
                             }
                             var attachStyle = commentProps.attachStyle === 'dropzone' ? 'dropzone' : 'toolbar';
                             var sendBtn = (window.PortalForm && window.PortalForm.liveSendButtonHtml)

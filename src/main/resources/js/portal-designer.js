@@ -61,7 +61,9 @@
         // Left = layers only. Right = one properties panel with Портал | Блок.
         var propsMode = 'portal';
         var portalOpen = { canvas: true, brand: false, sla: false, portals: false, advanced: false };
+        var portalSection = 'brand';
         var inspOpen = { content: true, look: false, type: false };
+        var inspSection = 'content';
         var SLA_VARIANTS = [
             { v: 'banner', label: 'Баннер (макет)' },
             { v: 'portal', label: 'Как в портале' },
@@ -985,8 +987,8 @@
                     assigneeTitle: type === 'requestBody' ? 'Исполнитель' : undefined,
                     peopleTitle: type === 'requestBody' ? 'Участники' : undefined,
                     attachStyle: type === 'requestComments' ? 'toolbar' : undefined,
-                    buttonMode: type === 'requestComments' ? 'both' : undefined,
-                    buttonSplit: type === 'requestComments' ? true : undefined,
+                    buttonMode: type === 'requestComments' ? 'text' : undefined,
+                    buttonSplit: type === 'requestComments' ? false : undefined,
                     buttonText: type === 'requestComments' ? 'Отправить' : undefined
                 }
             };
@@ -2516,6 +2518,22 @@
 
 
 
+        function sectionTabsHtml(items, current, attr) {
+            var html = '<div class="pd-section-tabs">';
+            var i;
+            for (i = 0; i < items.length; i++) {
+                html += '<button type="button" data-' + attr + '="' + esc(items[i].id) + '"'
+                    + (items[i].id === current ? ' class="is-on"' : '') + '>'
+                    + esc(items[i].label) + '</button>';
+            }
+            return html + '</div>';
+        }
+
+        function sectionPanel(id, current, body) {
+            return '<div class="pd-section" data-section-panel="' + esc(id) + '"'
+                + (id === current ? '' : ' hidden') + '>' + body + '</div>';
+        }
+
         function propsTabsHtml() {
             var hasBlock = !!selectedId;
             return ''
@@ -2529,18 +2547,35 @@
         }
 
         function renderPortalInspector(host) {
+            var portalSections = [
+                { id: 'brand', label: 'Тема' },
+                { id: 'canvas', label: 'Холст' },
+                { id: 'sla', label: 'SLA' },
+                { id: 'portals', label: 'Порталы' }
+            ];
             host.innerHTML = ''
                 + propsTabsHtml()
+                + '<div class="pd-insp-head">'
+                +   '<div class="pd-insp-type">Страница</div>'
+                +   '<div class="pd-insp-title">Портал</div>'
+                + '</div>'
+                + sectionTabsHtml(portalSections, portalSection, 'portal-section')
                 + '<div class="pd-props-scroll">'
-                +   acc('brand', 'Бренд и тема', portalOpen, buildBrandPropsHtml())
-                +   acc('canvas', 'Холст', portalOpen, buildCanvasPropsHtml())
-                +   acc('sla', 'SLA', portalOpen, buildSlaSideHtml())
-                +   acc('portals', 'Порядок порталов', portalOpen, buildPortalsOrderHtml())
+                +   sectionPanel('brand', portalSection, buildBrandPropsHtml())
+                +   sectionPanel('canvas', portalSection, buildCanvasPropsHtml())
+                +   sectionPanel('sla', portalSection, buildSlaSideHtml())
+                +   sectionPanel('portals', portalSection, buildPortalsOrderHtml())
                 + '</div>';
             host.onclick = function (evt) {
                 var modeBtn = evt.target.closest ? evt.target.closest('[data-props-mode]') : null;
                 if (modeBtn && !modeBtn.disabled) {
                     propsMode = modeBtn.getAttribute('data-props-mode') || 'portal';
+                    renderInspector();
+                    return;
+                }
+                var portalTab = evt.target.closest ? evt.target.closest('[data-portal-section]') : null;
+                if (portalTab) {
+                    portalSection = portalTab.getAttribute('data-portal-section') || 'brand';
                     renderInspector();
                     return;
                 }
@@ -2712,7 +2747,7 @@
             if (isNaN(bgAlphaPct)) bgAlphaPct = 100;
             if (bgAlphaPct < 0) bgAlphaPct = 0;
             if (bgAlphaPct > 100) bgAlphaPct = 100;
-            var fillBody = ''
+            var shapeBody = ''
                 + visualNumber(isBtn ? 'Скругление кнопки' : 'Скругление', 'el-radius', 0, 40, radiusVal, 'px', [
                         { v: 0, label: 'Прямой', range: 0 },
                         { v: 8, label: 'Мягкий', range: 8 },
@@ -2720,10 +2755,6 @@
                         { v: 999, label: 'Капсула', range: 40 }
                     ])
                 + sliderField('Отступ внутри', 'el-pad', 0, 40, padVal, 'px')
-                + colorField('Фон', 'el-bg', bgVal || bgColorVal, bgColorVal)
-                + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
-                + sliderField('Прозрачность фона', 'el-bg-alpha', 0, 100, bgAlphaPct, '%')
-                + sliderField('Прозрачность блока', 'el-opacity', 0, 100, opacityPct, '%')
                 + field('Стекло',
                     presetRow('el-glass', [
                         { v: 'off', label: 'Выкл' },
@@ -2731,7 +2762,21 @@
                         { v: 'strong', label: 'Сильное' }
                     ], p.glassPreset || 'off')
                     + '<input type="hidden" id="el-glass" value="' + esc(p.glassPreset || 'off') + '"/>'
-                    + '<input type="hidden" id="el-blur" value="' + esc(p.blur != null ? p.blur : 0) + '"/>')
+                    + '<input type="hidden" id="el-blur" value="' + esc(p.blur != null ? p.blur : 0) + '"/>');
+            var fillBody = ''
+                + colorField('Фон', 'el-bg', bgVal || bgColorVal, bgColorVal)
+                + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
+                + sliderField('Прозрачность фона', 'el-bg-alpha', 0, 100, bgAlphaPct, '%')
+                + sliderField('Прозрачность блока', 'el-opacity', 0, 100, opacityPct, '%')
+                + '<label class="pd-check"><input type="checkbox" id="el-grad"'
+                    + (p.useGradient ? ' checked' : '') + '/> Градиент</label>'
+                + '<div class="pd-row pd-row-2">'
+                +   colorField('От', 'el-gfrom', p.gradientFrom || portal.accentFrom || '#0047BB', '#0047BB')
+                +   colorField('До', 'el-gto', p.gradientTo || portal.accentTo || '#0097D2', '#0097D2')
+                + '</div>'
+                + sliderField('Угол', 'el-gangle', 0, 360,
+                    p.gradientAngle != null ? p.gradientAngle : 135, '°');
+            var lineBody = ''
                 + visualNumber('Обводка', 'el-bw', 0, 8, borderParts.width, 'px', [
                     { v: 0, label: 'Нет' },
                     { v: 1, label: 'Тонкая' },
@@ -2747,15 +2792,7 @@
                         { v: '0 8px 16px rgba(15,23,42,.12)', label: 'Средняя' },
                         { v: '0 12px 24px rgba(15,23,42,.16)', label: 'Сильная' }
                     ], p.boxShadow || '')
-                    + '<input type="hidden" id="el-shadow" value="' + esc(p.boxShadow || '') + '"/>')
-                + '<label class="pd-check"><input type="checkbox" id="el-grad"'
-                    + (p.useGradient ? ' checked' : '') + '/> Градиент</label>'
-                + '<div class="pd-row pd-row-2">'
-                +   colorField('От', 'el-gfrom', p.gradientFrom || portal.accentFrom || '#0047BB', '#0047BB')
-                +   colorField('До', 'el-gto', p.gradientTo || portal.accentTo || '#0097D2', '#0097D2')
-                + '</div>'
-                + sliderField('Угол', 'el-gangle', 0, 360,
-                    p.gradientAngle != null ? p.gradientAngle : 135, '°');
+                    + '<input type="hidden" id="el-shadow" value="' + esc(p.boxShadow || '') + '"/>');
 
             var extraBody = '';
             var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
@@ -3098,16 +3135,37 @@
                 || extraBody.indexOf('type="file"') >= 0
             ));
 
+            var sections = [
+                { id: 'content', label: 'Текст' }
+            ];
+            if (hasTypeExtras) {
+                sections.push({
+                    id: 'type',
+                    label: el.type === 'requestComments' ? 'Кнопка' : typeTitle
+                });
+            }
+            sections.push({ id: 'fill', label: 'Фон' });
+            sections.push({ id: 'shape', label: 'Форма' });
+            sections.push({ id: 'line', label: 'Рамка' });
+            var sectionOk = false;
+            var si;
+            for (si = 0; si < sections.length; si++) {
+                if (sections[si].id === inspSection) sectionOk = true;
+            }
+            if (!sectionOk) inspSection = 'content';
             host.innerHTML = ''
                 + propsTabsHtml()
                 + '<div class="pd-insp-head">'
                 +   '<div class="pd-insp-type">' + esc(typeLabels[el.type] || el.type) + '</div>'
                 +   '<div class="pd-insp-title">' + esc(el.name || typeLabels[el.type] || el.type) + '</div>'
                 + '</div>'
+                + sectionTabsHtml(sections, inspSection, 'insp-section')
                 + '<div class="pd-props-scroll">'
-                +   acc('content', 'Содержимое', inspOpen, contentBody)
-                +   (hasTypeExtras ? acc('type', typeTitle, inspOpen, extraBody) : extraBody)
-                +   acc('look', 'Внешний вид', inspOpen, fillBody)
+                +   sectionPanel('content', inspSection, contentBody)
+                +   (hasTypeExtras ? sectionPanel('type', inspSection, extraBody) : extraBody)
+                +   sectionPanel('fill', inspSection, fillBody)
+                +   sectionPanel('shape', inspSection, shapeBody)
+                +   sectionPanel('line', inspSection, lineBody)
                 + '</div>'
                 + '<div class="pd-insp-actions">'
                 +   '<div class="pd-insp-row">'
@@ -3128,9 +3186,12 @@
                 var modeBtn = evt.target.closest ? evt.target.closest('[data-props-mode]') : null;
                 if (modeBtn && !modeBtn.disabled) {
                     propsMode = modeBtn.getAttribute('data-props-mode') || 'block';
-                    if (propsMode === 'portal' && modeBtn.getAttribute('data-props-mode') === 'portal') {
-                        // keep selection, just show portal props
-                    }
+                    renderInspector();
+                    return;
+                }
+                var sectionBtn = evt.target.closest ? evt.target.closest('[data-insp-section]') : null;
+                if (sectionBtn) {
+                    inspSection = sectionBtn.getAttribute('data-insp-section') || 'content';
                     renderInspector();
                     return;
                 }

@@ -456,7 +456,7 @@
 
 .pd-viz-grid {
     display: grid;
-    grid-template-columns: 272px minmax(0, 1fr) 320px;
+    grid-template-columns: 260px minmax(0, 1fr) 440px;
     gap: 12px;
     align-items: stretch;
     flex: 1 1 auto;
@@ -1357,4 +1357,60 @@
 .pd-viz .pd-tool {
     height: 32px;
     box-sizing: border-box;
+}
+
+.pd-section-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--pd-line);
+    background: #fff;
+    flex: 0 0 auto;
+}
+
+.pd-section-tabs button {
+    border: 1px solid var(--pd-line);
+    background: #fff;
+    border-radius: 6px;
+    min-height: 34px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: #172b4d;
+    cursor: pointer;
+}
+
+.pd-section-tabs button.is-on {
+    background: #deebff;
+    border-color: #1d7afc;
+    color: #0747a6;
+}
+
+.pd-section[hidden] {
+    display: none;
+}
+
+.pd-inspector {
+    font-size: 14px;
+}
+
+.pd-viz .pd-inspector .pd-field label,
+.pd-viz .pd-inspector .pd-check {
+    font-size: 14px;
+}
+
+.pd-viz .pd-inspector .pd-input,
+.pd-viz .pd-inspector select.pd-input {
+    font-size: 15px;
+    min-height: 40px;
+}
+
+.pd-viz .pd-inspector .pd-props-scroll {
+    padding: 12px 14px 16px;
+}
+
+.pd-viz .pd-inspector .pd-hint {
+    font-size: 13px;
 }

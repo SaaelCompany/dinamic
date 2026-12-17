@@ -1517,21 +1517,24 @@ html {
 .cp-btn-split {
     display: inline-flex;
     align-items: stretch;
-    border-radius: 8px;
+    width: auto;
+    border-radius: var(--pf-btn-radius, 8px);
     overflow: hidden;
+}
+
+.cp-comment-toolbar .cp-btn,
+.cp-comment-toolbar .cp-btn-primary,
+.cp-comment-toolbar .cp-btn-split {
+    width: auto;
+    flex: 0 0 auto;
 }
 
 .cp-btn-split .cp-btn {
     border-radius: 0 !important;
     margin: 0;
-    min-height: 38px;
-    padding: 0.55rem 0.95rem;
+    min-height: 36px;
+    padding: 0.45rem 0.9rem;
     font-weight: 600;
-}
-
-.cp-btn-split .cp-btn:first-child {
-    border-top-left-radius: 8px !important;
-    border-bottom-left-radius: 8px !important;
 }
 
 .cp-btn-split-caret {
@@ -1539,8 +1542,7 @@ html {
     min-width: 2.15rem !important;
     padding: 0 !important;
     border-left: 1px solid rgba(255, 255, 255, 0.28) !important;
-    border-top-right-radius: 8px !important;
-    border-bottom-right-radius: 8px !important;
+    border-radius: 0 !important;
 }
 
 .cp-btn-split-caret svg {

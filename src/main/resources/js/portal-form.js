@@ -986,8 +986,8 @@
                 padding: 16,
                 autoHeight: true,
                 attachStyle: 'toolbar',
-                buttonMode: 'both',
-                buttonSplit: true,
+                buttonMode: 'text',
+                buttonSplit: false,
                 buttonText: 'Отправить'
             }
         }]);
@@ -2355,10 +2355,10 @@
             }
         }
         if (previewProps.buttonMode == null) {
-            previewProps.buttonMode = 'both';
+            previewProps.buttonMode = 'text';
         }
         if (previewProps.buttonSplit == null) {
-            previewProps.buttonSplit = true;
+            previewProps.buttonSplit = false;
         }
         var composer = '';
         if (attachStyle === 'toolbar') {
@@ -2554,7 +2554,7 @@
                 { id: 'rq-comments', type: 'requestComments', x: x, y: 652, w: W, h: 320, z: 55, locked: false, hidden: false, name: 'Комментарии',
                     props: {
                         background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
-                        attachStyle: 'toolbar', buttonMode: 'both', buttonSplit: true,
+                        attachStyle: 'toolbar', buttonMode: 'text', buttonSplit: false,
                         buttonText: 'Отправить'
                     } }
             ]);
