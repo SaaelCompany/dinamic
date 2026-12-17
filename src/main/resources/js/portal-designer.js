@@ -934,6 +934,8 @@
                 requestBody: 'Детали заявки',
                 requestComments: 'Комментарии',
                 reqAssets: 'Активы',
+                reqAssignee: 'Исполнитель',
+                reqParticipants: 'Участники',
                 reqCommentList: 'Комментарий',
                 reqCommentCompose: 'Добавление комментария',
                 createForm: 'Форма',
@@ -1675,6 +1677,73 @@
             return slaUi.layout.blocks[0];
         }
 
+        function bannerOrderIds(block) {
+            var raw = String((block && block.bannerOrder) || 'brand,time,badge').split(',');
+            var known = { brand: 1, time: 1, badge: 1 };
+            var out = [];
+            var seen = {};
+            var i;
+            for (i = 0; i < raw.length; i++) {
+                var id = String(raw[i] || '').replace(/^\s+|\s+$/g, '');
+                if (known[id] && !seen[id]) {
+                    seen[id] = 1;
+                    out.push(id);
+                }
+            }
+            var defaults = ['brand', 'time', 'badge'];
+            for (i = 0; i < defaults.length; i++) {
+                if (!seen[defaults[i]]) out.push(defaults[i]);
+            }
+            return out;
+        }
+
+        function bannerLayoutFields(block) {
+            block = block || {};
+            var copy = block.bannerCopy || {};
+            var labels = { brand: 'Название', time: 'Время', badge: 'Статус' };
+            var show = {
+                brand: block.showBannerBrand !== false,
+                time: block.showBannerTime !== false,
+                badge: block.showBannerBadge !== false
+            };
+            var order = bannerOrderIds(block);
+            var rows = '';
+            var i;
+            for (i = 0; i < order.length; i++) {
+                var id = order[i];
+                rows += '<div class="pd-banner-part">'
+                    + '<label class="pd-check" style="margin:0"><input type="checkbox" id="pd-sla-show-'
+                    + id + '"' + (show[id] ? ' checked' : '') + '/> ' + esc(labels[id]) + '</label>'
+                    + '<span class="pd-banner-moves">'
+                    + '<button type="button" data-banner-move="' + id + '" data-banner-dir="-1"'
+                    + (i === 0 ? ' disabled' : '') + '>↑</button>'
+                    + '<button type="button" data-banner-move="' + id + '" data-banner-dir="1"'
+                    + (i === order.length - 1 ? ' disabled' : '') + '>↓</button>'
+                    + '</span></div>';
+            }
+            var open = (block.variant || 'banner') === 'banner';
+            return '<div id="pd-sla-banner-box"' + (open ? '' : ' hidden') + '>'
+                + '<p class="pd-hint" style="margin:0.35rem 0">Тексты и части макета «Баннер». '
+                + 'Пустое поле оставляет подпись по умолчанию.</p>'
+                + field('Подзаголовок', '<input class="pd-input" id="pd-sla-subtitle" value="'
+                    + esc(block.subtitle || '') + '" placeholder="Соглашение об уровне услуг"/>')
+                + field('Подпись времени', '<input class="pd-input" id="pd-sla-banner-remaining" value="'
+                    + esc(copy.bannerRemaining || '') + '" placeholder="Оставшееся время"/>')
+                + field('Подпись просрочки', '<input class="pd-input" id="pd-sla-banner-overdue" value="'
+                    + esc(copy.bannerOverdue || '') + '" placeholder="Просрочено на"/>')
+                + field('Бейдж «в срок»', '<input class="pd-input" id="pd-sla-banner-within" value="'
+                    + esc(copy.bannerWithin || '') + '" placeholder="В пределах SLA"/>')
+                + field('Бейдж «истекает»', '<input class="pd-input" id="pd-sla-banner-risk" value="'
+                    + esc(copy.bannerRisk || '') + '" placeholder="Истекает"/>')
+                + field('Бейдж «вне SLA»', '<input class="pd-input" id="pd-sla-banner-outside" value="'
+                    + esc(copy.bannerOutside || '') + '" placeholder="Вне SLA"/>')
+                + '<div class="pd-field"><span class="pd-label">Порядок частей</span>' + rows + '</div>'
+                + '<label class="pd-check"><input type="checkbox" id="pd-sla-banner-split"'
+                + (block.bannerSplit ? ' checked' : '')
+                + '/> Разделить части (каждая отдельно)</label>'
+                + '</div>';
+        }
+
         function buildSlaSideHtml() {
             if (slaUi.loading && !slaUi.layout) {
                 return '<p class="pd-hint">Загрузка SLA…</p>'
@@ -1707,6 +1776,7 @@
                     + '/> Показывать клиентам</label>'
                 + field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
                     + esc(block.title || 'SLA') + '"/>')
+                + bannerLayoutFields(block)
                 + field('Как показывать',
                     presetRow('pd-sla-variant', SLA_VARIANTS, block.variant || 'banner')
                     + '<input type="hidden" id="pd-sla-variant" value="'
@@ -1762,7 +1832,10 @@
         function bindSlaSideControls(host) {
             var scope = host || document.getElementById('pd-inspector') || document;
             var ids = [
-                'pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
+                'pd-sla-enabled', 'pd-sla-title', 'pd-sla-subtitle', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
+                'pd-sla-banner-remaining', 'pd-sla-banner-overdue', 'pd-sla-banner-within',
+                'pd-sla-banner-risk', 'pd-sla-banner-outside', 'pd-sla-banner-split',
+                'pd-sla-show-brand', 'pd-sla-show-time', 'pd-sla-show-badge',
                 'pd-sla-timemode', 'pd-sla-timestyle', 'pd-sla-textsource', 'pd-sla-metricmode',
                 'pd-sla-showname', 'pd-sla-pause', 'pd-sla-breach', 'pd-sla-collapsed',
                 'pd-sla-hideempty', 'pd-sla-inlist', 'pd-sla-risk', 'pd-sla-refresh'
@@ -1797,6 +1870,28 @@
                     });
                 })(slaRanges[sri]);
             }
+            if (scope.addEventListener) {
+                scope.addEventListener('click', function (evt) {
+                    var btn = evt.target && evt.target.closest
+                        ? evt.target.closest('[data-banner-move]') : null;
+                    if (!btn || !scope.contains(btn) || btn.disabled) return;
+                    evt.preventDefault();
+                    var block = ensureSlaLayoutObj();
+                    var order = bannerOrderIds(block);
+                    var id = btn.getAttribute('data-banner-move');
+                    var dir = Number(btn.getAttribute('data-banner-dir')) || 0;
+                    var idx = order.indexOf(id);
+                    var next = idx + dir;
+                    if (idx < 0 || next < 0 || next >= order.length) return;
+                    var tmp = order[idx];
+                    order[idx] = order[next];
+                    order[next] = tmp;
+                    block.bannerOrder = order.join(',');
+                    slaUi.dirty = true;
+                    renderInspector();
+                    if (pageId === 'request') renderCanvas();
+                });
+            }
         }
 
         function focusSlaSettings() {
@@ -1820,8 +1915,33 @@
             if (enabled) slaUi.layout.enabled = !!enabled.checked;
             var title = document.getElementById('pd-sla-title');
             if (title) block.title = title.value || 'SLA';
+            var subtitle = document.getElementById('pd-sla-subtitle');
+            if (subtitle) block.subtitle = subtitle.value || '';
+            block.bannerCopy = block.bannerCopy || {};
+            function readBannerCopy(id, key) {
+                var node = document.getElementById(id);
+                if (!node) return;
+                var val = String(node.value || '').replace(/^\s+|\s+$/g, '');
+                if (val) block.bannerCopy[key] = val;
+                else delete block.bannerCopy[key];
+            }
+            readBannerCopy('pd-sla-banner-remaining', 'bannerRemaining');
+            readBannerCopy('pd-sla-banner-overdue', 'bannerOverdue');
+            readBannerCopy('pd-sla-banner-within', 'bannerWithin');
+            readBannerCopy('pd-sla-banner-risk', 'bannerRisk');
+            readBannerCopy('pd-sla-banner-outside', 'bannerOutside');
+            var split = document.getElementById('pd-sla-banner-split');
+            if (split) block.bannerSplit = !!split.checked;
+            var showBrand = document.getElementById('pd-sla-show-brand');
+            if (showBrand) block.showBannerBrand = !!showBrand.checked;
+            var showTime = document.getElementById('pd-sla-show-time');
+            if (showTime) block.showBannerTime = !!showTime.checked;
+            var showBadge = document.getElementById('pd-sla-show-badge');
+            if (showBadge) block.showBannerBadge = !!showBadge.checked;
             var variant = slaControl('pd-sla-variant');
             if (variant) block.variant = variant.value || 'banner';
+            var bannerBox = document.getElementById('pd-sla-banner-box');
+            if (bannerBox) bannerBox.hidden = (block.variant || 'banner') !== 'banner';
             var theme = slaControl('pd-sla-theme');
             if (theme) block.theme = theme.value || 'brand';
             var zone = document.getElementById('pd-sla-zone');
@@ -2319,7 +2439,8 @@
             if (layout && layout._requestRegionsDirty) {
                 delete layout._requestRegionsDirty;
                 dirty = true;
-                setStatus('Детали, активы и комментарии разложены по блокам. Сохраните макет.');
+                setStatus(layout._layoutNote || 'Макет страницы заявки обновлён. Сохраните.');
+                delete layout._layoutNote;
                 renderSide();
             }
             var board = host.querySelector('.pf-free-board');
@@ -3162,7 +3283,8 @@
                         { v: 'stack', label: 'Список' },
                         { v: 'columns', label: '3 колонки' }
                     ], p.detailsLayout === 'columns' ? 'columns' : 'stack')
-                    + '<p class="pd-hint">«3 колонки» — как на макете: Описание · Исполнитель · Участники.</p>'
+                    + '<p class="pd-hint">Исполнитель и участники — отдельные блоки на холсте. '
+                    + 'Колонки здесь включаются, только если этих блоков нет.</p>'
                     + '<label class="pd-check"><input type="checkbox" id="el-show-assignee"'
                     + (p.showAssignee === false ? '' : ' checked') + '/> Колонка исполнителя</label>'
                     + '<label class="pd-check"><input type="checkbox" id="el-show-people"'
@@ -3277,6 +3399,17 @@
                 if (el.type === 'reqAssignee') {
                     extraBody += '<label class="pd-check"><input type="checkbox" id="el-show-email"'
                         + (p.showEmail === false ? '' : ' checked') + '/> Показывать почту</label>';
+                }
+                if (el.type === 'reqAssets') {
+                    extraBody += segField('Вид карточки', 'el-asset-layout', [
+                        { v: 'auto', label: 'Как в проекте' },
+                        { v: 'fold', label: 'Сложенная' },
+                        { v: 'row', label: 'Строка' },
+                        { v: 'horizontal', label: 'Фото сверху' },
+                        { v: 'side', label: 'Фото сбоку' },
+                        { v: 'tile', label: 'Плитка' }
+                    ], p.assetLayout || 'auto')
+                        + '<p class="pd-hint">Пять видов из AssetsHub. «Как в проекте» берёт настройку портала проекта.</p>';
                 }
                 if (el.type === 'reqParticipants' || el.type === 'reqCommentInput') {
                     extraBody += field('Подсказка в поле',
@@ -4013,6 +4146,15 @@
                 if (groupGfrom) el.props.groupTabActiveGradientFrom = groupGfrom.value;
                 var groupGto = document.getElementById('el-group-gto');
                 if (groupGto) el.props.groupTabActiveGradientTo = groupGto.value;
+            }
+            if (window.PortalForm && window.PortalForm.isRequestPart
+                    && window.PortalForm.isRequestPart(el.type)) {
+                var showEmailEl = document.getElementById('el-show-email');
+                if (showEmailEl) el.props.showEmail = showEmailEl.checked;
+                var placeholderEl = document.getElementById('el-placeholder');
+                if (placeholderEl) el.props.placeholder = placeholderEl.value || '';
+                var assetLayoutEl = document.getElementById('el-asset-layout');
+                if (assetLayoutEl) el.props.assetLayout = assetLayoutEl.value || 'auto';
             }
             if (el.type === 'requestBody') {
                 var detailsLayoutEl = document.getElementById('el-details-layout');

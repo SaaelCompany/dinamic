@@ -906,39 +906,87 @@
         body.appendChild(list);
     }
 
-    function bannerBadgeLabel(state, locale) {
+    function bannerText(block, locale, key) {
+        var copy = block && block.bannerCopy;
+        if (copy && copy[key]) {
+            return String(copy[key]);
+        }
+        return t(locale, key);
+    }
+
+    function bannerOrder(block) {
+        var raw = block && block.bannerOrder;
+        var parts = [];
+        if (typeof raw === "string") {
+            parts = raw.split(",");
+        } else if (raw && raw.length) {
+            parts = raw;
+        }
+        var known = { brand: 1, time: 1, badge: 1 };
+        var out = [];
+        var seen = {};
+        var i;
+        for (i = 0; i < parts.length; i++) {
+            var id = String(parts[i] || "").replace(/^\s+|\s+$/g, "");
+            if (known[id] && !seen[id]) {
+                seen[id] = 1;
+                out.push(id);
+            }
+        }
+        var defaults = ["brand", "time", "badge"];
+        for (i = 0; i < defaults.length; i++) {
+            if (!seen[defaults[i]]) {
+                out.push(defaults[i]);
+            }
+        }
+        return out;
+    }
+
+    function bannerPartOn(block, id) {
+        if (!block) {
+            return true;
+        }
+        if (id === "brand" && block.showBannerBrand === false) return false;
+        if (id === "time" && block.showBannerTime === false) return false;
+        if (id === "badge" && block.showBannerBadge === false) return false;
+        return true;
+    }
+
+    function bannerBadgeLabel(state, locale, block) {
         if (state === "running" || state === "met") {
-            return t(locale, "bannerWithin");
+            return bannerText(block, locale, "bannerWithin");
         }
         if (state === "at_risk") {
-            return t(locale, "bannerRisk");
+            return bannerText(block, locale, "bannerRisk");
         }
         if (state === "paused") {
-            return t(locale, "bannerPausedBadge");
+            return bannerText(block, locale, "bannerPausedBadge");
         }
         if (state === "breached" || state === "missed") {
-            return state === "missed" ? t(locale, "bannerMissed") : t(locale, "bannerOutside");
+            return state === "missed"
+                ? bannerText(block, locale, "bannerMissed")
+                : bannerText(block, locale, "bannerOutside");
         }
         if (state === "inactive") {
-            return t(locale, "bannerNone");
+            return bannerText(block, locale, "bannerNone");
         }
         return t(locale, state);
     }
 
-    function bannerHintLabel(state, timeMode, locale) {
+    function bannerHintLabel(state, timeMode, locale, block) {
         if (state === "breached" || state === "missed") {
-            return t(locale, "bannerOverdue");
+            return bannerText(block, locale, "bannerOverdue");
         }
         if (state === "paused") {
-            return t(locale, "bannerPaused");
+            return bannerText(block, locale, "bannerPaused");
         }
         if (state === "met") {
-            return t(locale, "bannerDone");
+            return bannerText(block, locale, "bannerDone");
         }
         if (timeMode === "elapsed") {
-            return t(locale, "bannerElapsed");
+            return bannerText(block, locale, "bannerElapsed");
         }
-        return t(locale, "bannerRemaining");
+        return bannerText(block, locale, "bannerRemaining");
     }
 
     function bannerTimeNode(metric, block, model, described) {
@@ -974,18 +1022,18 @@
         for (i = 0; i < metrics.length; i++) {
             var metric = metrics[i];
             var described = describe(metric, block.riskPercent);
-            var card = el("div", "psla-banner psla-state-" + described.state);
+            var card = el("div", "psla-banner psla-state-" + described.state
+                + (block.bannerSplit ? " is-split" : ""));
             var brand = el("div", "psla-banner-brand");
             var ico = el("div", "psla-banner-ico");
             ico.appendChild(icon("clock"));
             brand.appendChild(ico);
             var brandCopy = el("div", "psla-banner-brand-copy");
             brandCopy.appendChild(el("div", "psla-banner-title",
-                block.title || t(locale, "bannerTitle")));
+                block.title || bannerText(block, locale, "bannerTitle")));
             brandCopy.appendChild(el("div", "psla-banner-lead",
-                block.subtitle || t(locale, "bannerLead")));
+                block.subtitle || bannerText(block, locale, "bannerLead")));
             brand.appendChild(brandCopy);
-            card.appendChild(brand);
 
             var mid = el("div", "psla-banner-mid");
             if (block.showName !== false && metric.name) {
@@ -993,17 +1041,30 @@
             }
             mid.appendChild(bannerTimeNode(metric, block, model, described));
             mid.appendChild(el("div", "psla-banner-hint",
-                bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale)));
-            card.appendChild(mid);
+                bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale, block)));
 
             var side = el("div", "psla-banner-side");
             var badge = el("span", "psla-banner-badge psla-state-" + described.state);
             if (described.state === "running" || described.state === "met") {
                 badge.appendChild(icon("check"));
             }
-            badge.appendChild(document.createTextNode(bannerBadgeLabel(described.state, locale)));
+            badge.appendChild(document.createTextNode(bannerBadgeLabel(described.state, locale, block)));
             side.appendChild(badge);
-            card.appendChild(side);
+
+            var pieces = { brand: brand, time: mid, badge: side };
+            var order = bannerOrder(block);
+            var pi;
+            var shown = 0;
+            for (pi = 0; pi < order.length; pi++) {
+                if (!bannerPartOn(block, order[pi]) || !pieces[order[pi]]) {
+                    continue;
+                }
+                card.appendChild(pieces[order[pi]]);
+                shown++;
+            }
+            if (!shown) {
+                card.appendChild(mid);
+            }
             stack.appendChild(card);
         }
         body.appendChild(stack);

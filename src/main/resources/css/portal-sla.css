@@ -41,8 +41,7 @@
 }
 
 .psla-banner {
-    display: grid;
-    grid-template-columns: minmax(11.5rem, 0.95fr) minmax(0, 1.55fr) auto;
+    display: flex;
     align-items: center;
     gap: 0;
     padding: 0.85rem 1rem;
@@ -53,12 +52,41 @@
     box-shadow: none;
 }
 
+.psla-banner > * + * {
+    border-left: 1px solid #e5e7eb;
+    margin-left: 0.85rem;
+    padding-left: 1.15rem;
+}
+
+.psla-banner.is-split {
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.65rem;
+}
+
+.psla-banner.is-split > * {
+    flex: 1 1 180px;
+    margin: 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #f8fafc;
+    box-sizing: border-box;
+}
+
+.psla-banner.is-split > * + * {
+    margin-left: 0;
+    padding-left: 0.85rem;
+    border-left: 1px solid #e5e7eb;
+}
+
 .psla-banner-brand {
     display: flex;
     align-items: center;
     gap: 0.7rem;
+    flex: 1 1 11.5rem;
     min-width: 0;
-    padding-right: 1rem;
+    padding-right: 0.4rem;
 }
 
 .psla-banner-ico {
@@ -104,9 +132,9 @@
 }
 
 .psla-banner-mid {
+    flex: 1.4 1 12rem;
     min-width: 0;
-    padding: 0.15rem 1.15rem;
-    border-left: 1px solid #e5e7eb;
+    padding: 0.15rem 0;
 }
 
 .psla-banner-metric {

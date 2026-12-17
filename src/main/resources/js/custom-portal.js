@@ -1128,7 +1128,12 @@
                 var fileKey = String(filename).toLowerCase();
                 if (!seenFiles[fileKey]) {
                     seenFiles[fileKey] = true;
-                    list.push({ filename: filename, url: src });
+                    list.push({
+                        filename: filename,
+                        url: src,
+                        size: att.size,
+                        mimeType: att.mimeType || att.mediaType || ''
+                    });
                 }
             }
             if (att.id != null) {
@@ -6460,21 +6465,62 @@
             + '</div>';
     }
 
+    function fileKindOf(name, mime) {
+        var ext = '';
+        var dot = String(name || '').lastIndexOf('.');
+        if (dot >= 0 && dot < String(name).length - 1) {
+            ext = String(name).substring(dot + 1).toLowerCase();
+        }
+        mime = String(mime || '').toLowerCase();
+        if (mime.indexOf('image/') === 0 || ext === 'png' || ext === 'jpg' || ext === 'jpeg'
+                || ext === 'gif' || ext === 'webp' || ext === 'svg') {
+            return 'image';
+        }
+        if (ext === 'pdf' || mime.indexOf('pdf') >= 0) return 'pdf';
+        if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') return 'sheet';
+        if (ext === 'doc' || ext === 'docx' || ext === 'txt' || ext === 'rtf') return 'doc';
+        if (ext === 'zip' || ext === 'rar' || ext === '7z') return 'zip';
+        return 'file';
+    }
+
+    function fileSizeLabel(size) {
+        var n = Number(size);
+        if (!isFinite(n) || n < 0) {
+            return '';
+        }
+        if (n < 1024) return Math.round(n) + ' Б';
+        if (n < 1024 * 1024) return (Math.round(n / 102.4) / 10) + ' КБ';
+        return (Math.round(n / (1024 * 102.4)) / 10) + ' МБ';
+    }
+
     function attachmentsBlockHtml(attachmentList) {
         var items = attachmentList || [];
         if (!items.length) {
             return '';
         }
-        var links = '';
+        var cards = '';
         var i;
         for (i = 0; i < items.length; i++) {
             var att = items[i] || {};
             var name = att.filename || 'файл';
             var href = att.url || '#';
-            links += '<a class="cp-detail-attach-link" href="' + escapeHtml(href)
+            var kind = fileKindOf(name, att.mimeType);
+            var ext = 'FILE';
+            var dot = String(name).lastIndexOf('.');
+            if (dot >= 0 && dot < String(name).length - 1) {
+                ext = String(name).substring(dot + 1).toUpperCase();
+            }
+            if (ext.length > 4) ext = ext.substring(0, 4);
+            var sizeText = fileSizeLabel(att.size);
+            var meta = ext + (sizeText ? (' · ' + sizeText) : '');
+            var mark = kind === 'image'
+                ? ('<img class="cp-file-thumb" alt="" src="' + escapeHtml(href) + '"/>')
+                : escapeHtml(ext);
+            cards += '<a class="cp-file-card" href="' + escapeHtml(href)
                 + '" target="_blank" rel="noopener noreferrer">'
-                + '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> '
-                + escapeHtml(name) + '</a>';
+                + '<span class="cp-file-mark" data-kind="' + kind + '">' + mark + '</span>'
+                + '<span class="cp-file-copy"><strong>' + escapeHtml(name) + '</strong>'
+                + '<em>' + escapeHtml(meta) + '</em></span></a>';
         }
         var n = items.length;
         var n10 = n % 10;
@@ -6484,7 +6530,7 @@
         var countLabel = 'Вложения: ' + n + ' ' + word;
         return '<div class="cp-detail-attachments">'
             + '<span class="cp-detail-attach-label">' + escapeHtml(countLabel) + '</span>'
-            + links + '</div>';
+            + '<div class="cp-file-list">' + cards + '</div></div>';
     }
 
     function participantsSectionHtml(issueKey, opts) {
@@ -6953,6 +6999,12 @@
                     if (window.PortalForm && window.PortalForm.ensureRequestRegionBlocks) {
                         window.PortalForm.ensureRequestRegionBlocks(layoutDoc, portalConfig());
                     }
+                    if (window.PortalForm && window.PortalForm.ensureRequestPeopleBlocks) {
+                        window.PortalForm.ensureRequestPeopleBlocks(layoutDoc, portalConfig());
+                    }
+                    if (window.PortalForm && window.PortalForm.tightenAssetChrome) {
+                        window.PortalForm.tightenAssetChrome(layoutDoc);
+                    }
                     function pageHasBlock(type) {
                         return !!(window.PortalForm && window.PortalForm.pageHasElement
                             && window.PortalForm.pageHasElement(layoutDoc, 'request', type));
@@ -6960,6 +7012,15 @@
                     var hasAssetBlock = pageHasBlock('reqAssets');
                     var hasCommentList = pageHasBlock('reqCommentList');
                     var hasCommentCompose = pageHasBlock('reqCommentCompose');
+                    if (pageHasBlock('reqAssignee')) {
+                        showAssigneeCol = false;
+                    }
+                    if (pageHasBlock('reqParticipants')) {
+                        showPeopleCol = false;
+                    }
+                    if (pageHasBlock('reqAttachments')) {
+                        showAttachments = false;
+                    }
                     function buildDetailsHtml(attachmentList) {
                         var details = '';
                         var attachHtml = showAttachments ? attachmentsBlockHtml(attachmentList) : '';
@@ -7310,7 +7371,7 @@
                 return;
             }
             host.hidden = false;
-            var html = '<div class="cp-ah-request-head">Актив</div><div class="cp-ah-request-grid">';
+            var html = '<div class="cp-ah-request-grid">';
             var a;
             for (a = 0; a < assets.length; a++) {
                 html += renderAssetHubPickCardHtml(assets[a], layout, false);
@@ -7422,9 +7483,15 @@
             }
         }
 
+        var assetProps = (window.PortalForm && window.PortalForm.findPageElementProps)
+            ? (window.PortalForm.findPageElementProps(layoutDoc, 'request', 'reqAssets') || {})
+            : {};
+        var forcedLayout = assetProps.assetLayout && assetProps.assetLayout !== 'auto'
+            ? knownPickLayout(assetProps.assetLayout)
+            : '';
         loadPickLayout(projectKey, function (layout) {
             loadAssets(function (assets) {
-                finish(assets, layout || 'fold');
+                finish(assets, forcedLayout || layout || 'fold');
             });
         });
     }

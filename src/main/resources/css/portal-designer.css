@@ -152,6 +152,33 @@
     color: #172b4d;
 }
 
+.pd-banner-part {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0.2rem 0;
+}
+
+.pd-banner-moves {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.pd-banner-moves button {
+    width: 28px;
+    height: 28px;
+    border: 1px solid #dfe1e6;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.pd-banner-moves button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 .pd-form-preview {
     background: #f4f5f7;
     border: 1px solid #dfe1e6;

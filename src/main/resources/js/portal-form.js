@@ -1109,14 +1109,14 @@
                 x: x,
                 y: y,
                 w: w,
-                h: 140,
+                h: 88,
                 z: 56,
                 locked: false,
                 hidden: false,
                 name: 'Активы',
-                props: requestCardProps({ text: 'Активы' })
+                props: requestCardProps({ text: 'Активы', padding: 6 })
             });
-            y += 156;
+            y += 104;
             changed = true;
         }
         var list = visiblePageEl(els, 'reqCommentList');
@@ -1190,6 +1190,215 @@
         layout.requestRegionsSplit = true;
         if (changed) {
             layout._requestRegionsDirty = true;
+            layout._layoutNote = 'Детали, активы и комментарии разложены по блокам. Сохраните макет.';
+        }
+        return layout;
+    }
+
+    function requestPeopleCard(extra) {
+        return requestCardProps(extra);
+    }
+
+    /**
+     * Assignee and participants leave the details card and become their own blocks.
+     */
+    function ensureRequestPeopleBlocks(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        if (layout.requestPeopleSplit) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        var els = page.elements || [];
+        var body = visiblePageEl(els, 'requestBody');
+        var changed = false;
+        var hasAssignee = visiblePageEl(els, 'reqAssignee');
+        var hasPeople = visiblePageEl(els, 'reqParticipants');
+
+        function hits(x, y, w, h, ignore) {
+            var i;
+            for (i = 0; i < els.length; i++) {
+                var other = els[i];
+                if (!other || other.hidden || other === ignore || other === body) {
+                    continue;
+                }
+                if (other.type === 'brand' || other.type === 'navButton') {
+                    continue;
+                }
+                var ox = Math.min(x + w, Number(other.x || 0) + Number(other.w || 0)) - Math.max(x, Number(other.x || 0));
+                var oy = Math.min(y + h, Number(other.y || 0) + Number(other.h || 0)) - Math.max(y, Number(other.y || 0));
+                if (ox > 8 && oy > 8) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if (!hasAssignee && !hasPeople && body && Number(body.w || 0) >= 520
+                && body.props && body.props.detailsLayout === 'columns'
+                && body.props.showAssignee !== false && body.props.showPeople !== false) {
+            var gap = 12;
+            var total = Number(body.w);
+            var bx = Number(body.x || 40);
+            var by = Number(body.y || 0);
+            var bh = Math.max(180, Number(body.h || 220));
+            var descW = Math.round(total * 0.42);
+            var rest = total - descW - gap * 2;
+            var assigneeW = Math.max(150, Math.round(rest * 0.46));
+            var peopleW = Math.max(160, rest - assigneeW);
+            var ax = bx + descW + gap;
+            var px = ax + assigneeW + gap;
+            if (!hits(ax, by, assigneeW, bh, null) && !hits(px, by, peopleW, bh, null)) {
+                body.w = descW;
+                body.props.showAssignee = false;
+                body.props.showPeople = false;
+                body.props.detailsLayout = 'stack';
+                els.push({
+                    id: 'rq-assignee',
+                    type: 'reqAssignee',
+                    x: ax,
+                    y: by,
+                    w: assigneeW,
+                    h: bh,
+                    z: 52,
+                    locked: false,
+                    hidden: false,
+                    name: 'Исполнитель',
+                    props: requestPeopleCard({
+                        text: body.props.assigneeTitle || 'Исполнитель',
+                        assigneeRole: body.props.assigneeRole || '',
+                        padding: 12
+                    })
+                });
+                els.push({
+                    id: 'rq-participants',
+                    type: 'reqParticipants',
+                    x: px,
+                    y: by,
+                    w: peopleW,
+                    h: bh,
+                    z: 53,
+                    locked: false,
+                    hidden: false,
+                    name: 'Участники',
+                    props: requestPeopleCard({
+                        text: body.props.peopleTitle || 'Участники',
+                        placeholder: 'Добавить участника',
+                        padding: 12
+                    })
+                });
+                changed = true;
+                hasAssignee = true;
+                hasPeople = true;
+            }
+        }
+        var x = body ? Number(body.x || 40) : 40;
+        var w = body ? Number(body.w || 640) : 640;
+        var half = Math.max(200, Math.floor((w - 12) / 2));
+        function clearY(px, pw, ph) {
+            var y = body ? Number(body.y || 0) + Number(body.h || 220) + 16 : 400;
+            var guard = 0;
+            while (hits(px, y, pw, ph, null) && guard < 20) {
+                var bottom = y + 16;
+                var i;
+                for (i = 0; i < els.length; i++) {
+                    var other = els[i];
+                    if (!other || other.hidden || other === body) {
+                        continue;
+                    }
+                    var ox = Math.min(px + pw, Number(other.x || 0) + Number(other.w || 0))
+                        - Math.max(px, Number(other.x || 0));
+                    var oy = Math.min(y + ph, Number(other.y || 0) + Number(other.h || 0))
+                        - Math.max(y, Number(other.y || 0));
+                    if (ox > 8 && oy > 8) {
+                        bottom = Math.max(bottom, Number(other.y || 0) + Number(other.h || 0) + 16);
+                    }
+                }
+                y = bottom;
+                guard++;
+            }
+            return y;
+        }
+        if (!hasAssignee) {
+            els.push({
+                id: 'rq-assignee',
+                type: 'reqAssignee',
+                x: x,
+                y: clearY(x, half, 180),
+                w: half,
+                h: 180,
+                z: 52,
+                locked: false,
+                hidden: false,
+                name: 'Исполнитель',
+                props: requestPeopleCard({ text: 'Исполнитель', padding: 12 })
+            });
+            changed = true;
+        }
+        if (!hasPeople) {
+            els.push({
+                id: 'rq-participants',
+                type: 'reqParticipants',
+                x: x + half + 12,
+                y: clearY(x + half + 12, Math.max(200, w - half - 12), 200),
+                w: Math.max(200, w - half - 12),
+                h: 200,
+                z: 53,
+                locked: false,
+                hidden: false,
+                name: 'Участники',
+                props: requestPeopleCard({
+                    text: 'Участники',
+                    placeholder: 'Добавить участника',
+                    padding: 12
+                })
+            });
+            changed = true;
+        }
+        if (body && body.props && (visiblePageEl(els, 'reqAssignee') || visiblePageEl(els, 'reqParticipants'))) {
+            if (visiblePageEl(els, 'reqAssignee')) {
+                body.props.showAssignee = false;
+            }
+            if (visiblePageEl(els, 'reqParticipants')) {
+                body.props.showPeople = false;
+            }
+        }
+        page.elements = els;
+        layout.requestPeopleSplit = true;
+        if (changed) {
+            layout._requestRegionsDirty = true;
+            layout._layoutNote = 'Исполнитель и участники вынесены в отдельные блоки. Сохраните макет.';
+        }
+        return layout;
+    }
+
+    function tightenAssetChrome(layout) {
+        if (!layout || layout.assetChromeTight) {
+            return layout;
+        }
+        layout.assetChromeTight = true;
+        if (!layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        var asset = visiblePageEl(layout.pages.request.elements || [], 'reqAssets');
+        if (!asset) {
+            return layout;
+        }
+        asset.props = asset.props || {};
+        var pad = asset.props.padding == null ? 16 : Number(asset.props.padding);
+        var tall = Number(asset.h || 0) >= 120;
+        if (pad >= 16 || tall) {
+            if (pad >= 16) {
+                asset.props.padding = 6;
+            }
+            if (tall) {
+                asset.h = 72;
+            }
+            layout._requestRegionsDirty = true;
+            if (!layout._layoutNote) {
+                layout._layoutNote = 'У блока активов уменьшены отступы. Сохраните макет.';
+            }
         }
         return layout;
     }
@@ -1783,6 +1992,8 @@
         if (layout) {
             layout = ensureRequestCommentsElement(layout, p);
             layout = ensureRequestRegionBlocks(layout, p);
+            layout = ensureRequestPeopleBlocks(layout, p);
+            layout = tightenAssetChrome(layout);
             layout = ensureSlaBlockElement(layout, p);
         }
         var hasComments = !!(layout && pageHasVisibleHost(layout, 'request', 'requestComments'));
@@ -2465,13 +2676,7 @@
         var bodyText = summary
             || 'Не открывается корпоративный портал. При входе появляется ошибка 500. '
             + 'Нужна диагностика на стороне сервера приложений.';
-        var attachHtml = showAttachments
-            ? ('<div class="cp-detail-attachments">'
-                + '<span class="cp-detail-attach-label">Вложения: 1 файл</span>'
-                + '<a class="cp-detail-attach-link" href="#">'
-                +   '<span class="cp-detail-attach-ico" aria-hidden="true">📎</span> Ошибка_500.png</a>'
-                + '</div>')
-            : '';
+        var attachHtml = showAttachments ? sampleFileCardsHtml() : '';
         function metaRows(includeAssignee) {
             return '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
                 +   '<div class="cp-attr-value"><span class="pf-preview-pill">Открыто</span></div></div>'
@@ -2594,6 +2799,49 @@
             + '</div>';
     }
 
+    function sampleFileCardsHtml() {
+        return '<div class="cp-detail-attachments"><span class="cp-detail-attach-label">Вложения: 2 файла</span>'
+            + '<div class="cp-file-list">'
+            + '<a class="cp-file-card" href="#"><span class="cp-file-mark" data-kind="image">PNG</span>'
+            + '<span class="cp-file-copy"><strong>Ошибка_500.png</strong><em>PNG · 240 КБ</em></span></a>'
+            + '<a class="cp-file-card" href="#"><span class="cp-file-mark" data-kind="pdf">PDF</span>'
+            + '<span class="cp-file-copy"><strong>Инструкция.pdf</strong><em>PDF · 1.2 МБ</em></span></a>'
+            + '</div></div>';
+    }
+
+    function sampleAssetPreviewHtml(layout, title) {
+        var mode = String(layout || 'fold');
+        if (mode === 'auto' || mode === '') {
+            mode = 'fold';
+        }
+        var icon = '<div class="asset-tree-portal-mine-icon" aria-hidden="true">Н</div>';
+        var name = '<div class="asset-tree-picker-preview-title"><strong>Ноутбук ThinkPad</strong>'
+            + ' <span class="asset-tree-picker-preview-key">IT-1042</span></div>';
+        var card;
+        if (mode === 'row') {
+            card = '<div class="asset-tree-picker-preview is-row"><div class="asset-tree-picker-preview-card">'
+                + icon + '<div class="asset-tree-picker-preview-copy">' + name
+                + '<p class="asset-tree-picker-preview-sub">Офис · В работе</p></div></div></div>';
+        } else if (mode === 'side') {
+            card = '<div class="asset-tree-picker-preview is-side"><div class="asset-tree-picker-preview-card">'
+                + icon + '<div class="asset-tree-picker-preview-copy">' + name
+                + '<p class="asset-tree-picker-preview-sub">Офис</p></div></div></div>';
+        } else if (mode === 'horizontal' || mode === 'tile') {
+            card = '<div class="asset-tree-picker-preview is-' + mode + '"><div class="asset-tree-picker-preview-card">'
+                + icon + '<div class="asset-tree-picker-preview-copy">' + name
+                + '<p class="asset-tree-picker-preview-sub">Офис</p></div></div></div>';
+        } else {
+            card = '<div class="asset-tree-picker-preview is-fold is-collapsed"><div class="asset-tree-picker-preview-card">'
+                + '<div class="asset-tree-picker-preview-fold-head">' + icon
+                + '<div class="asset-tree-picker-preview-fold-copy">' + name
+                + '<div class="asset-tree-picker-preview-sub">Офис</div></div>'
+                + '<span class="asset-tree-picker-preview-fold-toggle">Подробнее</span></div></div></div>';
+        }
+        return '<div class="cp-ah-request">'
+            + (title ? '<div class="cp-ah-request-head">' + esc(title) + '</div>' : '')
+            + '<div class="cp-ah-request-grid">' + card + '</div></div>';
+    }
+
     function sampleRequestPartHtml(type, props, ctx) {
         props = props || {};
         ctx = ctx || {};
@@ -2625,8 +2873,7 @@
         }
         if (type === 'reqAttachments') {
             return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
-                + '<div class="cp-detail-attachments"><span class="cp-detail-attach-label">Вложения: 1 файл</span>'
-                + '<a class="cp-detail-attach-link" href="#"><span class="cp-detail-attach-ico">📎</span> Ошибка_500.png</a></div>';
+                + sampleFileCardsHtml();
         }
         if (type === 'reqFields') {
             return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
@@ -2663,14 +2910,7 @@
                 + '</div>';
         }
         if (type === 'reqAssets') {
-            return '<div class="cp-ah-request"><div class="cp-ah-request-head">'
-                + esc(title || 'Актив') + '</div>'
-                + '<div class="asset-tree-picker-preview is-fold is-collapsed">'
-                + '<div class="asset-tree-picker-preview-card">'
-                + '<div class="asset-tree-picker-preview-fold-head">'
-                + '<strong>Ноутбук ThinkPad</strong>'
-                + ' <span class="asset-tree-picker-preview-key">IT-1042</span>'
-                + '</div></div></div></div>';
+            return sampleAssetPreviewHtml(props.assetLayout, title);
         }
         if (type === 'reqCommentInput') {
             return '<textarea rows="3" disabled placeholder="'
@@ -2847,14 +3087,18 @@
                     props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'rq-sla', type: 'slaBlock', x: x, y: 220, w: W, h: 120, z: 45, locked: false, hidden: false, name: 'SLA',
                     props: { title: 'SLA', background: 'transparent', borderRadius: 12, padding: 0, autoHeight: true } },
-                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 280, z: 50, locked: false, hidden: false, name: 'Детали заявки',
+                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: 270, h: 220, z: 50, locked: false, hidden: false, name: 'Детали заявки',
                     props: {
                         background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
-                        detailsLayout: 'columns', showAssignee: true, showPeople: true,
+                        detailsLayout: 'stack', showAssignee: false, showPeople: false,
                         showAttachments: true, showMeta: true
                     } },
-                { id: 'rq-assets', type: 'reqAssets', x: x, y: 652, w: W, h: 140, z: 56, locked: false, hidden: false, name: 'Активы',
-                    props: { text: 'Активы', background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } },
+                { id: 'rq-assignee', type: 'reqAssignee', x: x + 282, y: 356, w: 170, h: 220, z: 52, locked: false, hidden: false, name: 'Исполнитель',
+                    props: { text: 'Исполнитель', background: '#ffffff', borderRadius: 18, padding: 12, autoHeight: true, showEmail: true } },
+                { id: 'rq-participants', type: 'reqParticipants', x: x + 464, y: 356, w: 176, h: 220, z: 53, locked: false, hidden: false, name: 'Участники',
+                    props: { text: 'Участники', placeholder: 'Добавить участника', background: '#ffffff', borderRadius: 18, padding: 12, autoHeight: true } },
+                { id: 'rq-assets', type: 'reqAssets', x: x, y: 592, w: W, h: 88, z: 56, locked: false, hidden: false, name: 'Активы',
+                    props: { text: 'Активы', assetLayout: 'fold', background: '#ffffff', borderRadius: 18, padding: 6, autoHeight: true } },
                 { id: 'rq-comment-list', type: 'reqCommentList', x: x, y: 808, w: W, h: 220, z: 60, locked: false, hidden: false, name: 'Комментарий',
                     props: { text: 'Комментарий', background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } },
                 { id: 'rq-comment-compose', type: 'reqCommentCompose', x: x, y: 1044, w: W, h: 180, z: 61, locked: false, hidden: false,
@@ -3829,6 +4073,8 @@
         ensureRequestBodyElement: ensureRequestBodyElement,
         ensureRequestCommentsElement: ensureRequestCommentsElement,
         ensureRequestRegionBlocks: ensureRequestRegionBlocks,
+        ensureRequestPeopleBlocks: ensureRequestPeopleBlocks,
+        tightenAssetChrome: tightenAssetChrome,
         ensureCreateFormElement: ensureCreateFormElement,
         pageHasReqControls: pageHasReqControls,
         pageHasHomeSearch: pageHasHomeSearch,
