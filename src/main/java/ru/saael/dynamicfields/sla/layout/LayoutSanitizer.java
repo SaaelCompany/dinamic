@@ -16,7 +16,7 @@ public final class LayoutSanitizer {
 
     public static final List<String> VARIANTS = Collections.unmodifiableList(Arrays.asList(
             "compact", "badges", "progress", "cards", "timeline", "status-strip",
-            "plain", "portal", "when", "facts", "clock", "traffic"));
+            "plain", "portal", "banner", "when", "facts", "clock", "traffic"));
 
     /** Placement on the custom portal (stock JSM zones are mapped in {@link #legacyZone}). */
     public static final List<String> ZONES = Collections.unmodifiableList(Arrays.asList(

@@ -32,9 +32,9 @@ public class LayoutSanitizerTest {
         assertEquals(1, result.layout.blocks.size());
         PortalSlaLayout.Block block = result.layout.blocks.get(0);
         assertEquals("portal", block.variant);
-        assertEquals("after-details", block.zone);
+        assertEquals("in-details", block.zone);
         assertEquals("brand", block.theme);
-        assertTrue(block.showInList.booleanValue());
+        assertFalse(block.showInList.booleanValue());
         assertEquals("SLA", block.title);
         assertTrue(block.showName.booleanValue());
         assertFalse(block.showStatus.booleanValue());
@@ -42,7 +42,7 @@ public class LayoutSanitizerTest {
         assertTrue(block.showBreachTime.booleanValue());
         assertEquals("remaining", block.timeMode);
         assertEquals("precise", block.timeStyle);
-        assertEquals("customer-visible", block.metricMode);
+        assertEquals("all", block.metricMode);
     }
 
     @Test
@@ -64,7 +64,7 @@ public class LayoutSanitizerTest {
         assertTrue(result.errors.contains("bad-variant:0"));
         assertTrue(result.errors.contains("bad-theme:0"));
         assertTrue(result.errors.contains("bad-metric-id:0"));
-        assertEquals("after-details", result.layout.blocks.get(0).zone);
+        assertEquals("in-details", result.layout.blocks.get(0).zone);
         assertEquals("", result.layout.blocks.get(0).customSelector);
         assertEquals("brand", result.layout.blocks.get(0).theme);
         assertEquals("scriptalert(1)/scriptSLA", result.layout.blocks.get(0).title);
