@@ -3516,16 +3516,114 @@
     }
 
     /**
-     * When a heading/text grows (long project title), push overlapping layers down
-     * so content does not stack on top of the next block.
+     * Live portal only. Auto-height blocks (details, assets, comments, lists)
+     * grow past the height saved in the designer and cover whatever sits below.
+     * Push a block down only when a block stacked above it actually grew into it.
+     * Side-by-side controls stay put, and blocks the user placed on top of each
+     * other on purpose are not unpacked. The designer canvas is never moved.
      */
     function reflowFreeformLayers(board) {
         if (!board || !board.querySelectorAll) {
             return;
         }
-        // Layers keep the coordinates from the designer. Pushing a neighbour
-        // down cascades through the table and drops controls to the bottom.
-        return;
+        if (board.closest && board.closest('#pd-canvas')) {
+            return;
+        }
+        var nodes = board.querySelectorAll('.pf-layer');
+        var items = [];
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            var type = node.getAttribute('data-el-type') || '';
+            if (isChromeType(type)) {
+                continue;
+            }
+            if (node.getAttribute('data-sla-empty') === '1') {
+                continue;
+            }
+            var style = window.getComputedStyle ? window.getComputedStyle(node) : null;
+            if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+                continue;
+            }
+            if (!node.getAttribute('data-pf-design-top')) {
+                var designTop0 = parseFloat(node.style.top);
+                var designLeft0 = parseFloat(node.style.left);
+                var designH0 = parseFloat(node.style.minHeight);
+                if (!(designH0 > 0)) {
+                    designH0 = parseFloat(node.style.height);
+                }
+                if (!(designH0 > 0)) {
+                    designH0 = node.offsetHeight || 0;
+                }
+                node.setAttribute('data-pf-design-top', isNaN(designTop0) ? '0' : String(designTop0));
+                node.setAttribute('data-pf-design-left', isNaN(designLeft0) ? '0' : String(designLeft0));
+                node.setAttribute('data-pf-design-h', String(designH0));
+            }
+            var designTop = parseFloat(node.getAttribute('data-pf-design-top'));
+            var designLeft = parseFloat(node.getAttribute('data-pf-design-left'));
+            var designH = parseFloat(node.getAttribute('data-pf-design-h'));
+            if (isNaN(designTop)) {
+                designTop = 0;
+            }
+            if (isNaN(designLeft)) {
+                designLeft = 0;
+            }
+            if (!(designH > 0)) {
+                designH = node.offsetHeight || 0;
+            }
+            var height = node.offsetHeight || 0;
+            var width = node.offsetWidth || 0;
+            if (height <= 0 || width <= 0) {
+                continue;
+            }
+            items.push({
+                node: node,
+                designTop: designTop,
+                designLeft: designLeft,
+                designH: designH,
+                height: height,
+                width: width,
+                shift: 0
+            });
+        }
+        items.sort(function (a, b) {
+            return a.designTop - b.designTop || a.designLeft - b.designLeft;
+        });
+        var j;
+        for (i = 0; i < items.length; i++) {
+            var cur = items[i];
+            var shift = 0;
+            for (j = 0; j < i; j++) {
+                var prev = items[j];
+                var overlapW = Math.min(cur.designLeft + cur.width, prev.designLeft + prev.width)
+                    - Math.max(cur.designLeft, prev.designLeft);
+                if (overlapW <= 8) {
+                    continue;
+                }
+                // Designed side by side, or placed on top of each other on purpose.
+                if (cur.designTop < prev.designTop + prev.designH - 2) {
+                    continue;
+                }
+                var gap = cur.designTop - (prev.designTop + prev.designH);
+                if (gap < 0) {
+                    gap = 0;
+                }
+                var prevBottom = prev.designTop + prev.shift + prev.height;
+                var needed = prevBottom + gap - cur.designTop;
+                if (needed > shift) {
+                    shift = needed;
+                }
+            }
+            if (shift < 2) {
+                shift = 0;
+            }
+            cur.shift = shift;
+            var nextTop = cur.designTop + shift;
+            var painted = parseFloat(cur.node.style.top);
+            if (isNaN(painted) || Math.abs(painted - nextTop) > 0.5) {
+                cur.node.style.top = nextTop + 'px';
+            }
+        }
     }
 
     /** Grow white board so every page's content stays inside the card. */
