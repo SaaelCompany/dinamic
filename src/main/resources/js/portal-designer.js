@@ -2736,15 +2736,35 @@
         }
 
         function slaPreviewHtml(model, block) {
-            if (!window.PortalSlaRender || !model) {
-                return '';
+            var sample = window.PortalForm && window.PortalForm.sampleSlaPreviewHtml
+                ? window.PortalForm.sampleSlaPreviewHtml(block, block && block.theme)
+                : '';
+            if (!window.PortalSlaRender || !model || model.enabled === false
+                    || !model.metrics || !model.metrics.length) {
+                return sample;
             }
+            var previewBlock = {};
+            var key;
+            var src = block || {};
+            for (key in src) {
+                if (Object.prototype.hasOwnProperty.call(src, key)) {
+                    previewBlock[key] = src[key];
+                }
+            }
+            previewBlock.variant = previewBlock.variant || 'banner';
+            previewBlock.zone = previewBlock.zone || 'in-details';
+            previewBlock.hideWhenEmpty = false;
+            previewBlock.collapsed = false;
+            previewBlock.metricMode = 'all';
+            previewBlock.metricIds = [];
             var holder = document.createElement('div');
-            var painted = window.PortalSlaRender.render(holder, block || { variant: 'banner', zone: 'in-details' }, model, {
-                embed: true
+            var painted = window.PortalSlaRender.render(holder, previewBlock, model, {
+                editor: true,
+                embed: true,
+                hideEmbedLabel: true
             });
-            if (!painted) {
-                return '<p class="cp-empty">У этой заявки нет SLA.</p>';
+            if (!painted || !holder.querySelector || !holder.querySelector('.psla-block')) {
+                return sample;
             }
             return holder.innerHTML;
         }
@@ -3072,7 +3092,7 @@
                     return window.PortalForm.renderRequest({
                         portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
                         issueKey: previewKey, summary: 'Загрузка заявки…',
-                        previewSla: false,
+                        previewSla: true,
                         previewComments: false,
                         previewDetails: false,
                         detailsHtml: '<p class="cp-empty">Загрузка заявки ' + esc(previewKey) + '…</p>',

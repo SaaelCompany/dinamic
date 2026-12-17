@@ -1580,6 +1580,26 @@
             }
         }
         var hasContent = !!host.firstChild;
+        if (!hasContent && model.metrics && model.metrics.length && blocks.length) {
+            var fallback = cloneSlaBlock(blocks[0], {
+                collapsed: false,
+                hideWhenEmpty: false,
+                metricMode: 'all',
+                metricIds: []
+            });
+            var retry = document.createElement('div');
+            if (window.PortalSlaRender.render(retry, fallback, model, {
+                editor: false,
+                dense: !!dense,
+                embed: !dense,
+                hideEmbedLabel: host.getAttribute('data-cp-sla-slot') === 'canvas'
+            })) {
+                while (retry.firstChild) {
+                    host.appendChild(retry.firstChild);
+                }
+            }
+            hasContent = !!host.firstChild;
+        }
         host.style.display = hasContent ? '' : 'none';
         syncSlaFreeformLayer(host, hasContent);
     }
