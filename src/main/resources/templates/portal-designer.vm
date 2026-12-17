@@ -11,13 +11,7 @@
         /* Compact atl.admin chrome so the designer fits one viewport */
         #content > .aui-page-panel { margin-top: 0; }
         .pd-designer-page .aui-page-header {
-            margin: 0 0 4px;
-            padding-top: 4px;
-            padding-bottom: 4px;
-        }
-        .pd-designer-page .aui-page-header h1 {
-            font-size: 16px;
-            margin: 0;
+            display: none;
         }
         .pd-designer-page .aui-page-panel-content {
             padding-top: 4px;

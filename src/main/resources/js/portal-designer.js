@@ -116,7 +116,42 @@
             var el = document.getElementById('pd-status');
             if (el) {
                 el.textContent = text || '';
+                el.hidden = !text;
             }
+        }
+
+        function closeDesignerMenus() {
+            var nodes = root.querySelectorAll('.pd-more-menu, .pd-add-menu');
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                nodes[i].hidden = true;
+            }
+        }
+
+        function toggleDesignerMenu(id) {
+            var menu = document.getElementById(id);
+            if (!menu) {
+                return;
+            }
+            var open = !!menu.hidden;
+            closeDesignerMenus();
+            menu.hidden = !open;
+        }
+
+        function layerIcon(name) {
+            var paths = {
+                eye: '<path fill="currentColor" d="M8 3.2C4.7 3.2 2 5.3.8 8 2 10.7 4.7 12.8 8 12.8S14 10.7 15.2 8C14 5.3 11.3 3.2 8 3.2zm0 7.8A3 3 0 1 1 8 5a3 3 0 0 1 0 6z"/>',
+                eyeOff: '<path fill="currentColor" d="M2.1 1.4l.8-.8 12.5 12.5-.8.8-2.2-2.2A9 9 0 0 1 8 13.2C4.7 13.2 2 11.1.8 8.4c.6-1.2 1.6-2.3 2.8-3.2L2.1 1.4zM8 5.2c.4 0 .8.1 1.1.2L6.4 8.1A2.2 2.2 0 0 1 8 5.2zM4.2 6.1l1.3 1.3a2.8 2.8 0 0 0 3.9 3.9l1.1 1.1A8 8 0 0 1 2 8.2c.5-.9 1.2-1.7 2.2-2.1zM8 3.2c1.3 0 2.5.3 3.6.9l-1.2 1.2A2.8 2.8 0 0 0 6.3 9.4L5 10.7A8.2 8.2 0 0 1 .8 8.4C2 5.3 4.7 3.2 8 3.2z"/>',
+                lock: '<path fill="currentColor" d="M4.8 7V5.1a3.2 3.2 0 0 1 6.4 0V7H12v6.2H4V7h.8zm1.3 0h3.8V5.1a1.9 1.9 0 0 0-3.8 0V7z"/>',
+                unlock: '<path fill="currentColor" d="M5.2 7V5.1a3.2 3.2 0 0 1 5.5-2.2l-1.1 1.1a1.9 1.9 0 0 0-3.1 1.1V7H12v6.2H4V7h1.2z"/>',
+                up: '<path fill="currentColor" d="M8 4.2l4.4 4.5-1.2 1.1L8 6.6 4.8 9.8 3.6 8.7 8 4.2z"/>',
+                down: '<path fill="currentColor" d="M8 11.8L3.6 7.3l1.2-1.1L8 9.4l3.2-3.2 1.2 1.1L8 11.8z"/>',
+                close: '<path fill="currentColor" d="M4.2 3.1L8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2l1.1-1.1z"/>',
+                undo: '<path fill="currentColor" d="M6.2 4.2L3.4 7l2.8 2.8V7.8h3.4a2.6 2.6 0 0 1 0 5.2H6.2V14h3.4a3.8 3.8 0 0 0 0-7.6H6.2V4.2z"/>',
+                redo: '<path fill="currentColor" d="M9.8 4.2V6.4h-3.4a3.8 3.8 0 0 0 0 7.6h3.4v-1.2H6.4a2.6 2.6 0 0 1 0-5.2h3.4v2.2L12.6 7 9.8 4.2z"/>'
+            };
+            return '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
+                + (paths[name] || '') + '</svg>';
         }
 
         function getJson(url, ok, fail) {
@@ -494,8 +529,7 @@
             }
             var previewBtn = document.getElementById('pd-preview');
             if (previewBtn) {
-                previewBtn.className = 'aui-button aui-button-compact'
-                    + (previewMode ? ' aui-button-primary' : ' aui-button-subtle');
+                previewBtn.className = 'pd-btn' + (previewMode ? ' pd-btn-primary' : '');
                 previewBtn.textContent = previewMode ? 'Редактор' : 'Превью';
             }
             if (root.firstChild) {
@@ -522,24 +556,33 @@
             root.innerHTML = ''
                 + '<div class="pd-form-app pd-viz">'
                 +   '<header class="pd-form-top">'
-                +     '<div>'
+                +     '<div class="pd-brand-lockup">'
                 +       '<strong>Конструктор портала</strong>'
-                +       '<div class="pd-form-hint">Слева — слои. Справа — свойства: вкладка «Портал» (тема, холст, SLA) '
-                +         'или «Блок» (выбранный элемент). Ctrl+Z / Ctrl+Y — отмена. «Превью» — без рамок.</div>'
+                +       '<span id="pd-status" class="pd-form-status" hidden></span>'
                 +     '</div>'
-                +     '<div class="pd-form-actions aui-buttons">'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle pd-btn-icon" id="pd-undo" title="Отменить (Ctrl+Z)" disabled>↩</button>'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle pd-btn-icon" id="pd-redo" title="Повторить (Ctrl+Y)" disabled>↪</button>'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-preview" title="Живое превью страницы">Превью</button>'
-                +       '<a class="aui-button aui-button-compact aui-button-subtle" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Портал</a>'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-export" title="Скачать JSON макета">Экспорт</button>'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-import" title="Загрузить JSON макета">Импорт</button>'
-                +       '<input type="file" id="pd-import-file" accept="application/json,.json" style="display:none"/>'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="pd-reset" title="Вернуть макет по умолчанию">Сброс</button>'
-                +       '<button type="button" class="aui-button aui-button-compact aui-button-primary" id="pd-save">Сохранить</button>'
+                +     '<div class="pd-form-actions">'
+                +       '<div class="pd-action-group">'
+                +         '<button type="button" class="pd-btn pd-btn-icon" id="pd-undo" title="Отменить (Ctrl+Z)" disabled>'
+                +           layerIcon('undo') + '</button>'
+                +         '<button type="button" class="pd-btn pd-btn-icon" id="pd-redo" title="Повторить (Ctrl+Y)" disabled>'
+                +           layerIcon('redo') + '</button>'
+                +       '</div>'
+                +       '<div class="pd-action-group">'
+                +         '<button type="button" class="pd-btn" id="pd-preview" title="Живое превью страницы">Превью</button>'
+                +         '<a class="pd-btn" href="' + esc(portalPath) + '" target="_blank" rel="noopener">Портал</a>'
+                +       '</div>'
+                +       '<div class="pd-more">'
+                +         '<button type="button" class="pd-btn" id="pd-more">Ещё<span class="pd-caret"></span></button>'
+                +         '<div class="pd-more-menu" id="pd-more-menu" hidden>'
+                +           '<button type="button" class="pd-menu-item" id="pd-export">Скачать макет</button>'
+                +           '<button type="button" class="pd-menu-item" id="pd-import">Загрузить макет</button>'
+                +           '<button type="button" class="pd-menu-item pd-menu-danger" id="pd-reset">Вернуть по умолчанию</button>'
+                +         '</div>'
+                +       '</div>'
+                +       '<input type="file" id="pd-import-file" accept="application/json,.json" hidden/>'
+                +       '<button type="button" class="pd-btn pd-btn-primary" id="pd-save">Сохранить</button>'
                 +     '</div>'
                 +   '</header>'
-                +   '<div id="pd-status" class="pd-form-status"></div>'
                 +   '<div class="pd-chrome-bar">'
                 +     '<div class="pd-preview-tabs" id="pd-tabs"></div>'
                 +     '<div class="pd-tools" id="pd-tools"></div>'
@@ -558,6 +601,13 @@
             renderCanvas();
             renderInspector();
             document.getElementById('pd-save').addEventListener('click', saveAll);
+            document.getElementById('pd-more').addEventListener('click', function (evt) {
+                evt.stopPropagation();
+                toggleDesignerMenu('pd-more-menu');
+            });
+            document.addEventListener('click', function () {
+                closeDesignerMenus();
+            });
             document.getElementById('pd-export').addEventListener('click', exportLayoutFile);
             document.getElementById('pd-import').addEventListener('click', function () {
                 document.getElementById('pd-import-file').click();
@@ -773,33 +823,55 @@
                 host.innerHTML = '<div class="pd-preview-banner">Живое превью · Esc или «Редактор» — назад к правкам</div>';
                 return;
             }
-            var tools = [
-                { t: 'heading', label: 'Заголовок' },
-                { t: 'text', label: 'Текст' },
-                { t: 'image', label: 'Картинка' },
-                { t: 'button', label: 'Кнопка' },
-                { t: 'navButton', label: 'Кнопка меню' },
-                { t: 'panel', label: 'Панель / подложка' },
-                { t: 'brand', label: 'Бренд' },
-                { t: 'homeSearch', label: 'Поиск проектов' },
-                { t: 'reqFilterStatus', label: 'Фильтр статуса' },
-                { t: 'reqFilterScope', label: 'Фильтр автора' },
-                { t: 'reqFilterType', label: 'Фильтр типа' },
-                { t: 'reqSearch', label: 'Поиск заявок' },
-                { t: 'slaBlock', label: 'Блок SLA' },
-                { t: 'requestBody', label: 'Описание заявки' },
-                { t: 'requestComments', label: 'Комментарии' }
+            var groups = [
+                { label: 'Текст', items: [
+                    ['heading', 'Заголовок'],
+                    ['text', 'Текст'],
+                    ['image', 'Картинка']
+                ] },
+                { label: 'Кнопки и шапка', items: [
+                    ['button', 'Кнопка'],
+                    ['navButton', 'Кнопка меню'],
+                    ['panel', 'Панель'],
+                    ['brand', 'Бренд'],
+                    ['homeSearch', 'Поиск проектов']
+                ] },
+                { label: 'Список заявок', items: [
+                    ['reqFilterStatus', 'Фильтр статуса'],
+                    ['reqFilterScope', 'Фильтр автора'],
+                    ['reqFilterType', 'Фильтр типа'],
+                    ['reqSearch', 'Поиск заявок']
+                ] },
+                { label: 'Карточка заявки', items: [
+                    ['slaBlock', 'Блок SLA'],
+                    ['requestBody', 'Описание заявки'],
+                    ['requestComments', 'Комментарии']
+                ] }
             ];
-            var html = '';
+            var html = '<div class="pd-add">'
+                + '<button type="button" class="pd-tool" id="pd-add-toggle">'
+                + '<span class="pd-tool-plus">+</span>Добавить блок<span class="pd-caret"></span></button>'
+                + '<div class="pd-add-menu" id="pd-add-menu" hidden>';
+            var g;
             var i;
-            html = '<div class="pd-tools-label">Добавить</div><div class="pd-tools-row">';
-            for (i = 0; i < tools.length; i++) {
-                html += '<button type="button" class="pd-tool" data-add="'
-                    + esc(tools[i].t) + '"><span class="pd-tool-plus">+</span>'
-                    + esc(tools[i].label) + '</button>';
+            for (g = 0; g < groups.length; g++) {
+                html += '<div class="pd-add-sec">' + esc(groups[g].label) + '</div>';
+                for (i = 0; i < groups[g].items.length; i++) {
+                    html += '<button type="button" class="pd-add-item" data-add="'
+                        + esc(groups[g].items[i][0]) + '">'
+                        + esc(groups[g].items[i][1]) + '</button>';
+                }
             }
-            host.innerHTML = html + '</div>';
+            host.innerHTML = html + '</div></div>'
+                + '<p class="pd-tools-note">Блок двигается и меняет размер прямо на холсте.</p>';
             host.onclick = function (evt) {
+                var toggle = evt.target.closest ? evt.target.closest('#pd-add-toggle') : null;
+                if (toggle) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    toggleDesignerMenu('pd-add-menu');
+                    return;
+                }
                 var btn = evt.target.closest ? evt.target.closest('[data-add]') : null;
                 if (!btn) {
                     return;
@@ -1013,8 +1085,9 @@
         function colorField(label, id, value, fallback) {
             var hex = colorOr(value, fallback || '#ffffff');
             return field(label,
-                '<div class="pd-inline-color">'
-                +   '<input class="pd-input" type="color" id="' + esc(id) + '-swatch" value="' + esc(hex) + '"/>'
+                '<div class="pd-color">'
+                +   '<input class="pd-color-swatch" type="color" id="' + esc(id) + '-swatch" value="' + esc(hex) + '"/>'
+                +   '<span class="pd-color-hex" data-hex-for="' + esc(id) + '">' + esc(String(hex).toUpperCase()) + '</span>'
                 +   '<input type="hidden" id="' + esc(id) + '" value="' + esc(value || hex) + '"/>'
                 + '</div>');
         }
@@ -1073,7 +1146,9 @@
                     sw.addEventListener('input', function () {
                         var id = sw.id.replace(/-swatch$/, '');
                         var input = document.getElementById(id);
+                        var hexLabel = host.querySelector('[data-hex-for="' + id + '"]');
                         if (input) input.value = sw.value;
+                        if (hexLabel) hexLabel.textContent = String(sw.value || '').toUpperCase();
                         if (onChange) onChange();
                     });
                 })(swatches[si]);
@@ -1355,27 +1430,30 @@
                     + '<span class="pd-layer-ops">'
                     +   '<button type="button" class="pd-layer-op" data-layer-vis="'
                     +     esc(row.id) + '" title="' + (row.hidden ? 'Показать' : 'Скрыть') + '">'
-                    +     (row.hidden ? '○' : '●') + '</button>'
+                    +     layerIcon(row.hidden ? 'eyeOff' : 'eye') + '</button>'
                     +   '<button type="button" class="pd-layer-op' + (row.locked ? ' is-on' : '')
                     +     '" data-layer-lock="' + esc(row.id)
                     +     '" title="' + (row.locked ? 'Разблокировать' : 'Заблокировать') + '">'
-                    +     (row.locked ? '▣' : '□') + '</button>'
+                    +     layerIcon(row.locked ? 'lock' : 'unlock') + '</button>'
                     +   '<button type="button" class="pd-layer-op" data-layer-z="1" data-layer-id="'
-                    +     esc(row.id) + '" title="Выше (z+)"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
+                    +     esc(row.id) + '" title="Выше"' + (i === 0 ? ' disabled' : '') + '>'
+                    +     layerIcon('up') + '</button>'
                     +   '<button type="button" class="pd-layer-op" data-layer-z="-1" data-layer-id="'
-                    +     esc(row.id) + '" title="Ниже (z−)"'
-                    +     (i === els.length - 1 ? ' disabled' : '') + '>↓</button>'
+                    +     esc(row.id) + '" title="Ниже"'
+                    +     (i === els.length - 1 ? ' disabled' : '') + '>'
+                    +     layerIcon('down') + '</button>'
                     +   '<button type="button" class="pd-layer-del" data-del="'
-                    +     esc(row.id) + '" title="Удалить">×</button>'
+                    +     esc(row.id) + '" title="Удалить">' + layerIcon('close') + '</button>'
                     + '</span>'
                     + '</div>';
             }
             host.innerHTML = ''
-                + '<div class="pd-side-head">Слои <span class="pd-side-sub">сверху = выше по Z</span></div>'
+                + '<div class="pd-side-head">Слои <span class="pd-side-sub">верхний перекрывает</span></div>'
                 + '<div class="pd-side-body">'
                 +   '<div class="pd-layer-list">' + (layers || '<p class="pd-hint">Нет блоков</p>') + '</div>'
-                +   '<button type="button" class="aui-button aui-button-compact" id="pf-refresh-jsm" style="width:100%;margin-top:0.55rem">'
-                +     'Обновить JSM</button>'
+                + '</div>'
+                + '<div class="pd-side-foot">'
+                +   '<button type="button" class="pd-btn" id="pf-refresh-jsm">Обновить данные JSM</button>'
                 + '</div>';
             host.onclick = function (evt) {
                 var vis = evt.target.closest ? evt.target.closest('[data-layer-vis]') : null;
@@ -1412,7 +1490,9 @@
                 selectElement(btn.getAttribute('data-select'));
             };
             var refresh = document.getElementById('pf-refresh-jsm');
-            if (refresh) refresh.addEventListener('click', loadJsmData);
+            if (refresh) {
+                refresh.onclick = loadJsmData;
+            }
         }
 
         function defaultSlaBlock() {
@@ -2204,6 +2284,14 @@
                 var typing = tag === 'input' || tag === 'textarea' || tag === 'select'
                     || (evt.target && evt.target.isContentEditable);
                 var mod = evt.metaKey || evt.ctrlKey;
+                if (key === 'Escape') {
+                    var openMenu = root.querySelector('.pd-more-menu:not([hidden]), .pd-add-menu:not([hidden])');
+                    if (openMenu) {
+                        evt.preventDefault();
+                        closeDesignerMenus();
+                        return;
+                    }
+                }
                 if (key === 'Escape' && previewMode) {
                     evt.preventDefault();
                     togglePreviewMode();
@@ -3019,14 +3107,18 @@
                 +   acc('look', 'Внешний вид', inspOpen, fillBody)
                 + '</div>'
                 + '<div class="pd-insp-actions">'
-                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-front">Наверх</button>'
-                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-z-up">Выше</button>'
-                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-z-down">Ниже</button>'
-                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-lock">'
-                +     (el.locked ? 'Разблок.' : 'Блок.') + '</button>'
-                +   '<button type="button" class="aui-button aui-button-compact aui-button-subtle" id="el-hide">'
-                +     (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
-                +   '<button type="button" class="aui-button aui-button-compact pd-btn-danger" id="el-del">Удалить</button>'
+                +   '<div class="pd-insp-row">'
+                +     '<button type="button" class="pd-btn" id="el-front">Наверх</button>'
+                +     '<button type="button" class="pd-btn" id="el-z-up">Выше</button>'
+                +     '<button type="button" class="pd-btn" id="el-z-down">Ниже</button>'
+                +   '</div>'
+                +   '<div class="pd-insp-row">'
+                +     '<button type="button" class="pd-btn" id="el-lock">'
+                +       (el.locked ? 'Разблокировать' : 'Заблокировать') + '</button>'
+                +     '<button type="button" class="pd-btn" id="el-hide">'
+                +       (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
+                +   '</div>'
+                +   '<button type="button" class="pd-btn pd-btn-danger" id="el-del">Удалить блок</button>'
                 + '</div>';
 
             host.onclick = function (evt) {
