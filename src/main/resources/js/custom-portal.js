@@ -2239,6 +2239,15 @@
             soft.classList.add('is-on');
             return;
         }
+        // Layout is not on screen yet. Do not paint the legacy header
+        // («Порталы» / простая шапка) while the designed portal is still loading.
+        if (!layoutDoc || isHtmlPortal()) {
+            document.body.classList.add('pf-body', 'cp-simple');
+            document.body.classList.remove('cp-artboard');
+            render('<div class="pf-stage"><p class="pf-boot-note">'
+                + escapeHtml(message || 'Загрузка…') + '</p></div>');
+            return;
+        }
         render(shell('<div class="cp-loading">' + escapeHtml(message || 'Загрузка…') + '</div>', {
             nav: navKeyForRoute(state.route && state.route.name)
         }));

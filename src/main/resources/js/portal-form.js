@@ -3315,11 +3315,9 @@
         if (!board || !board.querySelectorAll) {
             return;
         }
-        // Designer canvas is free placement. Pushing neighbours on every move
-        // makes the whole page jump and reshuffle under the cursor.
-        if (board.closest && board.closest('#pd-canvas')) {
-            return;
-        }
+        // Layers keep the coordinates from the designer. Pushing a neighbour
+        // down cascades through the table and drops controls to the bottom.
+        return;
         var nodes = board.querySelectorAll('.pf-layer');
         var items = [];
         var i;

@@ -11,6 +11,13 @@ html {
     color: #0f172a;
 }
 
+.pf-boot-note {
+    margin: 0;
+    padding: 1.5rem 1.25rem;
+    color: #44546f;
+    font-size: 14px;
+}
+
 .pf-stage {
     min-height: 100vh;
     display: flex;
