@@ -1435,9 +1435,9 @@ html {
     box-sizing: border-box;
     min-height: 5.5rem;
     padding: 0.85rem 1rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-    background: #fff;
+    border: 2px solid var(--pf-input-border, #e2e8f0);
+    border-radius: var(--pf-input-radius, 14px);
+    background: var(--pf-input-bg, #fff);
     font: inherit;
     color: #172b4d;
     resize: vertical;

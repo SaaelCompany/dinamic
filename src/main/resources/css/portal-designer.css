@@ -1247,6 +1247,27 @@
     color: var(--pd-muted);
 }
 
+#pd-canvas .pf-layer textarea,
+#pd-canvas .pf-layer input,
+#pd-canvas .pf-layer button,
+#pd-canvas .pf-layer select,
+#pd-canvas .pf-layer a,
+#pd-canvas .pf-layer label {
+    pointer-events: none;
+}
+
+#pd-canvas .pf-layer [data-editing="1"],
+#pd-canvas .pf-layer [data-pd-edit],
+#pd-canvas .pf-layer [data-psla-copy] {
+    pointer-events: auto;
+}
+
+#pd-canvas .pf-layer :disabled {
+    opacity: 1;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+}
+
 .pd-selectable {
     outline: 1px dashed transparent;
     cursor: move;

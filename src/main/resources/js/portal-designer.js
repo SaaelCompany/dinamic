@@ -50,10 +50,6 @@
         var types = [];
         var typeGroups = [];
         var requests = [];
-        var previewIssueKey = '';
-        var previewBundle = null;
-        var previewLoadingKey = '';
-        var previewLoadSeq = 0;
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
         var dragMoved = false;
@@ -663,7 +659,6 @@
                 layout: plain,
                 page: pageId,
                 deskId: deskId ? String(deskId) : '',
-                issueKey: selectedPreviewKey(),
                 forcePage: !!forcePage
             }, window.location.origin || '*');
         }
@@ -997,7 +992,6 @@
                 +     esc(Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100)) + '"/>'
                 +   '<span>%</span>'
                 + '</span>'
-                + previewIssueSelectHtml()
                 + '<p class="pd-tools-note">Размер — в полях или за край белой карточки. «Все» уменьшает каждый блок.</p>';
             host.onclick = function (evt) {
                 var canvasBtn = evt.target.closest ? evt.target.closest('#pd-canvas-settings') : null;
@@ -1039,18 +1033,6 @@
             if (barScale) {
                 barScale.addEventListener('input', onBarBoardSize);
                 barScale.addEventListener('change', onBarBoardSize);
-            }
-            var issuePick = document.getElementById('pd-preview-issue');
-            if (issuePick) {
-                issuePick.addEventListener('change', function () {
-                    previewIssueKey = issuePick.value;
-                    previewBundle = null;
-                    loadPreviewIssue(previewIssueKey);
-                    if (pageId === 'request') {
-                        renderCanvas();
-                    }
-                    scheduleLivePortal(true);
-                });
             }
         }
 
@@ -2601,423 +2583,6 @@
             return urls['48x48'] || urls['32x32'] || urls['24x24'] || urls['16x16'] || '';
         }
 
-        function selectedPreviewKey() {
-            if (previewIssueKey) {
-                return previewIssueKey;
-            }
-            if (requests.length && requests[0] && requests[0].issueKey) {
-                return requests[0].issueKey;
-            }
-            return '';
-        }
-
-        function previewIssueSelectHtml() {
-            var key = selectedPreviewKey();
-            if (!requests.length) {
-                return '<span class="pd-preview-issue">Заявка: нет доступных</span>';
-            }
-            var html = '<label class="pd-preview-issue">Заявка <select id="pd-preview-issue"'
-                + ' title="Настоящая заявка на карточке">';
-            var i;
-            for (i = 0; i < requests.length; i++) {
-                var row = requests[i] || {};
-                var issue = row.issueKey || '';
-                if (!issue) {
-                    continue;
-                }
-                var label = issue + (row.summary ? (' — ' + row.summary) : '');
-                html += '<option value="' + esc(issue) + '"'
-                    + (issue === key ? ' selected' : '') + '>' + esc(label) + '</option>';
-            }
-            return html + '</select></label>';
-        }
-
-        function fieldPlain(value) {
-            if (value == null) {
-                return '';
-            }
-            if (typeof value === 'string' || typeof value === 'number') {
-                return String(value);
-            }
-            if (value.displayName) {
-                return String(value.displayName);
-            }
-            if (value.name && !value.filename) {
-                return String(value.name);
-            }
-            if (value.value != null && typeof value.value !== 'object') {
-                return String(value.value);
-            }
-            if (value.label) {
-                return String(value.label);
-            }
-            if (Object.prototype.toString.call(value) === '[object Array]') {
-                var parts = [];
-                var i;
-                for (i = 0; i < value.length; i++) {
-                    var piece = fieldPlain(value[i]);
-                    if (piece) {
-                        parts.push(piece);
-                    }
-                }
-                return parts.join(', ');
-            }
-            return '';
-        }
-
-        function requestField(item, fieldId) {
-            var rows = item && item.requestFieldValues ? item.requestFieldValues : [];
-            var i;
-            for (i = 0; i < rows.length; i++) {
-                if (rows[i] && String(rows[i].fieldId) === String(fieldId)) {
-                    return rows[i];
-                }
-            }
-            return null;
-        }
-
-        function personCardHtml(user, role) {
-            if (!user) {
-                return '<div class="cp-person-card cp-person-card-empty"><span class="cp-meta">Не назначен</span></div>';
-            }
-            var name = user.displayName || user.name || '—';
-            var email = user.emailAddress || '';
-            return '<div class="cp-person-card"><div class="cp-person-card-head">'
-                + '<span class="cp-avatar cp-avatar-fallback cp-avatar-lg" aria-hidden="true">'
-                + esc(String(name).charAt(0)) + '</span>'
-                + '<div class="cp-person-card-copy"><strong>' + esc(name) + '</strong>'
-                + (role ? '<span class="cp-person-role">' + esc(role) + '</span>' : '')
-                + '</div></div>'
-                + (email
-                    ? ('<a class="cp-person-email" href="mailto:' + esc(email) + '">'
-                        + '<span aria-hidden="true">✉</span> ' + esc(email) + '</a>')
-                    : '')
-                + '</div>';
-        }
-
-        function fileCardsHtml(list) {
-            var items = list || [];
-            if (!items.length) {
-                return '<p class="cp-empty">Вложений нет.</p>';
-            }
-            var html = '<div class="cp-file-list">';
-            var i;
-            for (i = 0; i < items.length; i++) {
-                var att = items[i] || {};
-                var name = att.filename || att.name || 'файл';
-                html += '<span class="cp-file-card"><span class="cp-file-copy"><strong>'
-                    + esc(name) + '</strong></span></span>';
-            }
-            return html + '</div>';
-        }
-
-        function realAssetCardsHtml(assets) {
-            var list = assets || [];
-            if (!list.length) {
-                return '<p class="cp-empty">К заявке не приложены активы.</p>';
-            }
-            var html = '<div class="cp-ah-request"><div class="cp-ah-request-grid">';
-            var i;
-            for (i = 0; i < list.length; i++) {
-                var asset = list[i] || {};
-                var name = asset.name || asset.title || ('Актив ' + (asset.id || ''));
-                var assetKey = asset.key || asset.assetKey || '';
-                var sub = asset.place || asset.location || asset.status || '';
-                html += '<div class="asset-tree-picker-preview is-row"><div class="asset-tree-picker-preview-card">'
-                    + '<div class="asset-tree-portal-mine-icon" aria-hidden="true">' + esc(String(name).charAt(0)) + '</div>'
-                    + '<div class="asset-tree-picker-preview-copy">'
-                    + '<div class="asset-tree-picker-preview-title"><strong>' + esc(name) + '</strong>'
-                    + (assetKey ? ' <span class="asset-tree-picker-preview-key">' + esc(assetKey) + '</span>' : '')
-                    + '</div>'
-                    + (sub ? '<p class="asset-tree-picker-preview-sub">' + esc(sub) + '</p>' : '')
-                    + '</div></div></div>';
-            }
-            return html + '</div></div>';
-        }
-
-        function slaPreviewHtml(model, block) {
-            var sample = window.PortalForm && window.PortalForm.sampleSlaPreviewHtml
-                ? window.PortalForm.sampleSlaPreviewHtml(block, block && block.theme)
-                : '';
-            if (!window.PortalSlaRender || !model || model.enabled === false
-                    || !model.metrics || !model.metrics.length) {
-                return sample;
-            }
-            var previewBlock = {};
-            var key;
-            var src = block || {};
-            for (key in src) {
-                if (Object.prototype.hasOwnProperty.call(src, key)) {
-                    previewBlock[key] = src[key];
-                }
-            }
-            previewBlock.variant = previewBlock.variant || 'banner';
-            previewBlock.zone = previewBlock.zone || 'in-details';
-            previewBlock.hideWhenEmpty = false;
-            previewBlock.collapsed = false;
-            previewBlock.metricMode = 'all';
-            previewBlock.metricIds = [];
-            var holder = document.createElement('div');
-            var painted = window.PortalSlaRender.render(holder, previewBlock, model, {
-                editor: true,
-                embed: true,
-                hideEmbedLabel: true
-            });
-            if (!painted || !holder.querySelector || !holder.querySelector('.psla-block')) {
-                return sample;
-            }
-            return holder.innerHTML;
-        }
-
-        function buildPreviewBundle(bag) {
-            var item = bag.item || {};
-            var key = item.issueKey || bag.key;
-            var summary = item.summary || '';
-            var descField = requestField(item, 'description');
-            var description = fieldPlain(descField && descField.value) || summary || '';
-            var status = (item.currentStatus && item.currentStatus.status) || '—';
-            var typeName = (item.requestType && item.requestType.name) || '';
-            var reporter = item.reporter || null;
-            var assignee = bag.meta && bag.meta.assignee ? bag.meta.assignee : null;
-            var attrs = '<div class="cp-attr-row"><div class="cp-attr-label">Статус</div>'
-                + '<div class="cp-attr-value">' + esc(status) + '</div></div>';
-            if (typeName) {
-                attrs += '<div class="cp-attr-row"><div class="cp-attr-label">Тип</div>'
-                    + '<div class="cp-attr-value">' + esc(typeName) + '</div></div>';
-            }
-            if (reporter) {
-                attrs += '<div class="cp-attr-row"><div class="cp-attr-label">Автор</div>'
-                    + '<div class="cp-attr-value">' + esc(reporter.displayName || reporter.name || '') + '</div></div>';
-            }
-            var rows = item.requestFieldValues || [];
-            var i;
-            for (i = 0; i < rows.length; i++) {
-                var row = rows[i];
-                if (!row || row.fieldId === 'description' || row.fieldId === 'summary'
-                        || row.fieldId === 'attachment') {
-                    continue;
-                }
-                var text = fieldPlain(row.value);
-                if (!text) {
-                    continue;
-                }
-                attrs += '<div class="cp-attr-row"><div class="cp-attr-label">' + esc(row.label || row.fieldId) + '</div>'
-                    + '<div class="cp-attr-value">' + esc(text) + '</div></div>';
-            }
-            var details = '<div class="cp-detail"><div class="cp-attrs">' + attrs + '</div>'
-                + '<div class="cp-request-body">' + esc(description).replace(/\n/g, '<br/>') + '</div>'
-                + fileCardsHtml(bag.attachments) + '</div>';
-            var comments = '';
-            var list = bag.comments || [];
-            for (i = 0; i < list.length; i++) {
-                var comment = list[i] || {};
-                var author = comment.author || {};
-                var authorName = author.displayName || author.name || 'Участник';
-                var when = comment.created && comment.created.friendly ? comment.created.friendly : '';
-                comments += '<div class="cp-comment"><div class="cp-comment-meta">' + esc(authorName)
-                    + (when ? ' · ' + esc(when) : '') + '</div><div class="cp-comment-body">'
-                    + esc(comment.body || '').replace(/\n/g, '<br/>') + '</div></div>';
-            }
-            if (!comments) {
-                comments = '<p class="cp-empty">Комментариев пока нет.</p>';
-            }
-            var people = '';
-            var participants = bag.participants || [];
-            if (reporter) {
-                people += '<div class="cp-participant-row"><span class="cp-avatar cp-avatar-fallback cp-avatar-sm">'
-                    + esc(String(reporter.displayName || reporter.name || 'А').charAt(0)) + '</span>'
-                    + '<div class="cp-participant-copy"><strong>'
-                    + esc(reporter.displayName || reporter.name || '') + '</strong>'
-                    + '<span class="cp-person-role">Автор</span></div></div>';
-            }
-            for (i = 0; i < participants.length; i++) {
-                var person = participants[i] || {};
-                people += '<div class="cp-participant-row"><span class="cp-avatar cp-avatar-fallback cp-avatar-sm">'
-                    + esc(String(person.displayName || person.name || 'У').charAt(0)) + '</span>'
-                    + '<div class="cp-participant-copy"><strong>'
-                    + esc(person.displayName || person.name || '') + '</strong></div></div>';
-            }
-            if (!people) {
-                people = '<p class="cp-empty">Участников нет.</p>';
-            }
-            var assetsHtml = '';
-            if (bag.assetState === 'absent') {
-                assetsHtml = '<div class="pf-empty-host"><strong>Активы</strong>'
-                    + '<span>В проекте '
-                    + esc(bag.projectKey || 'этой заявки')
-                    + ' активов нет. На портале этот блок скрыт.</span></div>';
-            } else {
-                assetsHtml = realAssetCardsHtml(bag.assets);
-            }
-            var slaBlock = null;
-            if (slaUi.layout && slaUi.layout.blocks && slaUi.layout.blocks[0]) {
-                slaBlock = slaUi.layout.blocks[0];
-            }
-            return {
-                key: key,
-                summary: summary,
-                assetState: bag.assetState,
-                assetsHtml: assetsHtml,
-                slaHtml: slaPreviewHtml(bag.sla, slaBlock),
-                detailsHtml: details,
-                commentsHtml: comments,
-                parts: {
-                    reqDescription: '<h3 class="cp-detail-col-title">Описание</h3><div class="cp-request-body">'
-                        + esc(description).replace(/\n/g, '<br/>') + '</div>',
-                    reqAssignee: '<h3 class="cp-detail-col-title">Исполнитель</h3>' + personCardHtml(assignee, ''),
-                    reqParticipants: '<h3 class="cp-detail-col-title">Участники</h3>'
-                        + '<div class="cp-participant-list cp-participant-list-compact">' + people + '</div>',
-                    reqAttachments: '<h3 class="cp-detail-col-title">Вложения</h3>' + fileCardsHtml(bag.attachments),
-                    reqFields: '<h3 class="cp-detail-col-title">Поля</h3><div class="cp-attrs cp-attrs-compact">'
-                        + attrs + '</div>',
-                    reqCommentList: comments,
-                    reqAssets: assetsHtml
-                }
-            };
-        }
-
-        function loadPreviewIssue(key) {
-            if (!key || previewLoadingKey === key) {
-                return;
-            }
-            previewLoadingKey = key;
-            var seq = ++previewLoadSeq;
-            var bag = {
-                key: key,
-                item: null,
-                comments: [],
-                participants: [],
-                attachments: [],
-                meta: null,
-                sla: null,
-                assets: [],
-                assetState: 'unknown',
-                projectKey: key.indexOf('-') > 0 ? key.split('-')[0] : '',
-                assetFieldIds: null,
-                typeFields: null
-            };
-            var pending = 8;
-            function finish() {
-                pending -= 1;
-                if (pending > 0 || seq !== previewLoadSeq) {
-                    return;
-                }
-                var supports = false;
-                if (bag.assetFieldIds && bag.assetFieldIds.length && bag.typeFieldsKnown && bag.typeFields) {
-                    var i;
-                    var j;
-                    for (i = 0; i < bag.typeFields.length; i++) {
-                        var field = bag.typeFields[i] || {};
-                        var fieldId = field.fieldId;
-                        var custom = field.jiraSchema && field.jiraSchema.custom
-                            ? String(field.jiraSchema.custom).toLowerCase() : '';
-                        if (custom.indexOf('asset-cf') >= 0 || custom.indexOf('asset-tree') >= 0
-                                || custom.indexOf('assethub') >= 0) {
-                            supports = true;
-                        }
-                        for (j = 0; j < bag.assetFieldIds.length; j++) {
-                            if (fieldId && String(bag.assetFieldIds[j]) === String(fieldId)) {
-                                supports = true;
-                            }
-                        }
-                    }
-                    bag.assetState = supports ? 'ok' : 'absent';
-                } else if (bag.assetFieldIds && !bag.assetFieldIds.length) {
-                    bag.assetState = 'absent';
-                }
-                previewLoadingKey = '';
-                previewBundle = buildPreviewBundle(bag);
-                if (pageId === 'request') {
-                    renderCanvas();
-                }
-            }
-            function settle() {
-                finish();
-            }
-            getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(key)), function (text) {
-                bag.item = parseJson(text, null);
-                if (bag.item && bag.item.serviceDeskId != null && bag.item.requestType && bag.item.requestType.id) {
-                    getJson(api('/rest/servicedeskapi/servicedesk/' + encodeURIComponent(bag.item.serviceDeskId)
-                            + '/requesttype/' + encodeURIComponent(bag.item.requestType.id) + '/field'),
-                        function (fieldText) {
-                            var parsed = parseJson(fieldText, {});
-                            bag.typeFields = parsed.values || parsed.requestTypeFields || [];
-                            if (!bag.typeFields.length && Object.prototype.toString.call(parsed) === '[object Array]') {
-                                bag.typeFields = parsed;
-                            }
-                            bag.typeFieldsKnown = true;
-                            settle();
-                        }, function () {
-                            bag.typeFields = null;
-                            bag.typeFieldsKnown = false;
-                            settle();
-                        });
-                } else {
-                    bag.typeFields = [];
-                    settle();
-                }
-                settle();
-            }, function () {
-                bag.typeFields = [];
-                settle();
-                settle();
-            });
-            getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(key) + '/comment?limit=50'), function (text) {
-                var parsed = parseJson(text, {});
-                bag.comments = parsed.values || [];
-                settle();
-            }, function () { settle(); });
-            getJson(api('/rest/servicedeskapi/request/' + encodeURIComponent(key) + '/participant'), function (text) {
-                var parsed = parseJson(text, {});
-                bag.participants = parsed.values || [];
-                settle();
-            }, function () { settle(); });
-            getJson(api('/rest/dynamic-fields/1.0/portal-request/' + encodeURIComponent(key) + '/meta'), function (text) {
-                bag.meta = parseJson(text, null);
-                settle();
-            }, function () { settle(); });
-            getJson(api('/rest/dynamic-fields/1.0/portal-sla/portal/request/' + encodeURIComponent(key)), function (text) {
-                bag.sla = parseJson(text, null);
-                settle();
-            }, function () { settle(); });
-            getJson(api('/rest/api/2/issue/' + encodeURIComponent(key) + '?fields=attachment,project'), function (text) {
-                var issue = parseJson(text, {});
-                var fields = issue.fields || {};
-                bag.attachments = fields.attachment || [];
-                if (fields.project && fields.project.key) {
-                    bag.projectKey = fields.project.key;
-                }
-                var issueId = issue.id;
-                if (!issueId) {
-                    settle();
-                    return;
-                }
-                getJson(api('/rest/asset-tree/1.0/issues/' + encodeURIComponent(issueId) + '/assets'), function (assetText) {
-                    var parsed = parseJson(assetText, []);
-                    bag.assets = Object.prototype.toString.call(parsed) === '[object Array]'
-                        ? parsed : (parsed.values || parsed.assets || []);
-                    settle();
-                }, function () { settle(); });
-            }, function () { settle(); });
-            getJson(api('/rest/asset-tree/1.0/asset-fields'), function (text) {
-                var parsed = parseJson(text, []);
-                var ids = [];
-                var rows = Object.prototype.toString.call(parsed) === '[object Array]'
-                    ? parsed : (parsed.fields || parsed.values || parsed.ids || []);
-                var i;
-                for (i = 0; i < rows.length; i++) {
-                    if (rows[i] == null) {
-                        continue;
-                    }
-                    ids.push(typeof rows[i] === 'string' ? rows[i] : (rows[i].id || rows[i].fieldId || ''));
-                }
-                bag.assetFieldIds = ids;
-                settle();
-            }, function () {
-                bag.assetFieldIds = [];
-                settle();
-            });
-        }
 
         function previewHtml() {
             var p = window.PortalForm.mergePortal(portal);
@@ -3064,45 +2629,6 @@
                 var slaBlockCfg = null;
                 if (slaUi.layout && slaUi.layout.blocks && slaUi.layout.blocks[0]) {
                     slaBlockCfg = slaUi.layout.blocks[0];
-                }
-                var previewKey = selectedPreviewKey();
-                var bundle = previewBundle && previewBundle.key === previewKey ? previewBundle : null;
-                if (previewKey && !bundle) {
-                    loadPreviewIssue(previewKey);
-                }
-                if (bundle) {
-                    return window.PortalForm.renderRequest({
-                        portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
-                        issueKey: bundle.key, summary: bundle.summary,
-                        previewSla: false,
-                        previewComments: false,
-                        previewDetails: false,
-                        slaHtml: bundle.slaHtml,
-                        slaBlock: slaBlockCfg,
-                        slaTheme: slaBlockCfg && slaBlockCfg.theme,
-                        detailsHtml: bundle.detailsHtml,
-                        commentsHtml: bundle.commentsHtml,
-                        partsHtml: bundle.parts,
-                        assetsHtml: bundle.assetsHtml,
-                        assetState: bundle.assetState,
-                        bodyHtml: ''
-                    });
-                }
-                if (previewKey) {
-                    return window.PortalForm.renderRequest({
-                        portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
-                        issueKey: previewKey, summary: 'Загрузка заявки…',
-                        previewSla: true,
-                        previewComments: false,
-                        previewDetails: false,
-                        detailsHtml: '<p class="cp-empty">Загрузка заявки ' + esc(previewKey) + '…</p>',
-                        commentsHtml: '<p class="cp-empty">Загрузка комментариев…</p>',
-                        partsHtml: {
-                            reqAssets: '<p class="cp-empty">Загрузка активов…</p>'
-                        },
-                        slaBlock: slaBlockCfg,
-                        bodyHtml: ''
-                    });
                 }
                 return window.PortalForm.renderRequest({
                     portal: p, layout: layout, userName: userName, userAvatarUrl: userAvatarUrl,
@@ -3493,16 +3019,6 @@
             var id = layer.getAttribute('data-el-id');
             var el = findEl(id);
             if (!el) {
-                return;
-            }
-            var copyHit = canvasEditNode(evt.target);
-            if (copyHit && layer.contains(copyHit)) {
-                selectedId = id;
-                propsMode = 'block';
-                inspOpen.content = true;
-                markLayerSelected(id);
-                renderInspector();
-                renderSide();
                 return;
             }
             evt.preventDefault();
@@ -5380,14 +4896,8 @@
                 }
                 setStatus('JSM: проектов ' + desks.length + ', типов ' + types.length
                     + ', групп ' + typeGroups.length + ', заявок ' + requests.length);
-                if (!previewIssueKey && requests.length && requests[0].issueKey) {
-                    previewIssueKey = requests[0].issueKey;
-                }
                 renderTools();
                 renderCanvas();
-                if (previewIssueKey) {
-                    loadPreviewIssue(previewIssueKey);
-                }
             }
             getJson(api('/rest/servicedeskapi/servicedesk?limit=50'), function (text) {
                 desks = pageValues(parseJson(text, {}));
