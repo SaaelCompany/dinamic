@@ -108,7 +108,10 @@
         }
         if (board && keepH > 0) {
             var nextMin = parseInt(board.style.minHeight, 10) || 0;
-            if (keepH > nextMin) {
+            var baseMin = parseInt(board.getAttribute('data-pf-base-h'), 10) || 0;
+            // Hold the previous height only for the route flash. Do not pin a
+            // taller expanded asset: the follow-up fit must be allowed to shrink.
+            if (keepH > nextMin && keepH <= Math.max(baseMin, nextMin) + 80) {
                 board.style.minHeight = keepH + 'px';
             }
         }
@@ -3840,7 +3843,8 @@
                 +   '<span class="asset-tree-picker-preview-fold-toggle" data-ah-fold="1">'
                 +     (open ? 'Свернуть' : 'Подробнее') + '</span>'
                 + '</div>'
-                + '<div class="asset-tree-picker-preview-fold-body">'
+                + '<div class="asset-tree-picker-preview-fold-body"'
+                + (open ? '' : ' style="display:none"') + '>'
                 +   lines
                 +   '<p class="asset-tree-picker-preview-hint">Карточка актива</p>'
                 + '</div>';
@@ -7276,14 +7280,30 @@
                     : null;
                 if (!preview) return;
                 var open = preview.className.indexOf('is-collapsed') >= 0;
+                var foldBody = preview.querySelector
+                    ? preview.querySelector('.asset-tree-picker-preview-fold-body')
+                    : null;
                 if (open) {
                     preview.className = preview.className.replace(/\s*is-collapsed\b/g, '');
                     fold.textContent = 'Свернуть';
+                    if (foldBody) {
+                        foldBody.style.display = '';
+                    }
                 } else {
-                    preview.className += ' is-collapsed';
+                    if (preview.className.indexOf('is-collapsed') < 0) {
+                        preview.className += ' is-collapsed';
+                    }
                     fold.textContent = 'Подробнее';
+                    if (foldBody) {
+                        foldBody.style.display = 'none';
+                    }
                 }
                 refitPortalBoard();
+                if (window.requestAnimationFrame) {
+                    window.requestAnimationFrame(function () {
+                        refitPortalBoard();
+                    });
+                }
             };
             refitPortalBoard();
         }

@@ -3223,7 +3223,8 @@
             ? ((layout.boardBgPosition || 'center') + (boardColor ? ', center' : ''))
             : '';
         var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
-            + '<div class="pf-container pf-free-board" data-pf-board="1" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
+            + '<div class="pf-container pf-free-board" data-pf-board="1" data-pf-base-h="' + boardH
+            + '" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
             + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
             + (boardBgSize ? 'background-size:' + boardBgSize + ';' : '')
             + (boardBgPos ? 'background-position:' + boardBgPos + ';' : '')
@@ -3252,6 +3253,14 @@
     var fitBoardTimer = null;
     var fitBoardListening = false;
     var fitBoardBusy = false;
+    var fitMute = 0;
+
+    function muteFitWrites() {
+        fitMute++;
+        setTimeout(function () {
+            fitMute = fitMute > 0 ? fitMute - 1 : 0;
+        }, 0);
+    }
 
     function boardContentBottom(board) {
         if (!board || !board.getBoundingClientRect) {
@@ -3284,13 +3293,9 @@
         for (i = 0; i < layers.length; i++) {
             var layer = layers[i];
             consider(layer);
-            // Prefer content size over CSS min-height when layer is auto-height.
-            if (layer.getAttribute('data-auto-height') === '1') {
-                max = Math.max(max, (layer.offsetTop || 0)
-                    + Math.max(layer.offsetHeight || 0, layer.scrollHeight || 0));
-            } else {
-                max = Math.max(max, (layer.offsetTop || 0) + (layer.offsetHeight || 0));
-            }
+            // Visible box only. scrollHeight stays at the expanded asset size
+            // after the card is collapsed, and the board never shrinks back.
+            max = Math.max(max, (layer.offsetTop || 0) + (layer.offsetHeight || 0));
         }
 
         // Dropdowns / status / actions that may sit in overflow:visible
@@ -3340,14 +3345,32 @@
                     continue;
                 }
                 reflowFreeformLayers(board);
+                var base = parseInt(board.getAttribute('data-pf-base-h'), 10) || 0;
+                if (isNaN(base) || base < 0) {
+                    base = 0;
+                }
+                var prevMin = board.style.minHeight;
+                // Measure against the designed height. A min-height left over
+                // from the expanded asset card would otherwise pin the board.
+                muteFitWrites();
+                board.style.minHeight = (base > 0 ? base : 0) + 'px';
                 var max = boardContentBottom(board);
                 if (max <= 0) {
+                    board.style.minHeight = prevMin;
                     continue;
                 }
                 var need = Math.ceil(max + 48);
-                var cur = parseInt(board.style.minHeight, 10) || 0;
+                if (need < base) {
+                    need = base;
+                }
+                var cur = parseInt(prevMin, 10) || 0;
                 if (Math.abs(need - cur) > 1) {
+                    if ((need + 'px') !== board.style.minHeight) {
+                        muteFitWrites();
+                    }
                     board.style.minHeight = need + 'px';
+                } else if (board.style.minHeight !== prevMin) {
+                    board.style.minHeight = prevMin;
                 }
             }
         } finally {
@@ -3390,6 +3413,9 @@
             if (typeof ResizeObserver !== 'undefined') {
                 try {
                     var ro = new ResizeObserver(function () {
+                        if (fitMute > 0 || fitBoardBusy) {
+                            return;
+                        }
                         scheduleFitFreeformBoard(document);
                     });
                     ro.observe(board);
@@ -3403,6 +3429,9 @@
             if (typeof MutationObserver !== 'undefined') {
                 try {
                     var mo = new MutationObserver(function () {
+                        if (fitMute > 0 || fitBoardBusy) {
+                            return;
+                        }
                         scheduleFitFreeformBoard(document);
                     });
                     mo.observe(board, {

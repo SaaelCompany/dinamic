@@ -1568,6 +1568,31 @@ html {
     margin-right: 0.4rem;
 }
 
+/* Icon-only send: the text-gap margin above pulls the arrow off center. */
+.pf-comments-host .cp-btn-icon,
+.pf-create-host .cp-btn-icon,
+.cp-comment-toolbar .cp-btn-icon,
+.pf-part-host .cp-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    line-height: 0;
+    text-align: center;
+}
+
+.pf-comments-host .cp-btn-icon .pf-btn-ico,
+.pf-create-host .cp-btn-icon .pf-btn-ico,
+.cp-comment-toolbar .cp-btn-icon .pf-btn-ico,
+.pf-part-host .cp-btn-icon .pf-btn-ico {
+    display: block;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    vertical-align: middle;
+    flex: 0 0 auto;
+}
+
 .pf-part-host {
     width: 100%;
     box-sizing: border-box;
@@ -2028,6 +2053,13 @@ html {
 }
 .cp-ah-request .asset-tree-picker-preview {
     margin: 0;
+}
+
+/* Collapsed asset cards must leave the flow, otherwise the board keeps the expanded height. */
+.pf-free-board .asset-tree-picker-preview.is-collapsed .asset-tree-picker-preview-fold-body,
+.cp-ah-request .asset-tree-picker-preview.is-collapsed .asset-tree-picker-preview-fold-body,
+.cp-ah-card .asset-tree-picker-preview.is-collapsed .asset-tree-picker-preview-fold-body {
+    display: none !important;
 }
 .pf-profile .asset-tree-portal-mine,
 .pf-free-board .asset-tree-portal-mine,
