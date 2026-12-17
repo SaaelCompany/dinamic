@@ -150,7 +150,9 @@
         reqParticipants: 'Участники',
         reqAttachments: 'Вложения',
         reqFields: 'Поля заявки',
-        reqCommentList: 'Лента комментариев',
+        reqCommentList: 'Комментарий',
+        reqCommentCompose: 'Добавление комментария',
+        reqAssets: 'Активы',
         reqCommentInput: 'Поле комментария',
         reqCommentSend: 'Кнопка отправки',
         reqCommentAttach: 'Скрепка'
@@ -980,6 +982,10 @@
         if (pageHasVisibleHost(layout, 'request', 'requestComments')) {
             return layout;
         }
+        if (pageHasVisibleHost(layout, 'request', 'reqCommentList')
+                || pageHasVisibleHost(layout, 'request', 'reqCommentCompose')) {
+            return layout;
+        }
         var page = layout.pages.request;
         if (unhideOrDropHiddenHost(page, 'requestComments')
                 && pageHasVisibleHost(layout, 'request', 'requestComments')) {
@@ -1035,6 +1041,156 @@
                 buttonText: 'Отправить'
             }
         }]);
+        return layout;
+    }
+
+    function requestCardProps(extra) {
+        var props = {
+            background: '#ffffff',
+            borderRadius: 18,
+            padding: 16,
+            autoHeight: true,
+            fontSize: 14,
+            fontWeight: 600,
+            color: '#0f172a',
+            align: 'left'
+        };
+        var key;
+        extra = extra || {};
+        for (key in extra) {
+            if (Object.prototype.hasOwnProperty.call(extra, key) && extra[key] != null) {
+                props[key] = extra[key];
+            }
+        }
+        return props;
+    }
+
+    function visiblePageEl(els, type) {
+        var i;
+        for (i = 0; i < els.length; i++) {
+            if (els[i] && els[i].type === type && !els[i].hidden) {
+                return els[i];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Request page: details, assets, comment thread and the composer
+     * are four blocks. Runs once per loaded layout.
+     */
+    function ensureRequestRegionBlocks(layout, portal) {
+        if (!layout || !layout.pages || !layout.pages.request) {
+            return layout;
+        }
+        if (layout.requestRegionsSplit) {
+            return layout;
+        }
+        var page = layout.pages.request;
+        var els = page.elements || [];
+        var body = visiblePageEl(els, 'requestBody');
+        var comments = visiblePageEl(els, 'requestComments');
+        var p = mergePortal(portal || layout.portal);
+        var boardW = Number(layout.artboardWidth || p.cardMaxWidth || 720) || 720;
+        var x = body ? Number(body.x || 40) : 40;
+        var w = body ? Number(body.w || Math.max(280, boardW - 80)) : Math.max(280, boardW - 80);
+        var y = body ? Number(body.y || 0) + Number(body.h || 280) + 16 : 360;
+        var changed = false;
+        var commentProps = (comments && comments.props) || {};
+        if (body && (body.name === 'Карточка целиком' || body.name === 'Описание заявки'
+                || body.name === 'Тело заявки')) {
+            body.name = 'Детали заявки';
+            changed = true;
+        }
+        if (!visiblePageEl(els, 'reqAssets')) {
+            els.push({
+                id: 'rq-assets',
+                type: 'reqAssets',
+                x: x,
+                y: y,
+                w: w,
+                h: 140,
+                z: 56,
+                locked: false,
+                hidden: false,
+                name: 'Активы',
+                props: requestCardProps({ text: 'Активы' })
+            });
+            y += 156;
+            changed = true;
+        }
+        var list = visiblePageEl(els, 'reqCommentList');
+        if (!list) {
+            var listY = comments ? Number(comments.y || y) : y;
+            if (listY < y) {
+                listY = y;
+            }
+            list = {
+                id: 'rq-comment-list',
+                type: 'reqCommentList',
+                x: comments ? Number(comments.x || x) : x,
+                y: listY,
+                w: comments ? Number(comments.w || w) : w,
+                h: comments ? Math.max(160, Number(comments.h || 220)) : 220,
+                z: comments ? Number(comments.z || 60) : 60,
+                locked: false,
+                hidden: false,
+                name: 'Комментарий',
+                props: requestCardProps({
+                    text: 'Комментарий',
+                    background: commentProps.background,
+                    borderRadius: commentProps.borderRadius,
+                    padding: commentProps.padding,
+                    commentRadius: commentProps.commentRadius,
+                    commentBg: commentProps.commentBg,
+                    commentPadX: commentProps.commentPadX,
+                    commentPadY: commentProps.commentPadY
+                })
+            };
+            els.push(list);
+            changed = true;
+        }
+        if (!visiblePageEl(els, 'reqCommentCompose')) {
+            els.push({
+                id: 'rq-comment-compose',
+                type: 'reqCommentCompose',
+                x: Number(list.x || x),
+                y: Number(list.y || 0) + Number(list.h || 200) + 16,
+                w: Number(list.w || w),
+                h: 180,
+                z: Number(list.z || 60) + 1,
+                locked: false,
+                hidden: false,
+                name: 'Добавление комментария',
+                props: requestCardProps({
+                    text: 'Добавление комментария',
+                    background: commentProps.background,
+                    borderRadius: commentProps.borderRadius,
+                    padding: commentProps.padding,
+                    attachStyle: commentProps.attachStyle || 'toolbar',
+                    buttonMode: commentProps.buttonMode || 'text',
+                    buttonSplit: commentProps.buttonSplit === true,
+                    buttonText: commentProps.buttonText || 'Отправить',
+                    buttonRadius: commentProps.buttonRadius != null ? commentProps.buttonRadius : 8,
+                    buttonBg: commentProps.buttonBg,
+                    buttonColor: commentProps.buttonColor || '#ffffff',
+                    inputRadius: commentProps.inputRadius,
+                    inputBg: commentProps.inputBg,
+                    inputBorder: commentProps.inputBorder
+                })
+            });
+            changed = true;
+        }
+        if (comments && (visiblePageEl(els, 'reqCommentList') || list)
+                && visiblePageEl(els, 'reqCommentCompose')) {
+            comments.hidden = true;
+            changed = true;
+        }
+        page.elements = els;
+        layout.requestRegionsSplit = true;
+        if (changed) {
+            layout._requestRegionsDirty = true;
+        }
         return layout;
     }
 
@@ -1626,6 +1782,7 @@
         var layout = opts.layout ? ensureRequestBodyElement(opts.layout, p) : opts.layout;
         if (layout) {
             layout = ensureRequestCommentsElement(layout, p);
+            layout = ensureRequestRegionBlocks(layout, p);
             layout = ensureSlaBlockElement(layout, p);
         }
         var hasComments = !!(layout && pageHasVisibleHost(layout, 'request', 'requestComments'));
@@ -2479,9 +2636,40 @@
                 + '<div class="cp-attr-value">Инцидент</div></div></div>';
         }
         if (type === 'reqCommentList') {
-            return '<h3 class="cp-detail-col-title">' + esc(title) + '</h3>'
+            return '<h3 class="cp-detail-col-title">' + esc(title || 'Комментарий') + '</h3>'
                 + '<div class="cp-comment"><div class="cp-comment-meta">agent · только что</div>'
                 + '<div class="cp-comment-body">Приняли в работу, уточним модель принтера.</div></div>';
+        }
+        if (type === 'reqCommentCompose') {
+            var composeProps = {};
+            var ck;
+            for (ck in props) {
+                if (Object.prototype.hasOwnProperty.call(props, ck)) {
+                    composeProps[ck] = props[ck];
+                }
+            }
+            if (composeProps.buttonMode == null) {
+                composeProps.buttonMode = 'text';
+            }
+            if (composeProps.buttonSplit == null) {
+                composeProps.buttonSplit = false;
+            }
+            return '<div class="cp-comment-composer">'
+                + '<h3 class="cp-comment-composer-title">' + esc(title || 'Добавить комментарий') + '</h3>'
+                + '<textarea rows="3" disabled placeholder="'
+                + esc(props.placeholder || 'Напишите комментарий…') + '"></textarea>'
+                + commentAttachToolbarHtml(composeProps, { live: false, inputId: 'pd-comment-compose-files' })
+                + '</div>';
+        }
+        if (type === 'reqAssets') {
+            return '<div class="cp-ah-request"><div class="cp-ah-request-head">'
+                + esc(title || 'Актив') + '</div>'
+                + '<div class="asset-tree-picker-preview is-fold is-collapsed">'
+                + '<div class="asset-tree-picker-preview-card">'
+                + '<div class="asset-tree-picker-preview-fold-head">'
+                + '<strong>Ноутбук ThinkPad</strong>'
+                + ' <span class="asset-tree-picker-preview-key">IT-1042</span>'
+                + '</div></div></div></div>';
         }
         if (type === 'reqCommentInput') {
             return '<textarea rows="3" disabled placeholder="'
@@ -2658,17 +2846,22 @@
                     props: { text: '', fontSize: 28, fontWeight: 700, color: '#0f172a', align: 'left', borderRadius: 0 } },
                 { id: 'rq-sla', type: 'slaBlock', x: x, y: 220, w: W, h: 120, z: 45, locked: false, hidden: false, name: 'SLA',
                     props: { title: 'SLA', background: 'transparent', borderRadius: 12, padding: 0, autoHeight: true } },
-                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 280, z: 50, locked: false, hidden: false, name: 'Описание заявки',
+                { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 280, z: 50, locked: false, hidden: false, name: 'Детали заявки',
                     props: {
                         background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
                         detailsLayout: 'columns', showAssignee: true, showPeople: true,
                         showAttachments: true, showMeta: true
                     } },
-                { id: 'rq-comments', type: 'requestComments', x: x, y: 652, w: W, h: 320, z: 55, locked: false, hidden: false, name: 'Комментарии',
+                { id: 'rq-assets', type: 'reqAssets', x: x, y: 652, w: W, h: 140, z: 56, locked: false, hidden: false, name: 'Активы',
+                    props: { text: 'Активы', background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } },
+                { id: 'rq-comment-list', type: 'reqCommentList', x: x, y: 808, w: W, h: 220, z: 60, locked: false, hidden: false, name: 'Комментарий',
+                    props: { text: 'Комментарий', background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } },
+                { id: 'rq-comment-compose', type: 'reqCommentCompose', x: x, y: 1044, w: W, h: 180, z: 61, locked: false, hidden: false,
+                    name: 'Добавление комментария',
                     props: {
-                        background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
-                        attachStyle: 'toolbar', buttonMode: 'text', buttonSplit: false,
-                        buttonText: 'Отправить'
+                        text: 'Добавление комментария', background: '#ffffff', borderRadius: 18, padding: 16,
+                        autoHeight: true, attachStyle: 'toolbar', buttonMode: 'text', buttonSplit: false,
+                        buttonText: 'Отправить', buttonRadius: 8, buttonColor: '#ffffff'
                     } }
             ]);
         }
@@ -2872,6 +3065,7 @@
             || type === 'reqFilterType' || type === 'reqSearch'
             || type === 'homeSearch' || type === 'slaBlock');
         if (type === 'createForm' || type === 'requestBody' || type === 'requestComments'
+                || type === 'reqAssets' || type === 'reqCommentCompose'
                 || (isRequestPart(type) && type !== 'reqCommentSend' && type !== 'reqCommentAttach')
                 || (isPagePart(type) && type !== 'createSubmit' && type !== 'createCancel'
                     && type !== 'profileAvatar')
@@ -3100,7 +3294,9 @@
                 partInner = ctx.partsHtml[type];
             }
             var partHostClass = 'pf-part-host pf-free-host'
-                + (type === 'reqCommentSend' ? ' pf-comments-host' : '');
+                + ((type === 'reqCommentSend' || type === 'reqCommentCompose'
+                    || type === 'reqCommentList') ? ' pf-comments-host' : '')
+                + (type === 'reqAssets' ? ' pf-assets-host' : '');
             inner = '<div class="' + partHostClass + '" data-part="' + esc(type) + '" style="'
                 + createHostStyle(props) + '">'
                 + (partInner || emptyHostHint(REQUEST_PART_TYPES[type] || type)) + '</div>';
@@ -3130,6 +3326,13 @@
 
         var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
             + Number(el.w || 100) + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
+        var layerBg = resolveBackground(props);
+        if (layerBg) {
+            box += 'background:' + layerBg + ';';
+        }
+        if (props.borderRadius != null && props.borderRadius !== '') {
+            box += 'border-radius:' + Number(props.borderRadius) + 'px;';
+        }
         if (autoH) {
             box += 'height:auto;min-height:' + Number(el.h || 40) + 'px;';
         } else {
@@ -3507,6 +3710,7 @@
         ensureSlaBlockElement: ensureSlaBlockElement,
         ensureRequestBodyElement: ensureRequestBodyElement,
         ensureRequestCommentsElement: ensureRequestCommentsElement,
+        ensureRequestRegionBlocks: ensureRequestRegionBlocks,
         ensureCreateFormElement: ensureCreateFormElement,
         pageHasReqControls: pageHasReqControls,
         pageHasHomeSearch: pageHasHomeSearch,

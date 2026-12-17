@@ -1359,6 +1359,13 @@
     box-sizing: border-box;
 }
 
+.pd-block-radius {
+    padding: 8px 12px 2px;
+    border-bottom: 1px solid var(--pd-line);
+    background: #fff;
+    flex: 0 0 auto;
+}
+
 .pd-section-tabs {
     display: flex;
     flex-wrap: wrap;

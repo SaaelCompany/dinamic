@@ -6943,6 +6943,16 @@
                             }
                             return false;
                         })(layoutDoc.pages.request.elements));
+                    if (window.PortalForm && window.PortalForm.ensureRequestRegionBlocks) {
+                        window.PortalForm.ensureRequestRegionBlocks(layoutDoc, portalConfig());
+                    }
+                    function pageHasBlock(type) {
+                        return !!(window.PortalForm && window.PortalForm.pageHasElement
+                            && window.PortalForm.pageHasElement(layoutDoc, 'request', type));
+                    }
+                    var hasAssetBlock = pageHasBlock('reqAssets');
+                    var hasCommentList = pageHasBlock('reqCommentList');
+                    var hasCommentCompose = pageHasBlock('reqCommentCompose');
                     function buildDetailsHtml(attachmentList) {
                         var details = '';
                         var attachHtml = showAttachments ? attachmentsBlockHtml(attachmentList) : '';
@@ -6998,7 +7008,9 @@
                         if (!hasFreeSla) {
                             details += slaSlot('in-details');
                         }
-                        details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
+                        if (!hasAssetBlock) {
+                            details += '<div class="cp-ah-request" id="cp-ah-request" hidden></div>';
+                        }
                         return details;
                     }
                     loadIssueAttachments(issueKey, function (attachmentIndex, attachmentList) {
@@ -7037,12 +7049,26 @@
                             if (!commentProps) {
                                 commentProps = {};
                             }
+                            var composeSource = hasCommentCompose
+                                ? ((window.PortalForm && window.PortalForm.findPageElementProps)
+                                    ? (window.PortalForm.findPageElementProps(layoutDoc, 'request', 'reqCommentCompose') || {})
+                                    : {})
+                                : commentProps;
+                            if (composeSource.buttonMode == null) {
+                                composeSource.buttonMode = commentProps.buttonMode == null
+                                    ? 'text' : commentProps.buttonMode;
+                            }
+                            if (composeSource.buttonSplit == null) {
+                                composeSource.buttonSplit = commentProps.buttonSplit == null
+                                    ? false : commentProps.buttonSplit;
+                            }
                             if (commentProps.buttonMode == null) {
                                 commentProps.buttonMode = 'text';
                             }
                             if (commentProps.buttonSplit == null) {
                                 commentProps.buttonSplit = false;
                             }
+                            commentProps = hasCommentCompose ? composeSource : commentProps;
                             var attachStyle = commentProps.attachStyle === 'dropzone' ? 'dropzone' : 'toolbar';
                             var sendBtn = (window.PortalForm && window.PortalForm.liveSendButtonHtml)
                                 ? window.PortalForm.liveSendButtonHtml(commentProps, 'Отправить')
@@ -7099,10 +7125,32 @@
                                 }
                                 fieldRows.push(row);
                             }
+                            var formHtml = ''
+                                + '<form id="cp-comment-form" class="cp-form cp-comment-form" data-key="'
+                                +   escapeHtml(issueKey) + '" data-desk="'
+                                +   escapeHtml(String(item.serviceDeskId || '')) + '"'
+                                +   ' data-attach-style="' + escapeHtml(attachStyle) + '">'
+                                +   (attachStyle === 'toolbar'
+                                    ? ('<div class="cp-comment-composer">'
+                                        + '<h3 class="cp-comment-composer-title">'
+                                        + partTitle(hasCommentCompose ? composeSource : null, 'Добавить комментарий')
+                                        + '</h3>'
+                                        + '<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
+                                        + '<textarea id="cp-comment" name="body" rows="3"'
+                                        + ' placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'
+                                        + attachBlock
+                                        + '</div>')
+                                    : ('<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
+                                        + '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                                        + attachBlock))
+                                +   '<div id="cp-comment-status" class="cp-status" hidden></div>'
+                                + '</form>';
                             var sendHtml = (window.PortalForm && window.PortalForm.liveSendButtonHtml)
                                 ? window.PortalForm.liveSendButtonHtml(sendPart, 'Отправить')
                                 : '<button type="button" class="cp-btn cp-btn-primary">Отправить</button>';
-                            sendHtml = sendHtml.replace('<button', '<button id="cp-comment-send"');
+                            if (!hasCommentCompose) {
+                                sendHtml = sendHtml.replace('<button', '<button id="cp-comment-send"');
+                            }
                             var clipHtml = ''
                                 + '<div class="cp-comment-toolbar"><div class="cp-comment-tools">'
                                 + '<label class="cp-tool-btn" title="Прикрепить файл" for="cp-comment-files">'
@@ -7132,34 +7180,22 @@
                                         || '<div class="cp-meta">Нет вложений</div>'),
                                 reqFields: '<h3 class="cp-detail-col-title">' + partTitle(fieldsPart, 'Поля заявки') + '</h3>'
                                     + '<div class="cp-attrs cp-attrs-compact">' + fieldRows.join('') + '</div>',
-                                reqCommentList: '<h3 class="cp-detail-col-title">' + partTitle(listPart, 'Комментарии') + '</h3>'
+                                reqAssets: '<div class="cp-ah-request" id="cp-ah-request"></div>',
+                                reqCommentList: '<h3 class="cp-detail-col-title">' + partTitle(listPart, 'Комментарий') + '</h3>'
                                     + commentsHtml,
-                                reqCommentInput: '<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
-                                    + '<textarea id="cp-comment" name="body" rows="3" placeholder="'
-                                    + escapeHtml((inputPart && inputPart.placeholder) || 'Напишите комментарий…')
-                                    + '"></textarea>'
-                                    + '<div id="cp-comment-status" class="cp-status" hidden></div>',
+                                reqCommentCompose: formHtml,
+                                reqCommentInput: hasCommentCompose
+                                    ? ('<textarea rows="3" disabled placeholder="'
+                                        + escapeHtml((inputPart && inputPart.placeholder) || 'Напишите комментарий…')
+                                        + '"></textarea>')
+                                    : ('<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
+                                        + '<textarea id="cp-comment" name="body" rows="3" placeholder="'
+                                        + escapeHtml((inputPart && inputPart.placeholder) || 'Напишите комментарий…')
+                                        + '"></textarea>'
+                                        + '<div id="cp-comment-status" class="cp-status" hidden></div>'),
                                 reqCommentSend: sendHtml,
-                                reqCommentAttach: clipHtml
+                                reqCommentAttach: hasCommentCompose ? '' : clipHtml
                             };
-                            var formHtml = ''
-                                + '<form id="cp-comment-form" class="cp-form cp-comment-form" style="margin-top:1rem" data-key="'
-                                +   escapeHtml(issueKey) + '" data-desk="'
-                                +   escapeHtml(String(item.serviceDeskId || '')) + '"'
-                                +   ' data-attach-style="' + escapeHtml(attachStyle) + '">'
-                                +   (attachStyle === 'toolbar'
-                                    ? ('<div class="cp-comment-composer">'
-                                        + '<h3 class="cp-comment-composer-title">Добавить комментарий</h3>'
-                                        + '<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
-                                        + '<textarea id="cp-comment" name="body" rows="3"'
-                                        + ' placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'
-                                        + attachBlock
-                                        + '</div>')
-                                    : ('<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
-                                        + '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
-                                        + attachBlock))
-                                +   '<div id="cp-comment-status" class="cp-status" hidden></div>'
-                                + '</form>';
                             loadLayout(function () {
                                 if (!isCurrentRoute(seq, 'request')) {
                                     return;
@@ -7171,12 +7207,14 @@
                                 var detailsHtml = '<div class="cp-detail'
                                     + (detailsLayout === 'columns' ? ' cp-detail-columns' : '')
                                     + '">' + details + '</div>';
-                                var commentsBlockHtml = ''
-                                    + '<div class="pf-comments">'
-                                    +   '<h2 class="pf-section-title">Комментарии</h2>'
-                                    +   commentsHtml
-                                    +   formHtml
-                                    + '</div>';
+                                var commentsBlockHtml = '<div class="pf-comments">';
+                                if (!hasCommentList) {
+                                    commentsBlockHtml += '<h2 class="pf-section-title">Комментарии</h2>' + commentsHtml;
+                                }
+                                if (!hasCommentCompose) {
+                                    commentsBlockHtml += formHtml;
+                                }
+                                commentsBlockHtml += '</div>';
                                 paintHtml(window.PortalForm.renderRequest({
                                     portal: portalConfig(),
                                     layout: layoutDoc,
