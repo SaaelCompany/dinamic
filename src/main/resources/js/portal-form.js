@@ -4037,14 +4037,12 @@
      * grow past the height saved in the designer and cover whatever sits below.
      * Push a block down only when the block above it actually covers it.
      * Extra line-height inside a gap does not move the page. Side-by-side
-     * controls stay put, and blocks placed on top of each other on purpose
-     * are not unpacked. The designer canvas is never moved.
+     * controls stay put. Two auto-height cards in the same column are
+     * separated when one actually covers the other — a saved box that
+     * overlaps on purpose no longer hides the card below it.
      */
     function reflowFreeformLayers(board) {
         if (!board || !board.querySelectorAll) {
-            return;
-        }
-        if (board.closest && board.closest('#pd-canvas')) {
             return;
         }
         var nodes = board.querySelectorAll('.pf-layer');
@@ -4154,8 +4152,20 @@
                 if (overlapW <= 8) {
                     continue;
                 }
-                // Designed side by side, or placed on top of each other on purpose.
-                if (cur.designTop < prev.designTop + prev.designH - 2) {
+                // Same row: columns sitting next to each other, not a stack.
+                if (Math.abs(cur.designTop - prev.designTop) < 20) {
+                    continue;
+                }
+                var bothAuto = cur.node.getAttribute('data-auto-height') === '1'
+                    && prev.node.getAttribute('data-auto-height') === '1';
+                // A sliver of horizontal overlap is still a neighbour, not a cover.
+                if (bothAuto && overlapW < cur.width * 0.45) {
+                    continue;
+                }
+                // Fixed blocks that start inside a saved box were placed there.
+                // Auto-height cards (assignee, participants, comments) are not:
+                // the card below has to clear the one that paints over it.
+                if (!bothAuto && cur.designTop < prev.designTop + prev.designH - 2) {
                     continue;
                 }
                 // Move only when the block above actually covers this one.

@@ -2706,6 +2706,7 @@
                     if (!drag) {
                         syncAutoHeights();
                         fitBoardToContent();
+                        adoptReflowTops();
                     }
                 }, 0);
                 setTimeout(function () {
@@ -2727,6 +2728,33 @@
                 if (el && h > 0) {
                     el.h = h;
                 }
+            }
+        }
+
+        function adoptReflowTops() {
+            var board = document.querySelector('#pd-canvas .pf-free-board');
+            if (!board) {
+                return;
+            }
+            var layers = board.querySelectorAll('.pf-layer');
+            var moved = false;
+            var i;
+            for (i = 0; i < layers.length; i++) {
+                var el = findEl(layers[i].getAttribute('data-el-id'));
+                var top = parseFloat(layers[i].style.top);
+                if (!el || isNaN(top)) {
+                    continue;
+                }
+                var next = Math.round(top);
+                if (Math.abs(Number(el.y || 0) - next) > 1) {
+                    el.y = next;
+                    moved = true;
+                }
+            }
+            if (moved) {
+                dirty = true;
+                setStatus('Блок, который накрывал соседний, сдвинут вниз. Сохраните макет.');
+                scheduleLivePortal(false);
             }
         }
 
