@@ -816,60 +816,9 @@
         return layout;
     }
 
-    function pageHasSlaBlock(layout) {
-        var els = pageElements(layout, 'request', {});
-        var i;
-        for (i = 0; i < els.length; i++) {
-            if (els[i] && els[i].type === 'slaBlock') {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function ensureSlaBlockElement(layout, portal) {
-        if (!layout || !layout.pages || !layout.pages.request) {
-            return layout;
-        }
-        if (pageHasSlaBlock(layout)) {
-            return layout;
-        }
-        var page = layout.pages.request;
-        var els = page.elements || [];
-        var bodyEl = null;
-        var i;
-        for (i = 0; i < els.length; i++) {
-            if (els[i] && els[i].type === 'requestBody') {
-                bodyEl = els[i];
-                break;
-            }
-        }
-        var x = bodyEl ? Number(bodyEl.x || 40) : 40;
-        var y = bodyEl ? Number(bodyEl.y || 230) : 230;
-        var w = bodyEl ? Number(bodyEl.w || 640) : 640;
-        var slaEl = {
-            id: 'rq-sla',
-            type: 'slaBlock',
-            x: x,
-            y: y,
-            w: w,
-            h: 120,
-            z: 45,
-            locked: false,
-            hidden: false,
-            name: 'SLA',
-            props: {
-                title: 'SLA',
-                background: 'transparent',
-                borderRadius: 12,
-                padding: 0,
-                autoHeight: true
-            }
-        };
-        if (bodyEl) {
-            bodyEl.y = y + 136;
-        }
-        page.elements = els.concat([slaEl]);
+    function ensureSlaBlockElement(layout) {
+        // The request page starts with an SLA block in the default layout.
+        // Once it is deleted, do not put it back.
         return layout;
     }
 
@@ -2153,7 +2102,6 @@
             layout = applyAssigneePlace(layout);
             layout = tightenAssetChrome(layout);
             layout = clampLayoutToArtboard(layout);
-            layout = ensureSlaBlockElement(layout, p);
         }
         var hasComments = !!(layout && pageHasVisibleHost(layout, 'request', 'requestComments'));
         var detailsHtml = opts.detailsHtml;

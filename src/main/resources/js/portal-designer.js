@@ -235,9 +235,6 @@
             if (window.PortalForm.ensureCreateFormElement) {
                 window.PortalForm.ensureCreateFormElement(layout, portal);
             }
-            if (window.PortalForm.ensureSlaBlockElement) {
-                window.PortalForm.ensureSlaBlockElement(layout, portal);
-            }
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.portal = portal;

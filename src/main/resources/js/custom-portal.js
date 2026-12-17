@@ -299,40 +299,6 @@
         return doc;
     }
 
-    function ensureRequestSlaLayout(doc) {
-        if (!doc || !doc.pages || !doc.pages.request) {
-            return doc;
-        }
-        var page = doc.pages.request;
-        if (!page.elements) {
-            page.elements = [];
-        }
-        var i;
-        for (i = 0; i < page.elements.length; i++) {
-            if (page.elements[i] && page.elements[i].type === 'slaBlock') {
-                return doc;
-            }
-        }
-        page.elements.push({
-            id: 'slaBlock-25-820',
-            type: 'slaBlock',
-            name: 'SLA',
-            x: 820,
-            y: 108,
-            w: 340,
-            h: 280,
-            z: 25,
-            locked: false,
-            hidden: false,
-            props: {
-                title: 'SLA',
-                borderRadius: 16,
-                background: 'rgba(255,255,255,0.92)'
-            }
-        });
-        return doc;
-    }
-
     function repairRequestRegionStack(page) {
         if (!page || !page.elements) {
             return;
@@ -520,8 +486,8 @@
         if (!parsed.pages) {
             return null;
         }
-        return repairHeroInkColors(ensureRequestSlaLayout(
-            ensureRequestRegionsLayout(ensureProfileLayout(parsed))));
+        return repairHeroInkColors(
+            ensureRequestRegionsLayout(ensureProfileLayout(parsed)));
     }
 
     function loadLayout(cb) {
@@ -7216,7 +7182,10 @@
                                 details += participantsSectionHtml(issueKey);
                             }
                         }
-                        if (!hasFreeSla) {
+                        // A freeform request page shows SLA only in its own block.
+                        // Deleting that block removes SLA from the page.
+                        var freeformRequest = !!(layoutDoc && layoutDoc.freeform);
+                        if (!hasFreeSla && !freeformRequest) {
                             details += slaSlot('in-details');
                         }
                         if (!hasAssetBlock) {
