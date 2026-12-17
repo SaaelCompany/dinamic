@@ -38,7 +38,20 @@
             subPause: "на паузе · осталось ",
             subOver: "опоздание ",
             subWas: " · было ",
-            subJoin: " · "
+            subJoin: " · ",
+            bannerTitle: "SLA",
+            bannerLead: "Соглашение об уровне услуг",
+            bannerRemaining: "Оставшееся время",
+            bannerElapsed: "Прошедшее время",
+            bannerOverdue: "Просрочено на",
+            bannerPaused: "Время на паузе",
+            bannerWithin: "В пределах SLA",
+            bannerRisk: "Истекает",
+            bannerOutside: "Вне SLA",
+            bannerPausedBadge: "На паузе",
+            bannerDone: "Выполнено",
+            bannerMissed: "Просрочено",
+            bannerNone: "Нет данных"
         },
         en: {
             paused: "Paused",
@@ -75,7 +88,20 @@
             subPause: "paused · ",
             subOver: "overdue ",
             subWas: " · was ",
-            subJoin: " · "
+            subJoin: " · ",
+            bannerTitle: "SLA",
+            bannerLead: "Service Level Agreement",
+            bannerRemaining: "Remaining time",
+            bannerElapsed: "Elapsed time",
+            bannerOverdue: "Overdue by",
+            bannerPaused: "Clock paused",
+            bannerWithin: "Within SLA",
+            bannerRisk: "At risk",
+            bannerOutside: "Outside SLA",
+            bannerPausedBadge: "Paused",
+            bannerDone: "Completed",
+            bannerMissed: "Missed",
+            bannerNone: "No data"
         }
     };
 
@@ -231,10 +257,17 @@
             span.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
         } else if (name === "check") {
             span.innerHTML = '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>';
+        } else if (name === "clock") {
+            span.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>';
         } else {
             span.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 2.2l6.2 11.2H1.8L8 2.2z" fill="none" stroke="currentColor" stroke-width="1.4"></path><path d="M8 6.5v3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path></svg>';
         }
         return span;
+    }
+
+    function bannerDuration(millis, locale) {
+        // Calendar-style units for the banner mockup: "2 дн. 14 ч. 33 мин."
+        return formatDuration(millis, "banner", 24, 7, locale);
     }
 
     function dot(state) {
@@ -278,9 +311,11 @@
         var minutes = Math.floor((abs % hour) / minute);
         var text = style === "spoken"
             ? spoken(weeks, days, hours, minutes, russian)
-            : style === "precise"
-                ? precise(weeks, days, hours, minutes, russian)
-                : largest(weeks, days, hours, minutes, russian);
+            : style === "banner"
+                ? bannerParts(weeks, days, hours, minutes, russian)
+                : style === "precise"
+                    ? precise(weeks, days, hours, minutes, russian)
+                    : largest(weeks, days, hours, minutes, russian);
         if (negative && text.charAt(0) !== "0") {
             return (russian ? "\u2212" : "-") + text;
         }
@@ -322,6 +357,23 @@
         }
         if (!parts.length) {
             return russian ? "0 мин." : "0m";
+        }
+        return parts.join(" ");
+    }
+
+    function bannerParts(weeks, days, hours, minutes, russian) {
+        var totalDays = weeks * 7 + days;
+        var values = [totalDays, hours, minutes];
+        var labels = russian ? ["дн.", "ч.", "мин."] : ["d", "h", "m"];
+        var parts = [];
+        var i;
+        for (i = 0; i < values.length; i++) {
+            if (values[i] > 0 || (i === values.length - 1 && !parts.length)) {
+                parts.push(unit(values[i], labels[i], russian));
+            }
+            if (parts.length === 3) {
+                break;
+            }
         }
         return parts.join(" ");
     }
@@ -854,6 +906,109 @@
         body.appendChild(list);
     }
 
+    function bannerBadgeLabel(state, locale) {
+        if (state === "running" || state === "met") {
+            return t(locale, "bannerWithin");
+        }
+        if (state === "at_risk") {
+            return t(locale, "bannerRisk");
+        }
+        if (state === "paused") {
+            return t(locale, "bannerPausedBadge");
+        }
+        if (state === "breached" || state === "missed") {
+            return state === "missed" ? t(locale, "bannerMissed") : t(locale, "bannerOutside");
+        }
+        if (state === "inactive") {
+            return t(locale, "bannerNone");
+        }
+        return t(locale, state);
+    }
+
+    function bannerHintLabel(state, timeMode, locale) {
+        if (state === "breached" || state === "missed") {
+            return t(locale, "bannerOverdue");
+        }
+        if (state === "paused") {
+            return t(locale, "bannerPaused");
+        }
+        if (state === "met") {
+            return t(locale, "bannerDone");
+        }
+        if (timeMode === "elapsed") {
+            return t(locale, "bannerElapsed");
+        }
+        return t(locale, "bannerRemaining");
+    }
+
+    function bannerTimeNode(metric, block, model, described) {
+        var clockBlock = asRemaining(block);
+        var mode = clockBlock.timeMode || "remaining";
+        var ms = primaryMs(metric, mode);
+        if (described.state === "breached" || described.state === "missed") {
+            ms = Math.abs(metric.remainingMs || 0);
+        }
+        var text;
+        if (block.textSource === "jira" && metric.jira) {
+            text = displayText(metric, clockBlock, model);
+        } else {
+            text = bannerDuration(ms, model.locale);
+        }
+        var node = el("span", "psla-time psla-banner-time psla-state-" + described.state, text);
+        node.setAttribute("data-psla-tick", String(metric.id));
+        node.setAttribute("data-psla-mode", mode);
+        node.setAttribute("data-psla-format", "banner");
+        if (described.state === "breached" || described.state === "missed") {
+            node.setAttribute("data-psla-abs", "1");
+        }
+        if (block.textSource === "jira") {
+            node.setAttribute("data-psla-source", "jira");
+        }
+        return node;
+    }
+
+    function renderBanner(body, block, model, metrics) {
+        var stack = el("div", "psla-banner-list");
+        var locale = model.locale;
+        var i;
+        for (i = 0; i < metrics.length; i++) {
+            var metric = metrics[i];
+            var described = describe(metric, block.riskPercent);
+            var card = el("div", "psla-banner psla-state-" + described.state);
+            var brand = el("div", "psla-banner-brand");
+            var ico = el("div", "psla-banner-ico");
+            ico.appendChild(icon("clock"));
+            brand.appendChild(ico);
+            var brandCopy = el("div", "psla-banner-brand-copy");
+            brandCopy.appendChild(el("div", "psla-banner-title",
+                block.title || t(locale, "bannerTitle")));
+            brandCopy.appendChild(el("div", "psla-banner-lead",
+                block.subtitle || t(locale, "bannerLead")));
+            brand.appendChild(brandCopy);
+            card.appendChild(brand);
+
+            var mid = el("div", "psla-banner-mid");
+            if (block.showName !== false && metric.name) {
+                mid.appendChild(el("div", "psla-banner-metric", metric.name));
+            }
+            mid.appendChild(bannerTimeNode(metric, block, model, described));
+            mid.appendChild(el("div", "psla-banner-hint",
+                bannerHintLabel(described.state, (block.timeMode || "remaining"), locale)));
+            card.appendChild(mid);
+
+            var side = el("div", "psla-banner-side");
+            var badge = el("span", "psla-banner-badge psla-state-" + described.state);
+            if (described.state === "running" || described.state === "met") {
+                badge.appendChild(icon("check"));
+            }
+            badge.appendChild(document.createTextNode(bannerBadgeLabel(described.state, locale)));
+            side.appendChild(badge);
+            card.appendChild(side);
+            stack.appendChild(card);
+        }
+        body.appendChild(stack);
+    }
+
     function portalMeta(metric, block, model, described) {
         if (described.state === "met" || described.state === "inactive") {
             return null;
@@ -1164,6 +1319,7 @@
         "status-strip": renderStrip,
         plain: renderPlain,
         portal: renderPortal,
+        banner: renderBanner,
         when: renderWhen,
         facts: renderFacts,
         clock: renderClock,
@@ -1181,7 +1337,7 @@
             return false;
         }
         var variant = block.variant || "compact";
-        if (opts.dense && variant === "portal") {
+        if (opts.dense && (variant === "portal" || variant === "banner")) {
             variant = "badges";
         }
         var root = el("section", "psla-block psla-variant-" + variant + " psla-zone-" + (block.zone || "in-details"));
@@ -1197,12 +1353,14 @@
             root.className += " is-collapsed";
         }
         var hideHead = opts.dense || opts.embed || variant === "status-strip" || variant === "badges"
+            || variant === "banner"
             || block.zone === "in-details";
         if (!hideHead) {
             var head = header(block, open);
             root.appendChild(head);
             wireCollapse(root, head, block);
-        } else if ((opts.embed || block.zone === "in-details") && !opts.hideEmbedLabel) {
+        } else if ((opts.embed || block.zone === "in-details") && !opts.hideEmbedLabel
+                && variant !== "banner") {
             var label = el("div", "psla-embed-label", block.title || "SLA");
             root.appendChild(label);
         }

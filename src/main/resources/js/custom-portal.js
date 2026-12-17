@@ -769,6 +769,42 @@
             + (helpText ? '<p class="cp-help">' + escapeHtml(helpText) + '</p>' : '');
     }
 
+    function wireCommentAttachToolbar(rootEl) {
+        var root = rootEl || document;
+        var input = root.querySelector('.cp-comment-toolbar input.cp-file');
+        var names = root.querySelector('.cp-comment-toolbar [data-attach-names]');
+        var toolBtn = root.querySelector('.cp-comment-toolbar .cp-tool-btn');
+        if (!input || input.getAttribute('data-toolbar-wired') === '1') {
+            return;
+        }
+        input.setAttribute('data-toolbar-wired', '1');
+        function refreshNames() {
+            if (!names) {
+                return;
+            }
+            if (!input.files || !input.files.length) {
+                names.hidden = true;
+                names.textContent = '';
+                if (toolBtn) {
+                    toolBtn.className = toolBtn.className.replace(/\s*is-active\b/g, '');
+                }
+                return;
+            }
+            var list = [];
+            var f;
+            for (f = 0; f < input.files.length; f++) {
+                list.push(input.files[f].name);
+            }
+            names.hidden = false;
+            names.textContent = list.join(', ');
+            if (toolBtn && toolBtn.className.indexOf('is-active') < 0) {
+                toolBtn.className += ' is-active';
+            }
+        }
+        input.addEventListener('change', refreshNames);
+        refreshNames();
+    }
+
     function wireDropzones(rootEl) {
         var zones = (rootEl || document).querySelectorAll('[data-dropzone]');
         var i;
@@ -1554,11 +1590,18 @@
                     }
                 }
             }
+            var isBanner = times[i].getAttribute('data-psla-format') === 'banner';
+            var style = isBanner ? 'banner' : ((block && block.timeStyle) || 'precise');
+            var dayHours = isBanner ? 24 : slaState.model.hoursPerDay;
+            var weekDays = isBanner ? 7 : slaState.model.daysPerWeek;
+            if (isBanner && times[i].getAttribute('data-psla-abs') === '1' && ms < 0) {
+                ms = -ms;
+            }
             var text = window.PortalSlaRender.formatDuration(
                 ms,
-                (block && block.timeStyle) || 'precise',
-                slaState.model.hoursPerDay,
-                slaState.model.daysPerWeek,
+                style,
+                dayHours,
+                weekDays,
                 slaState.model.locale
             );
             if (times[i].getAttribute('data-psla-abs') === '1'
@@ -6856,21 +6899,50 @@
                             var commentProps = (window.PortalForm && window.PortalForm.findPageElementProps)
                                 ? window.PortalForm.findPageElementProps(layoutDoc, 'request', 'requestComments')
                                 : {};
+                            if (!commentProps) {
+                                commentProps = {};
+                            }
+                            if (commentProps.buttonMode == null) {
+                                commentProps.buttonMode = 'both';
+                            }
+                            if (commentProps.buttonSplit == null) {
+                                commentProps.buttonSplit = true;
+                            }
+                            var attachStyle = commentProps.attachStyle === 'dropzone' ? 'dropzone' : 'toolbar';
                             var sendBtn = (window.PortalForm && window.PortalForm.liveSendButtonHtml)
                                 ? window.PortalForm.liveSendButtonHtml(commentProps, 'Отправить')
                                 : '<button type="submit" class="cp-btn cp-btn-primary">Отправить</button>';
+                            var attachBlock = '';
+                            if (attachStyle === 'toolbar'
+                                    && window.PortalForm && window.PortalForm.commentAttachToolbarHtml) {
+                                attachBlock = window.PortalForm.commentAttachToolbarHtml(commentProps, {
+                                    live: true,
+                                    inputId: 'cp-comment-files'
+                                });
+                            } else {
+                                attachBlock = ''
+                                    + '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
+                                    +   fileDropzoneHtml('cp-comment-files', 'attachment',
+                                        'Файлы прикрепятся к комментарию.')
+                                    + '</div>'
+                                    + '<div class="cp-actions">' + sendBtn + '</div>';
+                            }
                             var formHtml = ''
-                                + '<form id="cp-comment-form" class="cp-form" style="margin-top:1rem" data-key="'
+                                + '<form id="cp-comment-form" class="cp-form cp-comment-form" style="margin-top:1rem" data-key="'
                                 +   escapeHtml(issueKey) + '" data-desk="'
-                                +   escapeHtml(String(item.serviceDeskId || '')) + '">'
-                                +   '<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
-                                +   '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
-                                +   '<div class="cp-field" data-field-id="attachment"><label>Вложения</label>'
-                                +     fileDropzoneHtml('cp-comment-files', 'attachment',
-                                    'Файлы прикрепятся к комментарию.')
-                                +   '</div>'
+                                +   escapeHtml(String(item.serviceDeskId || '')) + '"'
+                                +   ' data-attach-style="' + escapeHtml(attachStyle) + '">'
+                                +   (attachStyle === 'toolbar'
+                                    ? ('<div class="cp-comment-composer">'
+                                        + '<label class="cp-sr-only" for="cp-comment">Новый комментарий</label>'
+                                        + '<textarea id="cp-comment" name="body" rows="3"'
+                                        + ' placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'
+                                        + attachBlock
+                                        + '</div>')
+                                    : ('<div class="cp-field"><label for="cp-comment">Новый комментарий</label>'
+                                        + '<textarea id="cp-comment" name="body" rows="3"></textarea></div>'
+                                        + attachBlock))
                                 +   '<div id="cp-comment-status" class="cp-status" hidden></div>'
-                                +   '<div class="cp-actions">' + sendBtn + '</div>'
                                 + '</form>';
                             loadLayout(function () {
                                 if (!isCurrentRoute(seq, 'request')) {
@@ -6904,6 +6976,7 @@
                                 var form = document.getElementById('cp-comment-form');
                                 if (form) {
                                     wireDropzones(form);
+                                    wireCommentAttachToolbar(form);
                                     form.addEventListener('submit', onCommentSubmit);
                                 }
                                 paintRequestAssets(issueKey, item, assetIds);

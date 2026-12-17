@@ -980,7 +980,16 @@
             locked: false,
             hidden: false,
             name: 'Комментарии',
-            props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true }
+            props: {
+                background: '#ffffff',
+                borderRadius: 18,
+                padding: 16,
+                autoHeight: true,
+                attachStyle: 'toolbar',
+                buttonMode: 'both',
+                buttonSplit: true,
+                buttonText: 'Отправить'
+            }
         }]);
         return layout;
     }
@@ -1836,42 +1845,96 @@
         return styleFromProps(props, extra);
     }
 
+    function paperclipIconHtml() {
+        return '<svg class="cp-tool-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"'
+            + ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            + '<path d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 01-7.78-7.78l9.19-9.19a3.5 3.5 0 014.95 4.95l-9.2 9.19a1.5 1.5 0 01-2.12-2.12l8.49-8.48"/></svg>';
+    }
+
+    function sendPlaneIconHtml() {
+        return '<svg class="pf-btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            + '<path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L15 12 3.5 13.8z"/></svg>';
+    }
+
     function sendButtonHtml(props, fallbackLabel) {
         props = props || {};
         var mode = props.buttonMode || 'text';
         var label = props.buttonText || props.submitLabel || fallbackLabel || 'Отправить';
-        var icon = '<svg class="pf-btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-            + '<path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L15 12 3.5 13.8z"/></svg>';
+        var icon = sendPlaneIconHtml();
+        var split = !!props.buttonSplit;
+        var main;
         if (mode === 'icon') {
-            return '<button type="button" class="cp-btn cp-btn-primary cp-btn-icon" disabled'
+            main = '<button type="button" class="cp-btn cp-btn-primary cp-btn-icon" disabled'
                 + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">'
                 + icon + '</button>';
-        }
-        if (mode === 'icon-text' || mode === 'both') {
-            return '<button type="button" class="cp-btn cp-btn-primary" disabled>'
+        } else if (mode === 'icon-text' || mode === 'both') {
+            main = '<button type="button" class="cp-btn cp-btn-primary" disabled>'
                 + icon + '<span>' + esc(label) + '</span></button>';
+        } else {
+            main = '<button type="button" class="cp-btn cp-btn-primary" disabled>'
+                + esc(label) + '</button>';
         }
-        return '<button type="button" class="cp-btn cp-btn-primary" disabled>'
-            + esc(label) + '</button>';
+        if (!split) {
+            return main;
+        }
+        return '<div class="cp-btn-split" aria-disabled="true">'
+            + main
+            + '<button type="button" class="cp-btn cp-btn-primary cp-btn-split-caret" disabled'
+            + ' aria-label="Ещё" tabindex="-1">'
+            + '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor"'
+            + ' d="M4.2 6.2L8 10l3.8-3.8"/></svg></button></div>';
     }
 
     function liveSendButtonHtml(props, fallbackLabel) {
         props = props || {};
         var mode = props.buttonMode || 'text';
         var label = props.buttonText || props.submitLabel || fallbackLabel || 'Отправить';
-        var icon = '<svg class="pf-btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-            + '<path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L15 12 3.5 13.8z"/></svg>';
+        var icon = sendPlaneIconHtml();
+        var split = !!props.buttonSplit;
+        var main;
         if (mode === 'icon') {
-            return '<button type="submit" class="cp-btn cp-btn-primary cp-btn-icon"'
+            main = '<button type="submit" class="cp-btn cp-btn-primary cp-btn-icon"'
                 + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">'
                 + icon + '</button>';
-        }
-        if (mode === 'icon-text' || mode === 'both') {
-            return '<button type="submit" class="cp-btn cp-btn-primary">'
+        } else if (mode === 'icon-text' || mode === 'both') {
+            main = '<button type="submit" class="cp-btn cp-btn-primary">'
                 + icon + '<span>' + esc(label) + '</span></button>';
+        } else {
+            main = '<button type="submit" class="cp-btn cp-btn-primary">'
+                + esc(label) + '</button>';
         }
-        return '<button type="submit" class="cp-btn cp-btn-primary">'
-            + esc(label) + '</button>';
+        if (!split) {
+            return main;
+        }
+        return '<div class="cp-btn-split">'
+            + main
+            + '<button type="button" class="cp-btn cp-btn-primary cp-btn-split-caret"'
+            + ' aria-label="Ещё" tabindex="-1">'
+            + '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor"'
+            + ' d="M4.2 6.2L8 10l3.8-3.8"/></svg></button></div>';
+    }
+
+    function commentAttachToolbarHtml(props, opts) {
+        props = props || {};
+        opts = opts || {};
+        var live = !!opts.live;
+        var inputId = opts.inputId || 'cp-comment-files';
+        var disabled = live ? '' : ' disabled';
+        return ''
+            + '<div class="cp-comment-toolbar">'
+            +   '<div class="cp-comment-tools">'
+            +     '<label class="cp-tool-btn" title="Прикрепить файл" for="' + esc(inputId) + '">'
+            +       '<input id="' + esc(inputId) + '" name="attachment" type="file" class="cp-file cp-file-hidden"'
+            +         ' multiple' + disabled + '/>'
+            +       paperclipIconHtml()
+            +       '<span class="cp-sr-only">Вложение</span>'
+            +     '</label>'
+            +   '</div>'
+            +   '<div class="cp-comment-toolbar-right">'
+            +     '<div class="cp-attach-names" data-attach-names hidden></div>'
+            +     (live ? liveSendButtonHtml(props, 'Отправить') : sendButtonHtml(props, 'Отправить'))
+            +   '</div>'
+            + '</div>';
     }
 
     function sampleCreateFieldsHtml(submitLabel, props) {
@@ -1900,20 +1963,22 @@
                 breached: false,
                 paused: false,
                 completed: false,
+                ongoing: true,
                 customerVisible: true,
                 breachTimeMs: Date.now() + 2 * 60 * 60 * 1000
             },
             {
                 id: 'time-to-resolution',
-                name: 'Время до решения',
-                remainingMs: -(8 * 24 * 60 * 60 * 1000),
-                elapsedMs: 15 * 24 * 60 * 60 * 1000,
-                goalMs: 7 * 24 * 60 * 60 * 1000,
-                breached: true,
+                name: 'Time to resolution',
+                remainingMs: ((2 * 24) + 14) * 60 * 60 * 1000 + 33 * 60 * 1000,
+                elapsedMs: 10 * 60 * 60 * 1000,
+                goalMs: 3 * 24 * 60 * 60 * 1000,
+                breached: false,
                 paused: false,
                 completed: false,
+                ongoing: true,
                 customerVisible: true,
-                breachTimeMs: Date.now() - 8 * 24 * 60 * 60 * 1000
+                breachTimeMs: Date.now() + ((2 * 24) + 14) * 60 * 60 * 1000 + 33 * 60 * 1000
             }
         ];
     }
@@ -1922,7 +1987,7 @@
         var src = block || {};
         var out = {
             id: src.id || 'sla-preview',
-            variant: src.variant || 'portal',
+            variant: src.variant || 'banner',
             zone: src.zone || 'in-details',
             title: src.title || 'SLA',
             showName: src.showName !== false,
@@ -2036,6 +2101,23 @@
                 +     '<span class="psla-timeline-state">Срок прошёл</span></div>'
                 +     '<p class="psla-sub">опоздание 1 н. 1 д.</p></li></ol>'
                 + '</div></div></div>';
+        }
+        if (v === 'banner') {
+            return ''
+                + '<div class="psla-block psla-variant-banner psla-embed '
+                + themeClass + ' pf-preview-sla"><div class="psla-body"><div class="psla-banner-list">'
+                +   '<div class="psla-banner psla-state-running">'
+                +     '<div class="psla-banner-brand"><div class="psla-banner-ico" aria-hidden="true">'
+                +       '<span class="psla-icon psla-icon-clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>'
+                +       '<div class="psla-banner-brand-copy"><div class="psla-banner-title">SLA</div>'
+                +         '<div class="psla-banner-lead">Соглашение об уровне услуг</div></div></div>'
+                +     '<div class="psla-banner-mid"><div class="psla-banner-metric">Time to resolution</div>'
+                +       '<span class="psla-time psla-banner-time">2 дн. 14 ч. 33 мин.</span>'
+                +       '<div class="psla-banner-hint">Оставшееся время</div></div>'
+                +     '<div class="psla-banner-side"><span class="psla-banner-badge psla-state-running">'
+                +       '<span class="psla-icon psla-icon-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>'
+                +       'В пределах SLA</span></div>'
+                +   '</div></div></div></div>';
         }
         // portal + clock default to portal cards (clock needs SVG from renderer)
         return ''
@@ -2203,15 +2285,40 @@
 
     function sampleRequestCommentsHtml(props) {
         props = props || {};
+        var attachStyle = props.attachStyle === 'dropzone' ? 'dropzone' : 'toolbar';
+        var previewProps = {};
+        var pk;
+        for (pk in props) {
+            if (Object.prototype.hasOwnProperty.call(props, pk)) {
+                previewProps[pk] = props[pk];
+            }
+        }
+        if (previewProps.buttonMode == null) {
+            previewProps.buttonMode = 'both';
+        }
+        if (previewProps.buttonSplit == null) {
+            previewProps.buttonSplit = true;
+        }
+        var composer = '';
+        if (attachStyle === 'toolbar') {
+            composer = ''
+                + '<div class="cp-comment-composer">'
+                +   '<textarea rows="3" disabled placeholder="Напишите комментарий… (поддерживается Markdown)"></textarea>'
+                +   commentAttachToolbarHtml(previewProps, { live: false, inputId: 'pd-comment-files' })
+                + '</div>';
+        } else {
+            composer = ''
+                + '<div class="cp-field"><label>Новый комментарий</label>'
+                +   '<textarea rows="2" disabled placeholder="Напишите комментарий…"></textarea></div>'
+                + '<div class="cp-actions">' + sendButtonHtml(previewProps, 'Отправить') + '</div>';
+        }
         return ''
             + '<div class="pf-comments pf-preview-comments">'
             +   '<h2 class="pf-section-title">Комментарии</h2>'
             +   '<div class="cp-comment"><div class="cp-comment-head"><div class="cp-comment-meta">agent · только что</div></div>'
             +     '<div class="cp-comment-body">Приняли в работу, уточним модель принтера.</div></div>'
             +   '<form class="cp-form" style="margin-top:1rem">'
-            +     '<div class="cp-field"><label>Новый комментарий</label>'
-            +       '<textarea rows="2" disabled placeholder="Напишите комментарий…"></textarea></div>'
-            +     '<div class="cp-actions">' + sendButtonHtml(props, 'Отправить') + '</div>'
+            +     composer
             +   '</form>'
             + '</div>';
     }
@@ -2377,9 +2484,17 @@
                 { id: 'rq-sla', type: 'slaBlock', x: x, y: 220, w: W, h: 120, z: 45, locked: false, hidden: false, name: 'SLA',
                     props: { title: 'SLA', background: 'transparent', borderRadius: 12, padding: 0, autoHeight: true } },
                 { id: 'rq-body', type: 'requestBody', x: x, y: 356, w: W, h: 280, z: 50, locked: false, hidden: false, name: 'Описание заявки',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } },
+                    props: {
+                        background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
+                        detailsLayout: 'columns', showAssignee: true, showPeople: true,
+                        showAttachments: true, showMeta: true
+                    } },
                 { id: 'rq-comments', type: 'requestComments', x: x, y: 652, w: W, h: 320, z: 55, locked: false, hidden: false, name: 'Комментарии',
-                    props: { background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true } }
+                    props: {
+                        background: '#ffffff', borderRadius: 18, padding: 16, autoHeight: true,
+                        attachStyle: 'toolbar', buttonMode: 'both', buttonSplit: true,
+                        buttonText: 'Отправить'
+                    } }
             ]);
         }
         return base.concat([
@@ -3217,6 +3332,7 @@
         sampleSlaMetrics: sampleSlaMetrics,
         requestDetailsLayoutOf: requestDetailsLayoutOf,
         liveSendButtonHtml: liveSendButtonHtml,
+        commentAttachToolbarHtml: commentAttachToolbarHtml,
         findPageElementProps: findPageElementProps,
         createHostStyle: createHostStyle,
         reflowFreeformLayers: reflowFreeformLayers,

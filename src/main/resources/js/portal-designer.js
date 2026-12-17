@@ -63,8 +63,9 @@
         var portalOpen = { canvas: true, brand: false, sla: false, portals: false, advanced: false };
         var inspOpen = { content: true, look: false, type: false };
         var SLA_VARIANTS = [
-            { v: 'plain', label: 'Одной фразой' },
+            { v: 'banner', label: 'Баннер (макет)' },
             { v: 'portal', label: 'Как в портале' },
+            { v: 'plain', label: 'Одной фразой' },
             { v: 'when', label: 'Дата срока' },
             { v: 'facts', label: 'Осталось и срок' },
             { v: 'clock', label: 'Часы' },
@@ -910,7 +911,11 @@
                     showMeta: type === 'requestBody' ? true : undefined,
                     descTitle: type === 'requestBody' ? 'Описание' : undefined,
                     assigneeTitle: type === 'requestBody' ? 'Исполнитель' : undefined,
-                    peopleTitle: type === 'requestBody' ? 'Участники' : undefined
+                    peopleTitle: type === 'requestBody' ? 'Участники' : undefined,
+                    attachStyle: type === 'requestComments' ? 'toolbar' : undefined,
+                    buttonMode: type === 'requestComments' ? 'both' : undefined,
+                    buttonSplit: type === 'requestComments' ? true : undefined,
+                    buttonText: type === 'requestComments' ? 'Отправить' : undefined
                 }
             };
             if (isChromeType(type)) {
@@ -1413,7 +1418,7 @@
         function defaultSlaBlock() {
             return {
                 id: 'sla-main',
-                variant: 'portal',
+                variant: 'banner',
                 zone: 'in-details',
                 title: 'SLA',
                 collapsed: false,
@@ -1486,9 +1491,9 @@
                 + field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
                     + esc(block.title || 'SLA') + '"/>')
                 + field('Как показывать',
-                    presetRow('pd-sla-variant', SLA_VARIANTS, block.variant || 'portal')
+                    presetRow('pd-sla-variant', SLA_VARIANTS, block.variant || 'banner')
                     + '<input type="hidden" id="pd-sla-variant" value="'
-                    + esc(block.variant || 'portal') + '"/>')
+                    + esc(block.variant || 'banner') + '"/>')
                 + segField('Тема', 'pd-sla-theme', [
                     { v: 'brand', label: 'Портал' },
                     { v: 'jira', label: 'Jira' }
@@ -1599,7 +1604,7 @@
             var title = document.getElementById('pd-sla-title');
             if (title) block.title = title.value || 'SLA';
             var variant = slaControl('pd-sla-variant');
-            if (variant) block.variant = variant.value || 'portal';
+            if (variant) block.variant = variant.value || 'banner';
             var theme = slaControl('pd-sla-theme');
             if (theme) block.theme = theme.value || 'brand';
             var zone = document.getElementById('pd-sla-zone');
@@ -2946,14 +2951,21 @@
                         p.buttonBg || portal.accentFrom || '#0047BB', portal.accentFrom || '#0047BB')
                     + colorField('Текст кнопки', 'el-btn-color', p.buttonColor || '#ffffff', '#ffffff')
                     + (isComments
-                        ? (segField('Кнопка отправки', 'el-btn-mode', [
-                            { v: 'text', label: 'Текст' },
-                            { v: 'icon', label: 'Иконка' },
-                            { v: 'both', label: 'Оба' }
-                        ], p.buttonMode || 'text')
+                        ? (segField('Вложения', 'el-attach-style', [
+                            { v: 'toolbar', label: 'Скрепка' },
+                            { v: 'dropzone', label: 'Зона' }
+                        ], p.attachStyle === 'dropzone' ? 'dropzone' : 'toolbar')
+                            + segField('Кнопка отправки', 'el-btn-mode', [
+                                { v: 'text', label: 'Текст' },
+                                { v: 'icon', label: 'Иконка' },
+                                { v: 'both', label: 'Оба' }
+                            ], p.buttonMode || 'both')
                             + field('Подпись кнопки',
                                 '<input class="pd-input" id="el-btn-text" value="'
-                                + esc(p.buttonText || 'Отправить') + '"/>'))
+                                + esc(p.buttonText || 'Отправить') + '"/>')
+                            + '<label class="pd-check"><input type="checkbox" id="el-btn-split"'
+                            + (p.buttonSplit === false ? '' : ' checked')
+                            + '/> Кнопка со стрелкой (split)</label>')
                         : '')
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
                         + (p.autoHeight === false ? '' : ' checked') + '/> Подстраивать высоту</label>'
@@ -3685,6 +3697,14 @@
                 if (btnMode) el.props.buttonMode = btnMode.value || 'text';
                 var btnText = document.getElementById('el-btn-text');
                 if (btnText) el.props.buttonText = btnText.value || 'Отправить';
+                var attachStyleEl = document.getElementById('el-attach-style');
+                if (attachStyleEl) {
+                    el.props.attachStyle = attachStyleEl.value === 'dropzone' ? 'dropzone' : 'toolbar';
+                }
+                var btnSplit = document.getElementById('el-btn-split');
+                if (btnSplit && btnSplit.type === 'checkbox') {
+                    el.props.buttonSplit = btnSplit.checked;
+                }
             }
             if (el.type === 'slaBlock') {
                 var slaCardRadius = document.getElementById('el-sla-card-radius');
