@@ -3732,8 +3732,19 @@
             inner = '<div data-pd-edit="text" style="' + styleFromProps(props) + '">' + esc(props.text || el.name || type) + '</div>';
         }
 
+        var contentScale = props.contentScale != null && props.contentScale !== ''
+            ? Number(props.contentScale) : 1;
+        if (isNaN(contentScale) || contentScale <= 0 || contentScale > 1) {
+            contentScale = 1;
+        }
+        if (contentScale < 0.4) {
+            contentScale = 0.4;
+        }
         var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
             + Number(el.w || 100) + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
+        if (contentScale < 0.999) {
+            box += 'zoom:' + contentScale + ';';
+        }
         var layerBg = resolveBackground(props);
         if (layerBg) {
             box += 'background:' + layerBg + ';';

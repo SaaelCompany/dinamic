@@ -3123,37 +3123,57 @@
                 if (limitScale < 0.5) limitScale = 0.5;
                 boardLimit = Math.round(boardLimit / limitScale);
             }
+            var contentScale = 1;
+            if (el.props && el.props.contentScale != null && el.props.contentScale !== '') {
+                contentScale = Number(el.props.contentScale);
+            }
+            if (isNaN(contentScale) || contentScale <= 0 || contentScale > 1) {
+                contentScale = 1;
+            }
+            if (contentScale < 0.4) {
+                contentScale = 0.4;
+            }
             if (drag.mode === 'move') {
                 var movedW = Number(el.w) || 40;
-                if (movedW > boardLimit) movedW = boardLimit;
-                el.x = Math.max(0, Math.min(boardLimit - movedW, snapValue(drag.origX + dx)));
+                var visualMoved = movedW * contentScale;
+                if (visualMoved > boardLimit) {
+                    movedW = Math.max(40, boardLimit / contentScale);
+                    visualMoved = movedW * contentScale;
+                }
+                el.x = Math.max(0, Math.min(Math.max(0, boardLimit - visualMoved), snapValue(drag.origX + dx)));
                 el.y = Math.max(0, snapValue(drag.origY + dy));
                 el.w = movedW;
             } else {
+                var rdx = dx / contentScale;
+                var rdy = dy / contentScale;
                 var w = drag.origW;
                 var h = drag.origH;
                 var x = drag.origX;
                 var y = drag.origY;
                 if (drag.handle.indexOf('e') >= 0) {
-                    w = Math.max(40, snapValue(drag.origW + dx));
+                    w = Math.max(40, snapValue(drag.origW + rdx));
                 }
                 if (drag.handle.indexOf('s') >= 0) {
-                    h = Math.max(24, snapValue(drag.origH + dy));
+                    h = Math.max(24, snapValue(drag.origH + rdy));
                 }
                 if (drag.handle.indexOf('w') >= 0) {
-                    w = Math.max(40, snapValue(drag.origW - dx));
+                    w = Math.max(40, snapValue(drag.origW - rdx));
                     x = drag.origX + (drag.origW - w);
                 }
                 if (drag.handle.indexOf('n') >= 0) {
-                    h = Math.max(24, snapValue(drag.origH - dy));
+                    h = Math.max(24, snapValue(drag.origH - rdy));
                     y = drag.origY + (drag.origH - h);
                 }
                 el.x = Math.max(0, snapValue(x));
                 el.y = Math.max(0, snapValue(y));
                 el.w = snapValue(w);
                 el.h = snapValue(h);
-                if (el.w > boardLimit) el.w = boardLimit;
-                if (el.x + el.w > boardLimit) el.x = Math.max(0, boardLimit - el.w);
+                var visualW = el.w * contentScale;
+                if (visualW > boardLimit) {
+                    el.w = Math.max(40, boardLimit / contentScale);
+                    visualW = el.w * contentScale;
+                }
+                if (el.x + visualW > boardLimit) el.x = Math.max(0, boardLimit - visualW);
             }
             dirty = true;
             var node = document.querySelector('.pf-layer[data-el-id="' + drag.id + '"]');
@@ -3451,6 +3471,19 @@
             if (isNaN(bgAlphaPct)) bgAlphaPct = 100;
             if (bgAlphaPct < 0) bgAlphaPct = 0;
             if (bgAlphaPct > 100) bgAlphaPct = 100;
+            var contentScalePct = 100;
+            if (p.contentScale != null && p.contentScale !== '') {
+                contentScalePct = Math.round(Number(p.contentScale) * 100);
+            }
+            if (isNaN(contentScalePct)) contentScalePct = 100;
+            if (contentScalePct < 40) contentScalePct = 40;
+            if (contentScalePct > 100) contentScalePct = 100;
+            var contentScaleControl = visualNumber('Масштаб блока', 'el-content-scale', 40, 100, contentScalePct, '%', [
+                { v: 100, label: '100%' },
+                { v: 80, label: '80%' },
+                { v: 70, label: '70%' },
+                { v: 50, label: '50%' }
+            ]);
             var radiusControl = visualNumber(isBtn ? 'Скругление кнопки' : 'Скругление блока', 'el-radius', 0, 48, radiusVal, 'px', [
                         { v: 0, label: 'Прямой', range: 0 },
                         { v: 8, label: 'Мягкий', range: 8 },
@@ -3955,7 +3988,9 @@
                 +   '<div class="pd-insp-type">' + esc(typeLabels[el.type] || el.type) + '</div>'
                 +   '<div class="pd-insp-title">' + esc(el.name || typeLabels[el.type] || el.type) + '</div>'
                 + '</div>'
-                + '<div class="pd-block-radius">' + radiusControl + '</div>'
+                + '<div class="pd-block-radius">' + contentScaleControl
+                + '<p class="pd-hint">Уменьшает саму карточку: текст, актив и SLA. Края по-прежнему меняют рамку.</p>'
+                + radiusControl + '</div>'
                 + sectionTabsHtml(sections, inspSection, 'insp-section')
                 + '<div class="pd-props-scroll">'
                 +   sectionPanel('content', inspSection, contentBody)
@@ -4432,6 +4467,13 @@
             el.props.align = document.getElementById('el-align').value;
             el.props.borderRadius = Number(document.getElementById('el-radius').value);
             if (isNaN(el.props.borderRadius)) el.props.borderRadius = 0;
+            var contentScaleEl = document.getElementById('el-content-scale');
+            if (contentScaleEl) {
+                var contentPct = Number(contentScaleEl.value);
+                if (isNaN(contentPct)) contentPct = 100;
+                contentPct = Math.max(40, Math.min(100, contentPct));
+                el.props.contentScale = contentPct / 100;
+            }
             var padEl = document.getElementById('el-pad');
             if (padEl) {
                 el.props.padding = Number(padEl.value);
