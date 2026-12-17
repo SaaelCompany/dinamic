@@ -1,45 +1,42 @@
-<html>
+<!DOCTYPE html>
+<html lang="ru">
 <head>
+    <meta charset="utf-8"/>
+    <meta name="decorator" content="none"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>$i18n.getText("ru.saael.dynamicfields.portal.designer.title")</title>
-    <meta name="decorator" content="atl.admin">
-    <meta name="admin.active.section" content="admin_plugins_menu/dynamic-fields-section">
-    <meta name="admin.active.tab" content="portal-designer-admin-link">
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet"/>
-    <style type="text/css">
-        /* Compact atl.admin chrome so the designer fits one viewport */
-        #content > .aui-page-panel { margin-top: 0; }
-        .pd-designer-page .aui-page-header {
-            display: none;
-        }
-        .pd-designer-page .aui-page-panel-content {
-            padding-top: 4px;
-            padding-bottom: 4px;
-        }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/portal-form.css"/>
+    <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/custom-portal.css"/>
+    <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/portal-sla.css"/>
+    <link rel="stylesheet" href="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/portal-designer.css"/>
 </head>
-<body class="pd-designer-page">
-<header class="aui-page-header">
-    <div class="aui-page-header-inner">
-        <div class="aui-page-header-main">
-            <h1>$i18n.getText("ru.saael.dynamicfields.portal.designer.title")</h1>
+<body class="pd-standalone">
+<div class="pd-split" id="pd-split">
+    <section class="pd-split-pane pd-split-design">
+        <div id="pd-app"
+             class="pd-app"
+             data-context-path="$contextPath"
+             data-portal-path="$portalPath">
+            <div class="pd-boot">$i18n.getText("ru.saael.dynamicfields.portal.designer.boot")</div>
         </div>
-    </div>
-</header>
-<div class="aui-page-panel">
-    <div class="aui-page-panel-inner">
-        <section class="aui-page-panel-content">
-            <div id="pd-app"
-                 class="pd-app"
-                 data-context-path="$contextPath"
-                 data-portal-path="$portalPath">
-                <div class="pd-boot">$i18n.getText("ru.saael.dynamicfields.portal.designer.boot")</div>
-            </div>
-            <script type="application/json" id="pd-branding-json">$brandingJson</script>
-            <script type="application/json" id="pd-layout-json">$layoutJson</script>
-        </section>
-    </div>
+        <script type="application/json" id="pd-branding-json">$brandingJson</script>
+        <script type="application/json" id="pd-layout-json">$layoutJson</script>
+    </section>
+    <div class="pd-split-bar" id="pd-split-bar" title="Потяните, чтобы изменить ширину"></div>
+    <section class="pd-split-pane pd-split-live">
+        <div class="pd-live-bar">
+            <strong>Портал</strong>
+            <span class="pd-live-note">Та же страница, что откроют пользователи. Правки видны сразу, сохранение записывает их.</span>
+            <button type="button" class="pd-btn" id="pd-live-reload">Обновить</button>
+        </div>
+        <iframe id="pd-live-frame" title="Портал" src="$portalPath"></iframe>
+    </section>
 </div>
+<script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/portal-sla-render.js"></script>
+<script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/portal-form.js"></script>
+<script src="$contextPath/download/resources/ru.saael.jira.portal-dynamic-fields:portal-designer-resources/portal-designer.js"></script>
 </body>
 </html>

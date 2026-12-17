@@ -1407,12 +1407,11 @@
      * Keep every block inside the artboard so it cannot paint past the card.
      */
     function clampLayoutToArtboard(layout) {
-        if (!layout || layout.canvasClamped) {
+        if (!layout) {
             return layout;
         }
         var board = Number(layout.artboardWidth || 0);
         if (!board) {
-            layout.canvasClamped = true;
             return layout;
         }
         var changed = false;
@@ -1451,13 +1450,13 @@
         if (layout.chrome && layout.chrome.elements) {
             clampList(layout.chrome.elements);
         }
-        layout.canvasClamped = true;
-        if (changed) {
+        if (changed && !layout.canvasClamped) {
             layout._requestRegionsDirty = true;
             if (!layout._layoutNote) {
                 layout._layoutNote = 'Блоки сдвинуты внутрь холста. Сохраните макет.';
             }
         }
+        layout.canvasClamped = true;
         return layout;
     }
 
@@ -3753,7 +3752,7 @@
         var html = '<div class="pf-stage pf-freeform" style="' + stageStyle + '">'
             + '<div class="pf-container pf-free-board" data-pf-board="1" data-pf-base-h="' + boardH
             + '" data-auto-fit="' + (autoBoard ? '1' : '0') + '" style="position:relative;width:' + boardW
-            + 'px;max-width:100%;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
+            + 'px;max-width:' + boardW + 'px;min-height:' + boardH + 'px;margin:0 auto;background:' + boardBg + ';'
             + (boardBgSize ? 'background-size:' + boardBgSize + ';' : '')
             + (boardBgPos ? 'background-position:' + boardBgPos + ';' : '')
             + (boardImage ? 'background-repeat:no-repeat;' : '')

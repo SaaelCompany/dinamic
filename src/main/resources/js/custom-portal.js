@@ -90,7 +90,12 @@
         return window.PortalForm.mergePortal(raw);
     }
 
+    var paintKeepScroll = false;
+
     function paintHtml(html) {
+        var keptScroll = paintKeepScroll
+            ? (window.pageYOffset || (document.documentElement && document.documentElement.scrollTop) || 0)
+            : 0;
         document.body.classList.add('pf-body', 'cp-simple');
         document.body.classList.remove('cp-artboard');
         var prevBoard = root.querySelector('.pf-free-board');
@@ -116,7 +121,7 @@
             }
         }
         if (window.scrollTo) {
-            window.scrollTo(0, 0);
+            window.scrollTo(0, paintKeepScroll ? keptScroll : 0);
         }
         // Continuous auto-height for every freeform page (forms, lists, dropdowns).
         if (window.PortalForm && window.PortalForm.ensureFreeformAutoFit) {
@@ -7768,6 +7773,60 @@
             history.scrollRestoration = 'manual';
         } catch (eScroll) {}
     }
+    function designerPageHash(page, deskId, force) {
+        if (!force || !page) {
+            return '';
+        }
+        if (page === 'home') {
+            return '#/';
+        }
+        if (page === 'requests') {
+            return '#/requests';
+        }
+        if (page === 'profile') {
+            return '#/profile';
+        }
+        if ((page === 'desk' || page === 'create') && deskId) {
+            return '#/desk/' + deskId;
+        }
+        if (page === 'request') {
+            if (parseRoute().name === 'request') {
+                return '';
+            }
+            return '#/requests';
+        }
+        return '';
+    }
+
+    window.addEventListener('message', function (evt) {
+        if (window.parent === window || !evt || evt.source !== window.parent) {
+            return;
+        }
+        if (evt.origin && window.location.origin && evt.origin !== window.location.origin) {
+            return;
+        }
+        var data = evt.data;
+        if (!data || data.type !== 'pd-layout-preview' || !data.layout) {
+            return;
+        }
+        var parsed = acceptLayout(data.layout);
+        if (!parsed) {
+            return;
+        }
+        layoutDoc = parsed;
+        var hash = designerPageHash(data.page, data.deskId, !!data.forcePage);
+        var here = location.hash || '#/';
+        if (hash && here !== hash) {
+            location.hash = hash;
+            return;
+        }
+        paintKeepScroll = true;
+        route();
+        setTimeout(function () {
+            paintKeepScroll = false;
+        }, 1600);
+    });
+
     window.addEventListener('hashchange', route);
     // Always refresh branding from REST so designer saves show up after reload.
     loadBranding(function () {

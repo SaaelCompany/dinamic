@@ -2498,6 +2498,8 @@ html {
     margin-bottom: 0.5rem;
 }
 .pf-stage.pf-freeform {
+    display: block;
+    overflow-x: auto;
     padding: 1.5rem 1rem 2rem;
     min-height: 100vh;
     box-sizing: border-box;

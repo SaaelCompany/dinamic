@@ -620,7 +620,85 @@
             document.getElementById('pd-redo').addEventListener('click', redoChange);
             document.getElementById('pd-preview').addEventListener('click', togglePreviewMode);
             bindCanvas();
+            bindLiveFrame();
             updateHistoryButtons();
+        }
+
+        var liveTimer = null;
+        var liveForcePage = false;
+
+        function scheduleLivePortal(forcePage) {
+            if (forcePage) {
+                liveForcePage = true;
+            }
+            if (liveTimer) {
+                clearTimeout(liveTimer);
+            }
+            liveTimer = setTimeout(function () {
+                liveTimer = null;
+                var force = liveForcePage;
+                liveForcePage = false;
+                pushLivePortal(force);
+            }, 280);
+        }
+
+        function pushLivePortal(forcePage) {
+            var frame = document.getElementById('pd-live-frame');
+            if (!frame || !frame.contentWindow) {
+                return;
+            }
+            var plain;
+            try {
+                plain = JSON.parse(JSON.stringify(layoutSnapshot()));
+            } catch (e) {
+                return;
+            }
+            var deskId = desks && desks.length ? desks[0].id : '';
+            frame.contentWindow.postMessage({
+                type: 'pd-layout-preview',
+                layout: plain,
+                page: pageId,
+                deskId: deskId ? String(deskId) : '',
+                forcePage: !!forcePage
+            }, window.location.origin || '*');
+        }
+
+        function bindLiveFrame() {
+            var frame = document.getElementById('pd-live-frame');
+            var reload = document.getElementById('pd-live-reload');
+            var bar = document.getElementById('pd-split-bar');
+            var split = document.getElementById('pd-split');
+            var design = document.querySelector('.pd-split-design');
+            if (frame) {
+                frame.addEventListener('load', function () {
+                    pushLivePortal(true);
+                });
+            }
+            if (reload && frame) {
+                reload.addEventListener('click', function () {
+                    frame.src = portalPath;
+                });
+            }
+            if (!bar || !split || !design) {
+                return;
+            }
+            bar.addEventListener('mousedown', function (evt) {
+                evt.preventDefault();
+                document.body.classList.add('pd-split-drag');
+                function move(e) {
+                    var rect = split.getBoundingClientRect();
+                    var x = e.clientX - rect.left;
+                    var w = Math.max(460, Math.min(rect.width - 360, x));
+                    design.style.flex = '0 0 ' + w + 'px';
+                }
+                function up() {
+                    document.body.classList.remove('pd-split-drag');
+                    window.removeEventListener('mousemove', move);
+                    window.removeEventListener('mouseup', up);
+                }
+                window.addEventListener('mousemove', move);
+                window.addEventListener('mouseup', up);
+            });
         }
 
         function layoutSnapshot() {
@@ -815,6 +893,7 @@
                 pageId = btn.getAttribute('data-page');
                 selectedId = null;
                 propsMode = 'portal';
+                scheduleLivePortal(true);
                 renderTabs();
                 renderTools();
                 renderSide();
@@ -900,7 +979,15 @@
             }
             host.innerHTML = html + '</div></div>'
                 + '<button type="button" class="pd-tool" id="pd-canvas-settings">Холст</button>'
-                + '<p class="pd-tools-note">Блок двигается и меняет размер прямо на холсте.</p>';
+                + '<span class="pd-board-size">'
+                +   '<input class="pd-input" type="number" id="pd-bar-w" min="480" max="2400" step="10"'
+                +     ' title="Ширина холста" value="' + esc(layout.artboardWidth || 960) + '"/>'
+                +   '<span>×</span>'
+                +   '<input class="pd-input" type="number" id="pd-bar-h" min="400" max="5000" step="10"'
+                +     ' title="Высота холста" value="' + esc(layout.artboardHeight || 900) + '"/>'
+                +   '<span>px</span>'
+                + '</span>'
+                + '<p class="pd-tools-note">Размер — в полях или за край белой карточки.</p>';
             host.onclick = function (evt) {
                 var canvasBtn = evt.target.closest ? evt.target.closest('#pd-canvas-settings') : null;
                 if (canvasBtn) {
@@ -927,6 +1014,68 @@
                 }
                 addElement(btn.getAttribute('data-add'));
             };
+            var barW = document.getElementById('pd-bar-w');
+            var barH = document.getElementById('pd-bar-h');
+            if (barW) {
+                barW.addEventListener('input', onBarBoardSize);
+                barW.addEventListener('change', onBarBoardSize);
+            }
+            if (barH) {
+                barH.addEventListener('input', onBarBoardSize);
+                barH.addEventListener('change', onBarBoardSize);
+            }
+        }
+
+        function syncBoardSizeInputs() {
+            var pairs = [
+                ['pd-bar-w', layout.artboardWidth],
+                ['pf-board-w', layout.artboardWidth],
+                ['pd-bar-h', layout.artboardHeight],
+                ['pf-board-h', layout.artboardHeight]
+            ];
+            var i;
+            for (i = 0; i < pairs.length; i++) {
+                var node = document.getElementById(pairs[i][0]);
+                if (node && document.activeElement !== node) {
+                    node.value = String(pairs[i][1]);
+                }
+            }
+            var autoH = document.getElementById('pf-auto-h');
+            if (autoH && document.activeElement !== autoH) {
+                autoH.checked = layout.autoBoardHeight !== false;
+            }
+        }
+
+        function onBarBoardSize() {
+            var barW = document.getElementById('pd-bar-w');
+            var barH = document.getElementById('pd-bar-h');
+            var inspW = document.getElementById('pf-board-w');
+            var inspH = document.getElementById('pf-board-h');
+            if (inspW && barW && document.activeElement === barW) {
+                inspW.value = barW.value;
+            }
+            if (inspH && barH && document.activeElement === barH) {
+                inspH.value = barH.value;
+            }
+            if (inspW && inspH) {
+                onThemeEdit();
+                return;
+            }
+            beforeChange();
+            var nextW = Number(barW && barW.value);
+            var nextH = Number(barH && barH.value);
+            if (!isNaN(nextW) && nextW >= 480) {
+                layout.artboardWidth = Math.min(2400, Math.round(nextW));
+            }
+            if (!isNaN(nextH) && nextH >= 400) {
+                layout.artboardHeight = Math.min(5000, Math.round(nextH));
+            }
+            hydrateBoardSettings();
+            dirty = true;
+            setStatus('Холст ' + layout.artboardWidth + ' × ' + layout.artboardHeight + ' px');
+            scheduleEndHistoryBatch();
+            syncBoardSizeInputs();
+            renderCanvas();
         }
 
         function addElement(type) {
@@ -1318,7 +1467,7 @@
                     +     esc(boardW) + '"/>'
                     +   '<span class="pd-px-unit">px</span>'
                     + '</div>')
-                + field('Мин. высота',
+                + field('Высота',
                     '<div class="pd-inline-px">'
                     +   '<input class="pd-input" type="number" id="pf-board-h" min="400" max="5000" step="10" value="'
                     +     esc(boardH) + '"/>'
@@ -2179,6 +2328,7 @@
             dirty = true;
             setStatus('Есть несохранённые изменения');
             scheduleEndHistoryBatch();
+            syncBoardSizeInputs();
             renderCanvas();
         }
 
@@ -2426,6 +2576,12 @@
                 overlay.setAttribute('aria-hidden', 'true');
                 board.insertBefore(overlay, board.firstChild);
             }
+            if (board && !previewMode) {
+                board.insertAdjacentHTML('beforeend',
+                    '<i class="pd-board-resize" data-board-resize="e" title="Ширина холста"></i>'
+                    + '<i class="pd-board-resize" data-board-resize="s" title="Высота холста"></i>'
+                    + '<i class="pd-board-resize" data-board-resize="se" title="Размер холста"></i>');
+            }
             if (!previewMode) {
                 var layers = host.querySelectorAll('.pf-layer');
                 var i;
@@ -2457,6 +2613,7 @@
                 setTimeout(function () {
                     if (!drag) fitBoardToContent();
                 }, 50);
+                scheduleLivePortal(false);
             }
         }
 
@@ -2731,6 +2888,27 @@
             if (evt.button != null && evt.button !== 0) {
                 return;
             }
+            var boardGrip = evt.target.closest ? evt.target.closest('[data-board-resize]') : null;
+            if (boardGrip) {
+                evt.preventDefault();
+                beforeChange();
+                dragMoved = false;
+                drag = {
+                    mode: 'board',
+                    handle: boardGrip.getAttribute('data-board-resize') || 'se',
+                    startX: evt.clientX,
+                    startY: evt.clientY,
+                    origW: Number(layout.artboardWidth) || 960,
+                    origH: Number(layout.artboardHeight) || 900,
+                    pointerId: evt.pointerId
+                };
+                if (boardGrip.setPointerCapture && evt.pointerId != null) {
+                    try {
+                        boardGrip.setPointerCapture(evt.pointerId);
+                    } catch (capErr) {}
+                }
+                return;
+            }
             var handle = evt.target.getAttribute && evt.target.getAttribute('data-handle');
             if (!handle && evt.target.closest) {
                 var handleHost = evt.target.closest('[data-handle]');
@@ -2808,6 +2986,32 @@
                 onPointerUp(evt);
                 return;
             }
+            if (drag.mode === 'board') {
+                if (Math.abs(evt.clientX - drag.startX) > 1 || Math.abs(evt.clientY - drag.startY) > 1) {
+                    dragMoved = true;
+                }
+                var handleKey = drag.handle || '';
+                if (handleKey.indexOf('e') >= 0) {
+                    layout.artboardWidth = Math.max(480, Math.min(2400,
+                        snapValue(drag.origW + (evt.clientX - drag.startX))));
+                }
+                if (handleKey.indexOf('s') >= 0) {
+                    layout.artboardHeight = Math.max(400, Math.min(5000,
+                        snapValue(drag.origH + (evt.clientY - drag.startY))));
+                    layout.autoBoardHeight = false;
+                }
+                var boardNode = document.querySelector('#pd-canvas .pf-free-board');
+                if (boardNode) {
+                    boardNode.style.width = layout.artboardWidth + 'px';
+                    boardNode.style.maxWidth = layout.artboardWidth + 'px';
+                    if (handleKey.indexOf('s') >= 0) {
+                        boardNode.style.minHeight = layout.artboardHeight + 'px';
+                    }
+                }
+                syncBoardSizeInputs();
+                setStatus('Холст ' + layout.artboardWidth + ' × ' + layout.artboardHeight + ' px');
+                return;
+            }
             var el = findEl(drag.id);
             if (!el) {
                 drag = null;
@@ -2877,6 +3081,7 @@
 
         function onPointerUp(evt) {
             if (drag) {
+                var wasBoard = drag.mode === 'board';
                 if (evt && evt.target && evt.target.releasePointerCapture && drag.pointerId != null) {
                     try {
                         if (evt.target.hasPointerCapture
@@ -2896,6 +3101,16 @@
                 }
                 drag = null;
                 dragMoved = false;
+                if (wasBoard) {
+                    if (window.PortalForm && window.PortalForm.clampLayoutToArtboard) {
+                        window.PortalForm.clampLayoutToArtboard(layout);
+                    }
+                    hydrateBoardSettings();
+                    syncBoardSizeInputs();
+                    renderCanvas();
+                    renderInspector();
+                    return;
+                }
                 fitBoardToContent();
                 renderInspector();
                 return;
