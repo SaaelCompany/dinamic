@@ -2454,8 +2454,23 @@
             riskPercent: src.riskPercent != null ? src.riskPercent : 20,
             hideWhenEmpty: false,
             collapsed: false,
-            theme: src.theme || 'brand'
+            theme: src.theme || 'brand',
+            subtitle: src.subtitle || '',
+            bannerOrder: src.bannerOrder || '',
+            bannerSplit: !!src.bannerSplit,
+            showBannerBrand: src.showBannerBrand !== false,
+            showBannerTime: src.showBannerTime !== false,
+            showBannerBadge: src.showBannerBadge !== false
         };
+        if (src.bannerCopy) {
+            out.bannerCopy = {};
+            var copyKey;
+            for (copyKey in src.bannerCopy) {
+                if (Object.prototype.hasOwnProperty.call(src.bannerCopy, copyKey)) {
+                    out.bannerCopy[copyKey] = src.bannerCopy[copyKey];
+                }
+            }
+        }
         return out;
     }
 
@@ -2597,7 +2612,10 @@
         var themeClass = 'psla-theme-'
             + ((theme || previewBlock.theme) === 'jira' ? 'jira' : 'brand');
         var hint = '<p class="pd-hint" style="margin:0.35rem 0 0;font-size:11px;color:#64748b">'
-            + 'Пример вида «' + esc(previewBlock.variant) + '»: на портале — только метрики этой заявки.</p>';
+            + (previewBlock.variant === 'banner'
+                ? 'Двойной клик по тексту на баннере меняет подпись. Пустой текст возвращает подпись по умолчанию.'
+                : ('Пример вида «' + esc(previewBlock.variant) + '»: на портале — только метрики этой заявки.'))
+            + '</p>';
         if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
             var mount = document.createElement('div');
             var metrics = sampleSlaMetrics();

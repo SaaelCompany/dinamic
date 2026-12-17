@@ -1699,7 +1699,6 @@
 
         function bannerLayoutFields(block) {
             block = block || {};
-            var copy = block.bannerCopy || {};
             var labels = { brand: 'Название', time: 'Время', badge: 'Статус' };
             var show = {
                 brand: block.showBannerBrand !== false,
@@ -1723,20 +1722,8 @@
             }
             var open = (block.variant || 'banner') === 'banner';
             return '<div id="pd-sla-banner-box"' + (open ? '' : ' hidden') + '>'
-                + '<p class="pd-hint" style="margin:0.35rem 0">Тексты и части макета «Баннер». '
-                + 'Пустое поле оставляет подпись по умолчанию.</p>'
-                + field('Подзаголовок', '<input class="pd-input" id="pd-sla-subtitle" value="'
-                    + esc(block.subtitle || '') + '" placeholder="Соглашение об уровне услуг"/>')
-                + field('Подпись времени', '<input class="pd-input" id="pd-sla-banner-remaining" value="'
-                    + esc(copy.bannerRemaining || '') + '" placeholder="Оставшееся время"/>')
-                + field('Подпись просрочки', '<input class="pd-input" id="pd-sla-banner-overdue" value="'
-                    + esc(copy.bannerOverdue || '') + '" placeholder="Просрочено на"/>')
-                + field('Бейдж «в срок»', '<input class="pd-input" id="pd-sla-banner-within" value="'
-                    + esc(copy.bannerWithin || '') + '" placeholder="В пределах SLA"/>')
-                + field('Бейдж «истекает»', '<input class="pd-input" id="pd-sla-banner-risk" value="'
-                    + esc(copy.bannerRisk || '') + '" placeholder="Истекает"/>')
-                + field('Бейдж «вне SLA»', '<input class="pd-input" id="pd-sla-banner-outside" value="'
-                    + esc(copy.bannerOutside || '') + '" placeholder="Вне SLA"/>')
+                + '<p class="pd-hint" style="margin:0.35rem 0">Текст баннера меняется двойным кликом '
+                + 'по надписи на холсте. Здесь — порядок и разделение частей.</p>'
                 + '<div class="pd-field"><span class="pd-label">Порядок частей</span>' + rows + '</div>'
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-banner-split"'
                 + (block.bannerSplit ? ' checked' : '')
@@ -1774,8 +1761,10 @@
                 + '<label class="pd-check"><input type="checkbox" id="pd-sla-enabled"'
                     + (slaUi.layout && slaUi.layout.enabled ? ' checked' : '') 
                     + '/> Показывать клиентам</label>'
-                + field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
-                    + esc(block.title || 'SLA') + '"/>')
+                + ((block.variant || 'banner') === 'banner'
+                    ? '<p class="pd-hint" style="margin:0 0 0.5rem">Заголовок баннера — двойной клик по слову на холсте.</p>'
+                    : field('Заголовок', '<input class="pd-input" id="pd-sla-title" value="'
+                        + esc(block.title || 'SLA') + '"/>'))
                 + bannerLayoutFields(block)
                 + field('Как показывать',
                     presetRow('pd-sla-variant', SLA_VARIANTS, block.variant || 'banner')
@@ -1832,9 +1821,8 @@
         function bindSlaSideControls(host) {
             var scope = host || document.getElementById('pd-inspector') || document;
             var ids = [
-                'pd-sla-enabled', 'pd-sla-title', 'pd-sla-subtitle', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
-                'pd-sla-banner-remaining', 'pd-sla-banner-overdue', 'pd-sla-banner-within',
-                'pd-sla-banner-risk', 'pd-sla-banner-outside', 'pd-sla-banner-split',
+                'pd-sla-enabled', 'pd-sla-title', 'pd-sla-variant', 'pd-sla-theme', 'pd-sla-zone',
+                'pd-sla-banner-split',
                 'pd-sla-show-brand', 'pd-sla-show-time', 'pd-sla-show-badge',
                 'pd-sla-timemode', 'pd-sla-timestyle', 'pd-sla-textsource', 'pd-sla-metricmode',
                 'pd-sla-showname', 'pd-sla-pause', 'pd-sla-breach', 'pd-sla-collapsed',
@@ -1915,21 +1903,6 @@
             if (enabled) slaUi.layout.enabled = !!enabled.checked;
             var title = document.getElementById('pd-sla-title');
             if (title) block.title = title.value || 'SLA';
-            var subtitle = document.getElementById('pd-sla-subtitle');
-            if (subtitle) block.subtitle = subtitle.value || '';
-            block.bannerCopy = block.bannerCopy || {};
-            function readBannerCopy(id, key) {
-                var node = document.getElementById(id);
-                if (!node) return;
-                var val = String(node.value || '').replace(/^\s+|\s+$/g, '');
-                if (val) block.bannerCopy[key] = val;
-                else delete block.bannerCopy[key];
-            }
-            readBannerCopy('pd-sla-banner-remaining', 'bannerRemaining');
-            readBannerCopy('pd-sla-banner-overdue', 'bannerOverdue');
-            readBannerCopy('pd-sla-banner-within', 'bannerWithin');
-            readBannerCopy('pd-sla-banner-risk', 'bannerRisk');
-            readBannerCopy('pd-sla-banner-outside', 'bannerOutside');
             var split = document.getElementById('pd-sla-banner-split');
             if (split) block.bannerSplit = !!split.checked;
             var showBrand = document.getElementById('pd-sla-show-brand');
@@ -2539,11 +2512,13 @@
             var wrap = document.getElementById('pd-canvas-wrap');
             if (window.PointerEvent) {
                 wrap.addEventListener('pointerdown', onPointerDown);
+            wrap.addEventListener('dblclick', onBannerTextDblClick);
                 window.addEventListener('pointermove', onPointerMove);
                 window.addEventListener('pointerup', onPointerUp);
                 window.addEventListener('pointercancel', onPointerUp);
             } else {
                 wrap.addEventListener('mousedown', onPointerDown);
+                wrap.addEventListener('dblclick', onBannerTextDblClick);
                 window.addEventListener('mousemove', onPointerMove);
                 window.addEventListener('mouseup', onPointerUp);
             }
@@ -2614,8 +2589,82 @@
             };
         }
 
+        function commitBannerText(node, cancelled) {
+            if (!node || node.getAttribute('data-editing') !== '1') {
+                return;
+            }
+            node.removeAttribute('data-editing');
+            var key = node.getAttribute('data-psla-copy');
+            var block = ensureSlaLayoutObj();
+            if (!cancelled && key) {
+                var text = String(node.textContent || '').replace(/^\s+|\s+$/g, '');
+                beforeChange();
+                if (key === 'title') {
+                    block.title = text || 'SLA';
+                } else if (key === 'subtitle') {
+                    block.subtitle = text;
+                } else {
+                    block.bannerCopy = block.bannerCopy || {};
+                    if (text) {
+                        block.bannerCopy[key] = text;
+                    } else if (block.bannerCopy[key]) {
+                        delete block.bannerCopy[key];
+                    }
+                }
+                slaUi.dirty = true;
+                dirty = true;
+                setStatus('Текст баннера изменён. Сохраните макет.');
+                endHistoryBatch();
+            }
+            renderCanvas();
+        }
+
+        function onBannerTextDblClick(evt) {
+            if (previewMode) {
+                return;
+            }
+            var node = evt.target && evt.target.closest
+                ? evt.target.closest('[data-psla-copy]') : null;
+            var wrap = document.getElementById('pd-canvas-wrap');
+            if (!node || !wrap || !wrap.contains(node) || node.getAttribute('data-editing') === '1') {
+                return;
+            }
+            evt.preventDefault();
+            evt.stopPropagation();
+            drag = null;
+            node.setAttribute('data-editing', '1');
+            node.setAttribute('contenteditable', 'true');
+            node.className += (node.className ? ' ' : '') + 'is-editing';
+            node.focus();
+            if (window.getSelection && document.createRange) {
+                var range = document.createRange();
+                range.selectNodeContents(node);
+                var sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+            node.addEventListener('blur', function () {
+                commitBannerText(node, false);
+            });
+            node.addEventListener('keydown', function (keyEvt) {
+                var key = keyEvt.key || '';
+                if (key === 'Enter') {
+                    keyEvt.preventDefault();
+                    node.blur();
+                } else if (key === 'Escape') {
+                    keyEvt.preventDefault();
+                    commitBannerText(node, true);
+                }
+            });
+        }
+
         function onPointerDown(evt) {
             if (previewMode) {
+                return;
+            }
+            var editing = evt.target && evt.target.closest
+                ? evt.target.closest('[data-psla-copy][data-editing="1"]') : null;
+            if (editing) {
                 return;
             }
             // Ignore non-primary buttons.
@@ -2637,6 +2686,17 @@
             var id = layer.getAttribute('data-el-id');
             var el = findEl(id);
             if (!el) {
+                return;
+            }
+            var copyHit = evt.target && evt.target.closest
+                ? evt.target.closest('[data-psla-copy]') : null;
+            if (copyHit && layer.contains(copyHit)) {
+                selectedId = id;
+                propsMode = 'block';
+                inspOpen.content = true;
+                markLayerSelected(id);
+                renderInspector();
+                renderSide();
                 return;
             }
             evt.preventDefault();

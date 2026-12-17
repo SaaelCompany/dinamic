@@ -233,6 +233,53 @@
         return node;
     }
 
+    function markCopy(node, key, editor) {
+        if (!editor || !node || !key) {
+            return node;
+        }
+        node.setAttribute("data-psla-copy", key);
+        node.setAttribute("title", "Двойной клик — изменить текст");
+        return node;
+    }
+
+    function bannerHintKey(state, timeMode) {
+        if (state === "breached" || state === "missed") {
+            return "bannerOverdue";
+        }
+        if (state === "paused") {
+            return "bannerPaused";
+        }
+        if (state === "met") {
+            return "bannerDone";
+        }
+        if (timeMode === "elapsed") {
+            return "bannerElapsed";
+        }
+        return "bannerRemaining";
+    }
+
+    function bannerBadgeKey(state) {
+        if (state === "running" || state === "met") {
+            return "bannerWithin";
+        }
+        if (state === "at_risk") {
+            return "bannerRisk";
+        }
+        if (state === "paused") {
+            return "bannerPausedBadge";
+        }
+        if (state === "breached") {
+            return "bannerOutside";
+        }
+        if (state === "missed") {
+            return "bannerMissed";
+        }
+        if (state === "inactive") {
+            return "bannerNone";
+        }
+        return "";
+    }
+
     function appendBits(node, bits) {
         var i;
         for (i = 0; i < bits.length; i++) {
@@ -1029,10 +1076,14 @@
             ico.appendChild(icon("clock"));
             brand.appendChild(ico);
             var brandCopy = el("div", "psla-banner-brand-copy");
-            brandCopy.appendChild(el("div", "psla-banner-title",
-                block.title || bannerText(block, locale, "bannerTitle")));
-            brandCopy.appendChild(el("div", "psla-banner-lead",
-                block.subtitle || bannerText(block, locale, "bannerLead")));
+            var titleNode = el("div", "psla-banner-title",
+                block.title || bannerText(block, locale, "bannerTitle"));
+            var leadNode = el("div", "psla-banner-lead",
+                block.subtitle || bannerText(block, locale, "bannerLead"));
+            markCopy(titleNode, "title", block._pslaEditor);
+            markCopy(leadNode, "subtitle", block._pslaEditor);
+            brandCopy.appendChild(titleNode);
+            brandCopy.appendChild(leadNode);
             brand.appendChild(brandCopy);
 
             var mid = el("div", "psla-banner-mid");
@@ -1040,15 +1091,22 @@
                 mid.appendChild(el("div", "psla-banner-metric", String(metric.name).toUpperCase()));
             }
             mid.appendChild(bannerTimeNode(metric, block, model, described));
-            mid.appendChild(el("div", "psla-banner-hint",
-                bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale, block)));
+            var hintKey = bannerHintKey(described.state, asRemaining(block).timeMode || "remaining");
+            var hintNode = el("div", "psla-banner-hint",
+                bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale, block));
+            markCopy(hintNode, hintKey, block._pslaEditor);
+            mid.appendChild(hintNode);
 
             var side = el("div", "psla-banner-side");
             var badge = el("span", "psla-banner-badge psla-state-" + described.state);
             if (described.state === "running" || described.state === "met") {
                 badge.appendChild(icon("check"));
             }
-            badge.appendChild(document.createTextNode(bannerBadgeLabel(described.state, locale, block)));
+            var badgeKey = bannerBadgeKey(described.state);
+            var badgeText = el("span", "psla-banner-badge-text",
+                bannerBadgeLabel(described.state, locale, block));
+            markCopy(badgeText, badgeKey, block._pslaEditor);
+            badge.appendChild(badgeText);
             side.appendChild(badge);
 
             var pieces = { brand: brand, time: mid, badge: side };
@@ -1429,8 +1487,14 @@
         if (!metrics.length) {
             body.appendChild(el("p", "psla-empty", t(safeModel.locale, "empty")));
         } else {
-            var painter = RENDERERS[variant] || renderCompact;
-            painter(body, block, safeModel, metrics);
+        var painter = RENDERERS[variant] || renderCompact;
+        if (opts.editor) {
+            block._pslaEditor = true;
+        }
+        painter(body, block, safeModel, metrics);
+        if (block._pslaEditor) {
+            delete block._pslaEditor;
+        }
         }
         root.appendChild(body);
         container.appendChild(root);
