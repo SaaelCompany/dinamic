@@ -19,6 +19,8 @@
         <transformation extension="js">
             <transformer key="jsI18n"/>
         </transformation>
+        <resource type="download" name="jira-picker.js" location="/js/jira-picker.js"/>
+        <resource type="download" name="jira-picker.css" location="/css/jira-picker.css"/>
         <resource type="download" name="portal-dynamic-fields.js" location="/js/portal-dynamic-fields.js"/>
         <resource type="download" name="portal-dynamic-fields.css" location="/css/portal-dynamic-fields.css"/>
         <!-- loaded on every customer portal page (the portal is a single page application) -->
@@ -69,6 +71,8 @@
         <transformation extension="js">
             <transformer key="jsI18n"/>
         </transformation>
+        <resource type="download" name="jira-picker.js" location="/js/jira-picker.js"/>
+        <resource type="download" name="jira-picker.css" location="/css/jira-picker.css"/>
         <resource type="download" name="agent-form.js" location="/js/agent-form.js"/>
         <resource type="download" name="agent-form.css" location="/css/agent-form.css"/>
         <context>atl.general</context>
@@ -80,6 +84,8 @@
         <transformation extension="js">
             <transformer key="jsI18n"/>
         </transformation>
+        <resource type="download" name="jira-picker.js" location="/js/jira-picker.js"/>
+        <resource type="download" name="jira-picker.css" location="/css/jira-picker.css"/>
         <resource type="download" name="admin.js" location="/js/admin.js"/>
         <resource type="download" name="admin.css" location="/css/admin.css"/>
     </web-resource>

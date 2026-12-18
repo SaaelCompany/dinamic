@@ -213,7 +213,12 @@
             }
         } else {
             var text = firstOwned(node, 'input');
-            if (text && trim(text.value)) {
+            if (text && text.getAttribute('data-sdf-iso') !== null) {
+                var stored = trim(text.getAttribute('data-sdf-iso'));
+                if (stored) {
+                    values.push(stored);
+                }
+            } else if (text && trim(text.value)) {
                 var value = trim(text.value);
                 if (type === 'url') {
                     value = safeHref(value);
@@ -272,6 +277,12 @@
                 inputs[i].checked = false;
             } else {
                 inputs[i].value = '';
+                if (inputs[i].getAttribute('data-sdf-iso') !== null) {
+                    inputs[i].setAttribute('data-sdf-iso', '');
+                    if (window.SaaelJiraPicker) {
+                        window.SaaelJiraPicker.sync(inputs[i]);
+                    }
+                }
             }
         }
         var areas = node.getElementsByTagName('textarea');
@@ -1605,6 +1616,9 @@
                 text.setAttribute('placeholder', 'https://');
             }
             wrap.appendChild(text);
+            if (window.SaaelJiraPicker && (field.type === 'date' || field.type === 'time' || field.type === 'datetime')) {
+                window.SaaelJiraPicker.attach(text, field.type);
+            }
         }
         appendHelp(wrap, field);
         return wrap;

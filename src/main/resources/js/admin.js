@@ -3264,6 +3264,9 @@
             inputText.setAttribute('data-role', 'default-text');
             inputText.value = (field.defaults && field.defaults.length) ? field.defaults[0] : '';
             value.appendChild(inputText);
+            if (window.SaaelJiraPicker && (field.type === 'date' || field.type === 'time' || field.type === 'datetime')) {
+                window.SaaelJiraPicker.attach(inputText, field.type);
+            }
             box.appendChild(value);
             return box;
         }
@@ -5592,7 +5595,9 @@
                 sync();
                 renderPreview();
             } else if (role === 'default-text' && loc.fieldIndex >= 0) {
-                block.fields[loc.fieldIndex].defaults = trim(e.target.value) ? [e.target.value] : [];
+                var storedDefault = e.target.getAttribute('data-sdf-iso');
+                var defaultText = storedDefault !== null ? storedDefault : e.target.value;
+                block.fields[loc.fieldIndex].defaults = trim(defaultText) ? [trim(defaultText)] : [];
                 sync();
                 renderPreview();
             } else if (role === 'node-color-picker' && loc.fieldIndex >= 0) {
@@ -6989,6 +6994,9 @@
                 text.type = kind === 'datetime' ? 'datetime-local' : kind;
                 text.className = 'sdf-input';
                 wrap.appendChild(text);
+                if (window.SaaelJiraPicker && (kind === 'date' || kind === 'time' || kind === 'datetime')) {
+                    window.SaaelJiraPicker.attach(text, kind);
+                }
             }
             return wrap;
         }
@@ -7073,6 +7081,9 @@
                     text.setAttribute('placeholder', 'https://');
                 }
                 wrap.appendChild(text);
+                if (window.SaaelJiraPicker && (field.type === 'date' || field.type === 'time' || field.type === 'datetime')) {
+                    window.SaaelJiraPicker.attach(text, field.type);
+                }
             }
             appendHelp(wrap, field);
             return wrap;

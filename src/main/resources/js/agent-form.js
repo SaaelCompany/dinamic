@@ -341,6 +341,9 @@
             text.className = 'text long-field sdf-agent-control';
             text.setAttribute('form', 'sdf-unattached');
             widget.appendChild(text);
+            if (window.SaaelJiraPicker && (type === 'date' || type === 'time' || type === 'datetime')) {
+                window.SaaelJiraPicker.attach(text, type);
+            }
         }
         if (trim(field.help || '')) {
             var help = document.createElement('div');
@@ -391,6 +394,9 @@
                 control.checked = on;
             } else {
                 control.value = current.length ? trim(current.join(', ')) : '';
+                if (window.SaaelJiraPicker && control.getAttribute('data-sdf-picker') === '1') {
+                    window.SaaelJiraPicker.sync(control);
+                }
             }
         }
     }
@@ -414,6 +420,11 @@
                 }
             } else if ((control.type === 'checkbox' || control.type === 'radio') && control.checked) {
                 values.push(control.value);
+            } else if (control.getAttribute('data-sdf-iso') !== null) {
+                var stored = trim(control.getAttribute('data-sdf-iso'));
+                if (stored) {
+                    values.push(stored);
+                }
             } else if (control.type !== 'checkbox' && control.type !== 'radio' && trim(control.value)) {
                 values.push(trim(control.value));
             }
