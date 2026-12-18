@@ -5,6 +5,7 @@ import ru.saael.dynamicfields.model.FormBlock;
 import ru.saael.dynamicfields.model.FormField;
 import ru.saael.dynamicfields.model.RulesConfig;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -46,6 +47,71 @@ public class IssueFieldSyncTest {
     public void duplicateNamesGetASuffix() {
         assertEquals("Специальность 2", IssueFieldSync.fieldName(
                 null, "Специальность", "field9", new HashSet<String>(Arrays.asList("специальность"))));
+    }
+
+    @Test
+    public void nextFreeSuffixIsUsedWhenTheFirstIsTaken() {
+        Set<String> taken = new HashSet<String>(Arrays.asList("специальность", "специальность 2"));
+        assertEquals("Специальность 3", IssueFieldSync.fieldName(null, "Специальность", "field9", taken));
+    }
+
+    @Test
+    public void sharedPluginNameIsRenamedExceptTheOldestRow() {
+        List<IssueFieldSync.StoredName> rows = new ArrayList<IssueFieldSync.StoredName>();
+        rows.add(new IssueFieldSync.StoredName(Long.valueOf(10), "Телефон", null));
+        rows.add(new IssueFieldSync.StoredName(Long.valueOf(20), "Телефон", "sdf:main:field1"));
+        rows.add(new IssueFieldSync.StoredName(Long.valueOf(30), "Телефон", "sdf:main:field2"));
+        assertFalse(IssueFieldSync.renameBecauseShared(rows.get(0), rows));
+        assertTrue(IssueFieldSync.renameBecauseShared(rows.get(1), rows));
+        assertTrue(IssueFieldSync.renameBecauseShared(rows.get(2), rows));
+    }
+
+    @Test
+    public void uniquePluginNameStays() {
+        List<IssueFieldSync.StoredName> rows = Collections.singletonList(
+                new IssueFieldSync.StoredName(Long.valueOf(20), "Телефон", "sdf:main:field1"));
+        assertFalse(IssueFieldSync.renameBecauseShared(rows.get(0), rows));
+    }
+
+    @Test
+    public void pluginFieldYieldsWhenAJiraFieldAlreadyHasTheName() {
+        List<IssueFieldSync.StoredName> rows = Arrays.asList(
+                new IssueFieldSync.StoredName(Long.valueOf(10), "Телефон", "sdf:main:field1"),
+                new IssueFieldSync.StoredName(Long.valueOf(20), "Телефон", null));
+        assertTrue(IssueFieldSync.renameBecauseShared(rows.get(0), rows));
+        assertFalse(IssueFieldSync.renameBecauseShared(rows.get(1), rows));
+    }
+
+    @Test
+    public void olderPluginFieldKeepsTheNameWhenOnlyCopiesAreOurs() {
+        List<IssueFieldSync.StoredName> rows = Arrays.asList(
+                new IssueFieldSync.StoredName(Long.valueOf(10), "Телефон", "sdf:main:field1"),
+                new IssueFieldSync.StoredName(Long.valueOf(30), "Телефон", "sdf:main:field2"));
+        assertFalse(IssueFieldSync.renameBecauseShared(rows.get(0), rows));
+        assertTrue(IssueFieldSync.renameBecauseShared(rows.get(1), rows));
+    }
+
+    @Test
+    public void markerFindsTheOldestStoredField() {
+        List<IssueFieldSync.StoredName> rows = Arrays.asList(
+                new IssueFieldSync.StoredName(Long.valueOf(30), "Телефон 2", "sdf:main:field1"),
+                new IssueFieldSync.StoredName(Long.valueOf(12), "Телефон", "sdf:main:field1"),
+                new IssueFieldSync.StoredName(Long.valueOf(4), "Другое", "sdf:main:field2"));
+        assertEquals(Long.valueOf(12), IssueFieldSync.lowestIdForMarker(rows, "sdf:main:field1"));
+        assertNull(IssueFieldSync.lowestIdForMarker(rows, "sdf:missing"));
+    }
+
+    @Test
+    public void storedNamesSkipTheFieldBeingRenamed() {
+        Set<String> taken = new HashSet<String>();
+        List<IssueFieldSync.StoredName> rows = Arrays.asList(
+                new IssueFieldSync.StoredName(Long.valueOf(12), "Телефон", "sdf:main:field1"),
+                new IssueFieldSync.StoredName(Long.valueOf(4), "Город", null));
+        IssueFieldSync.addNames(taken, rows, Long.valueOf(12));
+        assertFalse(taken.contains("телефон"));
+        assertTrue(taken.contains("город"));
+        assertEquals("Телефон", IssueFieldSync.fieldName(null, "Телефон", "field1", taken));
+        assertEquals("Город 2", IssueFieldSync.fieldName(null, "Город", "field2", taken));
     }
 
     @Test

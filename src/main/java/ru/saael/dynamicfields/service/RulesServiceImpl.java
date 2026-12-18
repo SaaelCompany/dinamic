@@ -105,7 +105,7 @@ public class RulesServiceImpl implements RulesService {
         RulesConfig config = parse(json);
         portalFormFields.align(config);
         issueFieldSync.ensureFields(config);
-        portalFormScreens.placeQuestions(issueFieldSync.questionFields(config));
+        portalFormScreens.clearQuestionScreens(issueFieldSync.questionFields(config));
         String normalised = toJson(config);
         settings().put(SETTINGS_KEY, normalised);
         log.info("Portal form updated: {} block(s), {} field(s)", config.getBlocks().size(), config.fieldCount());

@@ -8,8 +8,9 @@ import javax.inject.Inject;
 import javax.inject.Named;
 
 /**
- * Creates the Jira field for every saved question and puts it on the issue screen
- * when the plugin starts, so a new request does not wait for another save in the builder.
+ * Creates the Jira field for every saved question when the plugin starts,
+ * so a new request does not wait for another save in the builder.
+ * Question fields are not added to issue screens.
  */
 @Named
 public class QuestionFieldBootstrap {
