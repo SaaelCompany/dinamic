@@ -106,4 +106,11 @@ public final class ScreenOrder {
         }
         return next;
     }
+
+    /**
+     * A question stays on a screen only when its main field is already on that same screen.
+     */
+    public static boolean onHostScreen(Long screenId, Set<Long> hostScreenIds) {
+        return screenId != null && hostScreenIds != null && hostScreenIds.contains(screenId);
+    }
 }

@@ -13,6 +13,7 @@ import javax.inject.Named;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -69,75 +70,91 @@ public class PortalFormScreens {
         if (groups == null || groups.isEmpty() || fieldScreenManager == null) {
             return;
         }
-        List<String> allQuestions = new ArrayList<String>();
-        for (int i = 0; i < groups.size(); i++) {
-            HostedQuestions group = groups.get(i);
-            if (group == null) {
-                continue;
-            }
-            for (int q = 0; q < group.getQuestionIds().size(); q++) {
-                String id = group.getQuestionIds().get(q);
-                if (!allQuestions.contains(id)) {
-                    allQuestions.add(id);
-                }
-            }
-        }
-        if (allQuestions.isEmpty()) {
-            return;
-        }
-        Collection<FieldScreen> screens;
         try {
-            screens = fieldScreenManager.getFieldScreens();
+            fieldScreenManager.refresh();
         } catch (RuntimeException e) {
-            log.warn("Cannot list issue screens for question fields", e);
-            return;
+            log.warn("Cannot refresh issue screens", e);
         }
-        if (screens == null) {
-            return;
-        }
-        for (FieldScreen screen : screens) {
-            if (screen == null) {
-                continue;
-            }
-            try {
-                align(screen, groups, allQuestions);
-            } catch (RuntimeException e) {
-                log.warn("Cannot place question fields on screen {}", screen.getName(), e);
-            }
-        }
-    }
-
-    private void align(FieldScreen screen, List<HostedQuestions> groups, List<String> allQuestions) {
-        Set<String> keep = new HashSet<String>();
-        List<HostedQuestions> here = new ArrayList<HostedQuestions>();
         for (int i = 0; i < groups.size(); i++) {
             HostedQuestions group = groups.get(i);
             if (group == null || group.getParentId().isEmpty() || group.getQuestionIds().isEmpty()) {
                 continue;
             }
-            if (!screen.containsField(group.getParentId())) {
-                continue;
+            try {
+                align(group);
+            } catch (RuntimeException e) {
+                log.warn("Cannot place questions of {} on its screens", group.getParentId(), e);
             }
-            here.add(group);
-            keep.addAll(group.getQuestionIds());
-        }
-        for (int i = 0; i < allQuestions.size(); i++) {
-            String id = allQuestions.get(i);
-            if (keep.contains(id) || !screen.containsField(id)) {
-                continue;
-            }
-            screen.removeFieldScreenLayoutItem(id);
-            log.info("Removed {} from screen {} because its main field is not on that screen", id, screen.getName());
-        }
-        for (int i = 0; i < here.size(); i++) {
-            HostedQuestions group = here.get(i);
-            placeAfter(screen, group.getParentId(), group.getQuestionIds());
         }
     }
 
-    private void placeAfter(FieldScreen screen, String parentId, List<String> questions) {
-        FieldScreenTab hostTab = tabWith(screen, parentId);
-        if (hostTab == null) {
+    /**
+     * Reads the screens of the main field the same way Jira lists them, puts the
+     * questions on those screens, and takes the questions off every other screen.
+     */
+    private void align(HostedQuestions group) {
+        String parentId = group.getParentId();
+        List<FieldScreenTab> hostTabs = tabsContaining(parentId);
+        Set<Long> hostScreens = new HashSet<Long>();
+        for (int i = 0; i < hostTabs.size(); i++) {
+            Long screenId = screenId(hostTabs.get(i));
+            if (screenId != null) {
+                hostScreens.add(screenId);
+            }
+        }
+        List<String> questions = group.getQuestionIds();
+        for (int q = 0; q < questions.size(); q++) {
+            String questionId = questions.get(q);
+            List<FieldScreenTab> present = tabsContaining(questionId);
+            for (int t = 0; t < present.size(); t++) {
+                FieldScreenTab tab = present.get(t);
+                if (ScreenOrder.onHostScreen(screenId(tab), hostScreens)) {
+                    continue;
+                }
+                removeField(tab, questionId);
+                log.info("Removed {} from screen {} because {} is not on that screen",
+                        questionId, screenName(tab), parentId);
+            }
+        }
+        for (int i = 0; i < hostTabs.size(); i++) {
+            placeAfter(hostTabs.get(i), parentId, questions);
+        }
+    }
+
+    private List<FieldScreenTab> tabsContaining(String fieldId) {
+        List<FieldScreenTab> found = new ArrayList<FieldScreenTab>();
+        if (fieldId == null || fieldId.isEmpty()) {
+            return found;
+        }
+        Collection<FieldScreenTab> tabs;
+        try {
+            tabs = fieldScreenManager.getFieldScreenTabs(fieldId);
+        } catch (RuntimeException e) {
+            log.warn("Cannot list screens for {}", fieldId, e);
+            return found;
+        }
+        if (tabs == null) {
+            return found;
+        }
+        Set<Long> seen = new LinkedHashSet<Long>();
+        for (FieldScreenTab tab : tabs) {
+            if (tab == null || tab.getId() == null || !seen.add(tab.getId())) {
+                continue;
+            }
+            if (indexOf(tab, fieldId) < 0) {
+                continue;
+            }
+            found.add(tab);
+        }
+        return found;
+    }
+
+    private void placeAfter(FieldScreenTab hostTab, String parentId, List<String> questions) {
+        if (hostTab == null || indexOf(hostTab, parentId) < 0) {
+            return;
+        }
+        FieldScreen screen = hostTab.getFieldScreen();
+        if (screen == null) {
             return;
         }
         boolean elsewhere = false;
@@ -145,11 +162,11 @@ public class PortalFormScreens {
         if (tabs != null) {
             for (int t = 0; t < tabs.size(); t++) {
                 FieldScreenTab tab = tabs.get(t);
-                if (tab == null || tab == hostTab) {
+                if (tab == null || sameTab(tab, hostTab)) {
                     continue;
                 }
                 for (int q = 0; q < questions.size(); q++) {
-                    if (tab.isContainsField(questions.get(q))) {
+                    if (indexOf(tab, questions.get(q)) >= 0) {
                         elsewhere = true;
                     }
                 }
@@ -177,18 +194,41 @@ public class PortalFormScreens {
                 Integer.valueOf(questions.size()), parentId, screen.getName());
     }
 
-    private static FieldScreenTab tabWith(FieldScreen screen, String fieldId) {
-        List<FieldScreenTab> tabs = screen.getTabs();
-        if (tabs == null) {
-            return null;
+    private static void removeField(FieldScreenTab tab, String fieldId) {
+        if (tab == null || fieldId == null) {
+            return;
         }
-        for (int i = 0; i < tabs.size(); i++) {
-            FieldScreenTab tab = tabs.get(i);
-            if (tab != null && tab.isContainsField(fieldId)) {
-                return tab;
+        List<FieldScreenLayoutItem> items = tab.getFieldScreenLayoutItems();
+        if (items == null) {
+            return;
+        }
+        for (int i = items.size() - 1; i >= 0; i--) {
+            FieldScreenLayoutItem item = items.get(i);
+            if (item != null && fieldId.equals(item.getFieldId())) {
+                tab.removeFieldScreenLayoutItem(i);
             }
         }
-        return null;
+    }
+
+    private static boolean sameTab(FieldScreenTab left, FieldScreenTab right) {
+        if (left == right) {
+            return true;
+        }
+        return left.getId() != null && left.getId().equals(right.getId());
+    }
+
+    private static Long screenId(FieldScreenTab tab) {
+        if (tab == null || tab.getFieldScreen() == null) {
+            return null;
+        }
+        return tab.getFieldScreen().getId();
+    }
+
+    private static String screenName(FieldScreenTab tab) {
+        if (tab == null || tab.getFieldScreen() == null || tab.getFieldScreen().getName() == null) {
+            return "";
+        }
+        return tab.getFieldScreen().getName();
     }
 
     private static List<String> idsOf(FieldScreenTab tab) {

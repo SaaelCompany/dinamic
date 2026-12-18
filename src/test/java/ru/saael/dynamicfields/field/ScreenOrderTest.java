@@ -4,9 +4,13 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class ScreenOrderTest {
 
@@ -51,5 +55,15 @@ public class ScreenOrderTest {
                 Arrays.asList("qA"));
         assertEquals(Arrays.asList("summary", "hostA", "qA", "description", "hostB", "qB"),
                 ScreenOrder.afterHost(first, "hostB", Arrays.asList("qB")));
+    }
+
+    @Test
+    public void questionStaysOnlyOnTheHostScreen() {
+        Set<Long> host = new HashSet<Long>();
+        host.add(Long.valueOf(2));
+        assertTrue(ScreenOrder.onHostScreen(Long.valueOf(2), host));
+        assertFalse(ScreenOrder.onHostScreen(Long.valueOf(1), host));
+        assertFalse(ScreenOrder.onHostScreen(null, host));
+        assertFalse(ScreenOrder.onHostScreen(Long.valueOf(2), null));
     }
 }
