@@ -2277,9 +2277,37 @@
                 if (insideOwn(labels[n]) || normalizeLabel(labels[n].textContent) !== wanted) {
                     continue;
                 }
-                add(fieldRow(labels[n], scope, fieldId));
+                add(rowFromLabel(labels[n], scope));
             }
             return rows;
+        }
+
+        function isFormControl(node) {
+            var tag = node && node.tagName ? node.tagName.toLowerCase() : '';
+            return tag === 'input' || tag === 'select' || tag === 'textarea';
+        }
+
+        function endsWithMark(value, fieldId) {
+            if (!value || !fieldId || value.length < fieldId.length) {
+                return false;
+            }
+            if (value === fieldId) {
+                return true;
+            }
+            var mark = value.charAt(value.length - fieldId.length - 1);
+            return (mark === '-' || mark === '_' || mark === '.' || mark === ':')
+                && value.substring(value.length - fieldId.length) === fieldId;
+        }
+
+        function startsWithMark(value, fieldId) {
+            if (!value || !fieldId || value.length < fieldId.length) {
+                return false;
+            }
+            if (value === fieldId) {
+                return true;
+            }
+            var mark = value.charAt(fieldId.length);
+            return value.indexOf(fieldId) === 0 && (mark === '-' || mark === '_' || mark === '.' || mark === ':');
         }
 
         function controlName(node) {
@@ -2302,19 +2330,19 @@
         }
 
         function mentionsField(node, fieldId) {
-            if (controlName(node) === fieldId) {
-                return true;
-            }
-            var test = node.getAttribute ? (node.getAttribute('data-testid') || node.getAttribute('data-test-id') || '') : '';
-            if (!test) {
+            if (!node || !node.getAttribute) {
                 return false;
             }
-            return test === fieldId || test.substring(test.length - fieldId.length - 1) === '-' + fieldId
-                || test.substring(test.length - fieldId.length - 1) === '_' + fieldId;
+            var name = controlName(node);
+            if (endsWithMark(name, fieldId) || startsWithMark(name, fieldId) || endsWithMark(node.id || '', fieldId) || startsWithMark(node.id || '', fieldId)) {
+                return true;
+            }
+            var test = node.getAttribute('data-testid') || node.getAttribute('data-test-id') || '';
+            return endsWithMark(test, fieldId);
         }
 
         function ownsOnlyThisField(row, fieldId) {
-            if (!row || !row.querySelectorAll || controlName(row) === fieldId) {
+            if (!row || !row.querySelectorAll || isFormControl(row)) {
                 return false;
             }
             var nodes = row.querySelectorAll('input, select, textarea, [data-field-id]');
@@ -2328,7 +2356,7 @@
                 if (!name) {
                     continue;
                 }
-                if (name === fieldId) {
+                if (name === fieldId || startsWithMark(name, fieldId)) {
                     saw = true;
                     continue;
                 }
@@ -2350,6 +2378,9 @@
                 if (isOwnGroup(current)) {
                     break;
                 }
+                if (!isFormControl(current) && mentionsField(current, fieldId)) {
+                    return current;
+                }
                 if (ownsOnlyThisField(current, fieldId)) {
                     tight = current;
                     if (current.querySelector && current.querySelector('label')) {
@@ -2359,6 +2390,37 @@
                 current = current.parentNode;
             }
             return tight;
+        }
+
+        function rowFromLabel(label, scope) {
+            var current = label ? label.parentNode : null;
+            var best = null;
+            while (current && current !== scope && current !== document.body && current !== document.documentElement) {
+                var tag = current.tagName ? current.tagName.toLowerCase() : '';
+                if (tag === 'form' || tag === 'body' || isOwnGroup(current)) {
+                    break;
+                }
+                if (otherLabel(current, label)) {
+                    break;
+                }
+                best = current;
+                current = current.parentNode;
+            }
+            return best;
+        }
+
+        function otherLabel(row, label) {
+            if (!row.querySelectorAll) {
+                return false;
+            }
+            var labels = row.querySelectorAll('label');
+            var i;
+            for (i = 0; i < labels.length; i++) {
+                if (labels[i] !== label && !insideOwn(labels[i])) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         function companionWidget(node) {
