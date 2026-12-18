@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -187,6 +188,46 @@ public class IssueFieldSyncTest {
         node.setPortalFieldId(null);
         assertTrue(IssueFieldSync.existingFieldIds(config).isEmpty());
         assertTrue(IssueFieldSync.existingFieldIds(null).isEmpty());
+    }
+
+    @Test
+    public void existingCustomFieldFollowsTheHostScreenWithTheQuestions() {
+        FormBlock block = new FormBlock();
+        block.setId("main");
+        block.setCustomFieldId("customfield_10");
+        FormField question = new FormField();
+        question.setId("field1");
+        FormField existing = new FormField();
+        existing.setId("field2");
+        existing.setPortalFieldId("customfield_20");
+        FormField again = new FormField();
+        again.setId("field3");
+        again.setPortalFieldId("customfield_20");
+        FormField system = new FormField();
+        system.setId("field4");
+        system.setPortalFieldId("summary");
+        FormField root = new FormField();
+        root.setId("field5");
+        root.setPortalFieldId("customfield_10");
+        FormField next = new FormField();
+        next.setId("field6");
+        block.getFields().add(question);
+        block.getFields().add(existing);
+        block.getFields().add(again);
+        block.getFields().add(system);
+        block.getFields().add(root);
+        block.getFields().add(next);
+
+        Map<String, String> located = new HashMap<String, String>();
+        located.put("field1", "customfield_11");
+        located.put("field6", "customfield_12");
+
+        assertEquals(Arrays.asList("customfield_11", "customfield_20", "customfield_12"),
+                IssueFieldSync.hostedIds(block, located));
+        assertTrue(IssueFieldSync.hostedIds(null, null).isEmpty());
+        assertFalse(IssueFieldSync.customFieldId("summary"));
+        assertFalse(IssueFieldSync.customFieldId("customfield_"));
+        assertTrue(IssueFieldSync.customFieldId("customfield_20"));
     }
 
     @Test

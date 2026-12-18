@@ -325,10 +325,80 @@
                 }
             }
         }
+        hideExisting(root, cfg, visible);
         placeBetween(root, cfg.fields);
         placeNests(root);
         placeAmong(root, cfg.fields);
         alignAmongChoices(root);
+    }
+
+    function hideExisting(root, cfg, visible) {
+        var form = formOf(root) || document;
+        var fields = (cfg && cfg.fields) || [];
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            var field = fields[i];
+            if (!field || !field.portalFieldId) {
+                continue;
+            }
+            if (cfg.customFieldId && field.portalFieldId === cfg.customFieldId) {
+                continue;
+            }
+            var group = findPortalGroup(form, field.portalFieldId, field.label);
+            if (!group) {
+                continue;
+            }
+            var show = !!visible[field.id];
+            if (show) {
+                removeClass(group, 'sdf-portal-off');
+            } else {
+                addClass(group, 'sdf-portal-off');
+            }
+            group.setAttribute('data-sdf-portal-shown', show ? '1' : '0');
+            relaxPortalGroup(group, !show);
+        }
+    }
+
+    function relaxPortalGroup(group, hide) {
+        if (!group) {
+            return;
+        }
+        if (hide) {
+            if (hasClass(group, 'required')) {
+                group.setAttribute('data-sdf-keep-required', '1');
+                removeClass(group, 'required');
+            }
+        } else if (group.getAttribute('data-sdf-keep-required') === '1') {
+            addClass(group, 'required');
+            group.removeAttribute('data-sdf-keep-required');
+        }
+        var nodes = group.querySelectorAll ? group.querySelectorAll('input, select, textarea') : [];
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            if (insideOwn(node)) {
+                continue;
+            }
+            if (hide) {
+                if (node.getAttribute('aria-required') === 'true') {
+                    node.setAttribute('data-sdf-aria', '1');
+                    node.removeAttribute('aria-required');
+                }
+                if (node.required) {
+                    node.setAttribute('data-sdf-required-input', '1');
+                    node.required = false;
+                }
+            } else {
+                if (node.getAttribute('data-sdf-aria') === '1') {
+                    node.setAttribute('aria-required', 'true');
+                    node.removeAttribute('data-sdf-aria');
+                }
+                if (node.getAttribute('data-sdf-required-input') === '1') {
+                    node.required = true;
+                    node.removeAttribute('data-sdf-required-input');
+                }
+            }
+        }
     }
 
     function amongSlot(fieldId, option) {

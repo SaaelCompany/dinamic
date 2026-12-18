@@ -12,15 +12,18 @@ import javax.inject.Inject;
 import javax.inject.Named;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Puts each question on the screens that already show its «Динамические поля» field,
- * directly after that field. Screens that do not show the main field do not receive
- * the questions, and questions left there earlier are taken off.
+ * Puts each question, and each existing Jira field used on the canvas, on the screens
+ * that already show its «Динамические поля» field, directly after that field.
+ * Screens that do not show the main field lose those fields.
+ * One existing field used by several blocks stays on every screen that holds one of those blocks.
  */
 @Named
 public class PortalFormScreens {
@@ -75,13 +78,14 @@ public class PortalFormScreens {
         } catch (RuntimeException e) {
             log.warn("Cannot refresh issue screens", e);
         }
+        Map<String, Set<Long>> shared = sharedScreens(groups);
         for (int i = 0; i < groups.size(); i++) {
             HostedQuestions group = groups.get(i);
             if (group == null || group.getParentId().isEmpty() || group.getQuestionIds().isEmpty()) {
                 continue;
             }
             try {
-                align(group);
+                align(group, shared);
             } catch (RuntimeException e) {
                 log.warn("Cannot place questions of {} on its screens", group.getParentId(), e);
             }
@@ -89,26 +93,61 @@ public class PortalFormScreens {
     }
 
     /**
+     * Screens that already hold each field's main field, read before anything is moved.
+     * A field listed under two blocks keeps the screens of both.
+     */
+    private Map<String, Set<Long>> sharedScreens(List<HostedQuestions> groups) {
+        Map<String, Set<Long>> shared = new HashMap<String, Set<Long>>();
+        for (int i = 0; i < groups.size(); i++) {
+            HostedQuestions group = groups.get(i);
+            if (group == null || group.getParentId().isEmpty()) {
+                continue;
+            }
+            Set<Long> screens = screenIds(tabsContaining(group.getParentId()));
+            List<String> questions = group.getQuestionIds();
+            for (int q = 0; q < questions.size(); q++) {
+                String questionId = questions.get(q);
+                Set<Long> bag = shared.get(questionId);
+                if (bag == null) {
+                    bag = new HashSet<Long>();
+                    shared.put(questionId, bag);
+                }
+                bag.addAll(screens);
+            }
+        }
+        return shared;
+    }
+
+    private static Set<Long> screenIds(List<FieldScreenTab> tabs) {
+        Set<Long> screens = new HashSet<Long>();
+        if (tabs == null) {
+            return screens;
+        }
+        for (int i = 0; i < tabs.size(); i++) {
+            Long screenId = screenId(tabs.get(i));
+            if (screenId != null) {
+                screens.add(screenId);
+            }
+        }
+        return screens;
+    }
+
+    /**
      * Reads the screens of the main field the same way Jira lists them, puts the
      * questions on those screens, and takes the questions off every other screen.
      */
-    private void align(HostedQuestions group) {
+    private void align(HostedQuestions group, Map<String, Set<Long>> shared) {
         String parentId = group.getParentId();
         List<FieldScreenTab> hostTabs = tabsContaining(parentId);
-        Set<Long> hostScreens = new HashSet<Long>();
-        for (int i = 0; i < hostTabs.size(); i++) {
-            Long screenId = screenId(hostTabs.get(i));
-            if (screenId != null) {
-                hostScreens.add(screenId);
-            }
-        }
+        Set<Long> hostScreens = screenIds(hostTabs);
         List<String> questions = group.getQuestionIds();
         for (int q = 0; q < questions.size(); q++) {
             String questionId = questions.get(q);
+            Set<Long> allowed = shared == null ? null : shared.get(questionId);
             List<FieldScreenTab> present = tabsContaining(questionId);
             for (int t = 0; t < present.size(); t++) {
                 FieldScreenTab tab = present.get(t);
-                if (ScreenOrder.onHostScreen(screenId(tab), hostScreens)) {
+                if (ScreenOrder.onAnyHost(screenId(tab), hostScreens, allowed)) {
                     continue;
                 }
                 removeField(tab, questionId);

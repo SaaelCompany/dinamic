@@ -15,7 +15,8 @@
 }
 
 .sdf-field.sdf-hidden,
-.sdf-portal-block.sdf-hidden {
+.sdf-portal-block.sdf-hidden,
+.field-group.sdf-portal-off {
     display: none !important;
 }
 

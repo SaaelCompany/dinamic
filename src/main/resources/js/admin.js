@@ -4328,6 +4328,11 @@
             if (!host || !child || hostIndex === childIndex) {
                 return;
             }
+            if (host.portalFieldId || child.portalFieldId) {
+                showMessage('error', [AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.existingAmong')]);
+                refresh();
+                return;
+            }
             if (host.type !== 'checkbox' && host.type !== 'radio') {
                 return;
             }
@@ -4369,11 +4374,6 @@
             }
             var fields = config.blocks[blockIndex].fields;
             if (!fields[fromIndex] || !fields[toIndex] || fromIndex === toIndex) {
-                return;
-            }
-            if (fields[toIndex].portalFieldId) {
-                pendingLink = null;
-                showMessage('error', [AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.nodeExternalTarget')]);
                 return;
             }
             if (isUnder(fields, fromIndex, fields[toIndex].id)) {
@@ -6877,6 +6877,7 @@
                     }
                     list.push({
                         id: own.portalFieldId,
+                        ownerId: own.id,
                         name: trim(own.label) || own.portalFieldId,
                         control: externalControl(own),
                         values: ownValues
@@ -6923,6 +6924,9 @@
             var wrap = el('div', 'sdf-field sdf-external');
             wrap.setAttribute('data-sdf-external', '1');
             wrap.setAttribute('data-sdf-field', item.id);
+            if (item.ownerId) {
+                wrap.setAttribute('data-sdf-owner', item.ownerId);
+            }
             wrap.setAttribute('data-sdf-shown', '1');
             wrap.appendChild(el('div', 'sdf-label', item.name));
             var control = item.control || (item.values.length ? 'select' : 'text');
@@ -7375,12 +7379,13 @@
             var i;
             for (i = 0; i < nodes.length; i++) {
                 var node = nodes[i];
-                if (node.getAttribute('data-sdf-external') === '1') {
+                var owner = node.getAttribute('data-sdf-owner');
+                if (node.getAttribute('data-sdf-external') === '1' && !owner) {
                     node.setAttribute('data-sdf-shown', '1');
                     node.className = (' ' + node.className + ' ').replace(' sdf-hidden ', ' ').replace(/^\s+|\s+$/g, '');
                     continue;
                 }
-                var show = !!visible[node.getAttribute('data-sdf-field')];
+                var show = !!visible[owner || node.getAttribute('data-sdf-field')];
                 var was = node.getAttribute('data-sdf-shown') === '1';
                 if (!show && was && block.clearOnHide !== false) {
                     clearNode(node);

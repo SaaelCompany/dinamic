@@ -66,4 +66,17 @@ public class ScreenOrderTest {
         assertFalse(ScreenOrder.onHostScreen(null, host));
         assertFalse(ScreenOrder.onHostScreen(Long.valueOf(2), null));
     }
+
+    @Test
+    public void sharedExistingFieldStaysOnEveryHostScreen() {
+        Set<Long> own = new HashSet<Long>();
+        own.add(Long.valueOf(2));
+        Set<Long> shared = new HashSet<Long>();
+        shared.add(Long.valueOf(2));
+        shared.add(Long.valueOf(5));
+        assertTrue(ScreenOrder.onAnyHost(Long.valueOf(5), own, shared));
+        assertTrue(ScreenOrder.onAnyHost(Long.valueOf(2), own, shared));
+        assertFalse(ScreenOrder.onAnyHost(Long.valueOf(9), own, shared));
+        assertFalse(ScreenOrder.onAnyHost(null, own, shared));
+    }
 }
