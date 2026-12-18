@@ -27,6 +27,7 @@ import com.atlassian.plugin.spring.scanner.annotation.imports.ComponentImport;
 import org.ofbiz.core.entity.GenericEntityException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.saael.dynamicfields.field.PortalFormScreens;
 import ru.saael.dynamicfields.model.FormBlock;
 import ru.saael.dynamicfields.model.FormField;
 import ru.saael.dynamicfields.model.RulesConfig;
@@ -752,18 +753,20 @@ public class IssueFieldSync {
     }
 
     /**
-     * Question fields in form order. The issue screen uses this order.
+     * Questions of each «Динамические поля» field, in form order.
+     * The screen placement uses this so a question is added only where its main field already sits.
      */
-    public List<CustomField> questionFields(RulesConfig config) {
-        List<CustomField> found = new ArrayList<CustomField>();
+    public List<PortalFormScreens.HostedQuestions> hostedQuestions(RulesConfig config) {
+        List<PortalFormScreens.HostedQuestions> groups = new ArrayList<PortalFormScreens.HostedQuestions>();
         if (config == null || config.getBlocks() == null) {
-            return found;
+            return groups;
         }
         for (int b = 0; b < config.getBlocks().size(); b++) {
             FormBlock block = config.getBlocks().get(b);
             if (block == null || block.getFields() == null) {
                 continue;
             }
+            List<String> ids = new ArrayList<String>();
             for (int i = 0; i < block.getFields().size(); i++) {
                 FormField field = block.getFields().get(i);
                 if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
@@ -773,12 +776,15 @@ public class IssueFieldSync {
                     continue;
                 }
                 CustomField customField = locate(block.getId(), field);
-                if (customField != null) {
-                    found.add(customField);
+                if (customField != null && customField.getId() != null) {
+                    ids.add(customField.getId());
                 }
             }
+            if (!ids.isEmpty()) {
+                groups.add(new PortalFormScreens.HostedQuestions(block.getCustomFieldId(), ids));
+            }
         }
-        return found;
+        return groups;
     }
 
     static boolean checks(String questionType) {

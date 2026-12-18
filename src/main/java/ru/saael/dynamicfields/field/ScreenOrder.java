@@ -57,4 +57,53 @@ public final class ScreenOrder {
         }
         return next;
     }
+
+    /**
+     * Moves {@code questions} to sit immediately after {@code hostId}.
+     * Fields that are not in {@code questions} keep their order.
+     * When the host is not on this list, the questions are left out of it.
+     */
+    public static List<String> afterHost(List<String> current, String hostId, List<String> questions) {
+        List<String> layout = current == null ? new ArrayList<String>() : current;
+        List<String> moving = new ArrayList<String>();
+        if (questions != null) {
+            for (int i = 0; i < questions.size(); i++) {
+                String id = questions.get(i);
+                if (id == null || id.trim().isEmpty() || id.equals(hostId) || moving.contains(id)) {
+                    continue;
+                }
+                moving.add(id);
+            }
+        }
+        List<String> rest = new ArrayList<String>();
+        for (int i = 0; i < layout.size(); i++) {
+            String id = layout.get(i);
+            if (id != null && moving.contains(id)) {
+                continue;
+            }
+            rest.add(id);
+        }
+        if (hostId == null || hostId.trim().isEmpty()) {
+            return rest;
+        }
+        int hostAt = -1;
+        for (int i = 0; i < rest.size(); i++) {
+            if (hostId.equals(rest.get(i))) {
+                hostAt = i;
+                break;
+            }
+        }
+        if (hostAt < 0) {
+            return rest;
+        }
+        List<String> next = new ArrayList<String>();
+        for (int i = 0; i <= hostAt; i++) {
+            next.add(rest.get(i));
+        }
+        next.addAll(moving);
+        for (int i = hostAt + 1; i < rest.size(); i++) {
+            next.add(rest.get(i));
+        }
+        return next;
+    }
 }
