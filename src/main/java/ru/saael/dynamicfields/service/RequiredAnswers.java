@@ -17,6 +17,9 @@ import java.util.Set;
 /**
  * A required question must have an answer while it is visible.
  * A question hidden by its condition is not required.
+ * Only a block that was on this request is checked. Other dynamic fields
+ * keep their own required questions, and those questions are not on this form.
+ * When {@code answers} is null, every block is checked.
  */
 public final class RequiredAnswers {
 
@@ -33,6 +36,9 @@ public final class RequiredAnswers {
         for (int b = 0; b < form.getBlocks().size(); b++) {
             FormBlock block = form.getBlocks().get(b);
             if (block == null || block.getFields() == null) {
+                continue;
+            }
+            if (answers != null && (block.getId() == null || !answers.containsKey(block.getId()))) {
                 continue;
             }
             Map<String, List<String>> values = new HashMap<String, List<String>>();
