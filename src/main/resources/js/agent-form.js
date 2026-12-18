@@ -121,6 +121,21 @@
         return '';
     }
 
+    function fieldToken(name) {
+        if (!name) {
+            return '';
+        }
+        var colon = name.indexOf(':');
+        return colon > 0 ? name.substring(0, colon) : name;
+    }
+
+    function systemField(name) {
+        return name === 'summary' || name === 'description' || name === 'priority'
+            || name === 'labels' || name === 'components' || name === 'versions'
+            || name === 'fixVersions' || name === 'assignee' || name === 'reporter'
+            || name === 'duedate' || name === 'environment' || name === 'issuetype';
+    }
+
     function jiraIdOf(group) {
         var nodes = group.querySelectorAll('textarea, input, select');
         var i;
@@ -128,8 +143,11 @@
             if (hasClass(nodes[i], 'sdf-agent-control')) {
                 continue;
             }
-            var name = nodes[i].getAttribute('name') || '';
-            if (name.indexOf('customfield_') === 0) {
+            var name = fieldToken(nodes[i].getAttribute('name') || '');
+            if (!name) {
+                name = fieldToken(nodes[i].id || '');
+            }
+            if (name.indexOf('customfield_') === 0 || systemField(name)) {
                 return name;
             }
         }
@@ -489,6 +507,19 @@
         applyVisibility(form, index.list);
     }
 
+    function sameLabel(group, label) {
+        var wanted = trim(label).toLowerCase();
+        if (!wanted || !group || !group.querySelector) {
+            return false;
+        }
+        var node = group.querySelector('label');
+        if (!node) {
+            return false;
+        }
+        var text = trim(node.textContent || '').toLowerCase().replace(/\s*\*\s*$/, '');
+        return text === wanted;
+    }
+
     function tagPortal(form, index) {
         var list = index && index.list ? index.list : [];
         var groups = fieldGroups(form);
@@ -501,7 +532,8 @@
             }
             var g;
             for (g = 0; g < groups.length; g++) {
-                if (jiraIdOf(groups[g]) !== portalId) {
+                var foundId = jiraIdOf(groups[g]);
+                if (foundId !== portalId && !sameLabel(groups[g], field.label)) {
                     continue;
                 }
                 if (groups[g].querySelector && groups[g].querySelector('.sdf-agent')) {

@@ -6863,6 +6863,18 @@
             var i;
             for (i = 0; i < block.fields.length; i++) {
                 var own = block.fields[i];
+                if (own.portalFieldId) {
+                    var placed = null;
+                    var placedAt;
+                    for (placedAt = 0; placedAt < list.length; placedAt++) {
+                        if (list[placedAt].id === own.portalFieldId) {
+                            placed = list[placedAt];
+                        }
+                    }
+                    if (placed) {
+                        placed.ownerId = own.id;
+                    }
+                }
                 if (own.portalFieldId && !seen[own.portalFieldId]) {
                     seen[own.portalFieldId] = true;
                     var ownValues = [];

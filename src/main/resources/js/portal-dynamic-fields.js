@@ -344,19 +344,36 @@
             if (cfg.customFieldId && field.portalFieldId === cfg.customFieldId) {
                 continue;
             }
-            var group = findPortalGroup(form, field.portalFieldId, field.label);
-            if (!group) {
-                continue;
-            }
+            var rows = portalRows(form, field.portalFieldId, field.label);
             var show = !!visible[field.id];
-            if (show) {
-                removeClass(group, 'sdf-portal-off');
-            } else {
-                addClass(group, 'sdf-portal-off');
+            var r;
+            for (r = 0; r < rows.length; r++) {
+                paintPortalRow(rows[r], show);
             }
-            group.setAttribute('data-sdf-portal-shown', show ? '1' : '0');
-            relaxPortalGroup(group, !show);
         }
+    }
+
+    function paintPortalRow(row, show) {
+        if (!row) {
+            return;
+        }
+        if (show) {
+            removeClass(row, 'sdf-portal-off');
+            if (row.getAttribute('data-sdf-portal-style') != null) {
+                row.style.display = row.getAttribute('data-sdf-portal-style');
+                row.removeAttribute('data-sdf-portal-style');
+            }
+            row.setAttribute('data-sdf-portal-shown', '1');
+            relaxPortalGroup(row, false);
+            return;
+        }
+        if (row.getAttribute('data-sdf-portal-style') == null) {
+            row.setAttribute('data-sdf-portal-style', row.style.display || '');
+        }
+        addClass(row, 'sdf-portal-off');
+        row.style.display = 'none';
+        row.setAttribute('data-sdf-portal-shown', '0');
+        relaxPortalGroup(row, true);
     }
 
     function relaxPortalGroup(group, hide) {
@@ -1998,7 +2015,7 @@
     function blockHasGap(scope, block) {
         var i;
         for (i = 0; i < block.fields.length; i++) {
-            if (!block.fields[i] || !block.fields[i].id) {
+            if (!block.fields[i] || !block.fields[i].id || block.fields[i].portalFieldId) {
                 continue;
             }
             if (!findHome(scope, block.id, block.fields[i].id)) {
@@ -2221,35 +2238,77 @@
             return !!(group.querySelector && group.querySelector('.sdf-cf-form, .sdf-portal-block'));
         }
 
-        function findPortalGroup(scope, fieldId, fieldName) {
-            var i;
-            if (fieldId && /^[A-Za-z0-9_]+$/.test(fieldId) && scope.querySelectorAll) {
-                var named = scope.querySelectorAll('[name="' + fieldId + '"], [data-field-id="' + fieldId + '"]');
+        function portalRows(scope, fieldId, fieldName) {
+            var rows = [];
+            function add(row) {
+                if (!row || isOwnGroup(row)) {
+                    return;
+                }
+                var i;
+                for (i = 0; i < rows.length; i++) {
+                    if (rows[i] === row) {
+                        return;
+                    }
+                }
+                rows.push(row);
+            }
+            var safe = fieldId && /^[A-Za-z0-9_]+$/.test(fieldId);
+            if (safe && scope.querySelectorAll) {
+                var named = scope.querySelectorAll('[name="' + fieldId + '"], [name^="' + fieldId + ':"], [id="' + fieldId + '"], [data-field-id="' + fieldId + '"]');
+                var i;
                 for (i = 0; i < named.length; i++) {
                     if (insideOwn(named[i])) {
                         continue;
                     }
-                    var group = fieldGroupOf(named[i], scope);
-                    if (group && !isOwnGroup(group)) {
-                        return group;
-                    }
+                    add(fieldRow(named[i], scope, fieldId));
                 }
+            }
+            if (rows.length || !fieldName || !scope.querySelectorAll) {
+                return rows;
             }
             var wanted = normalizeLabel(fieldName);
-            if (!wanted || !scope.querySelectorAll) {
-                return null;
+            if (!wanted) {
+                return rows;
             }
-            var groups = scope.querySelectorAll('.field-group');
-            for (i = 0; i < groups.length; i++) {
-                if (isOwnGroup(groups[i])) {
+            var labels = scope.querySelectorAll('label');
+            var n;
+            for (n = 0; n < labels.length; n++) {
+                if (insideOwn(labels[n]) || normalizeLabel(labels[n].textContent) !== wanted) {
                     continue;
                 }
-                var label = groups[i].querySelector('label');
-                if (label && normalizeLabel(label.textContent) === wanted) {
-                    return groups[i];
-                }
+                add(fieldRow(labels[n], scope, fieldId));
             }
-            return null;
+            return rows;
+        }
+
+        function fieldRow(node, scope, fieldId) {
+            var current = node;
+            var withLabel = null;
+            while (current && current !== scope && current !== document.body && current !== document.documentElement) {
+                var tag = current.tagName ? current.tagName.toLowerCase() : '';
+                if (tag === 'form') {
+                    break;
+                }
+                if (isOwnGroup(current)) {
+                    return null;
+                }
+                if (hasClass(current, 'field-group')
+                        || hasClass(current, 'cv-request-field')
+                        || hasClass(current, 'cv-request-form__field')
+                        || (fieldId && current.getAttribute && current.getAttribute('data-field-id') === fieldId)) {
+                    return current;
+                }
+                if (!withLabel && current.querySelector && current.querySelector('label')) {
+                    withLabel = current;
+                }
+                current = current.parentNode;
+            }
+            return withLabel;
+        }
+
+        function findPortalGroup(scope, fieldId, fieldName) {
+            var rows = portalRows(scope, fieldId, fieldName);
+            return rows.length ? rows[0] : null;
         }
 
         function pushTexts(out, nodes) {
