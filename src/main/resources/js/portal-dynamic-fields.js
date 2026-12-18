@@ -2254,13 +2254,14 @@
             }
             var safe = fieldId && /^[A-Za-z0-9_]+$/.test(fieldId);
             if (safe && scope.querySelectorAll) {
-                var named = scope.querySelectorAll('[name="' + fieldId + '"], [name^="' + fieldId + ':"], [id="' + fieldId + '"], [data-field-id="' + fieldId + '"]');
+                var named = scope.querySelectorAll('input, select, textarea, [data-field-id], [data-testid], [data-test-id]');
                 var i;
                 for (i = 0; i < named.length; i++) {
-                    if (insideOwn(named[i])) {
+                    if (insideOwn(named[i]) || !mentionsField(named[i], fieldId)) {
                         continue;
                     }
                     add(fieldRow(named[i], scope, fieldId));
+                    add(companionWidget(named[i]));
                 }
             }
             if (rows.length || !fieldName || !scope.querySelectorAll) {
@@ -2281,29 +2282,99 @@
             return rows;
         }
 
+        function controlName(node) {
+            if (!node || !node.getAttribute) {
+                return '';
+            }
+            var name = node.getAttribute('name') || node.id || node.getAttribute('data-field-id') || '';
+            var colon = name.indexOf(':');
+            if (colon > 0) {
+                name = name.substring(0, colon);
+            }
+            return name;
+        }
+
+        function systemName(name) {
+            return name === 'summary' || name === 'description' || name === 'priority'
+                || name === 'labels' || name === 'components' || name === 'versions'
+                || name === 'fixVersions' || name === 'assignee' || name === 'reporter'
+                || name === 'duedate' || name === 'environment' || name === 'issuetype';
+        }
+
+        function mentionsField(node, fieldId) {
+            if (controlName(node) === fieldId) {
+                return true;
+            }
+            var test = node.getAttribute ? (node.getAttribute('data-testid') || node.getAttribute('data-test-id') || '') : '';
+            if (!test) {
+                return false;
+            }
+            return test === fieldId || test.substring(test.length - fieldId.length - 1) === '-' + fieldId
+                || test.substring(test.length - fieldId.length - 1) === '_' + fieldId;
+        }
+
+        function ownsOnlyThisField(row, fieldId) {
+            if (!row || !row.querySelectorAll || controlName(row) === fieldId) {
+                return false;
+            }
+            var nodes = row.querySelectorAll('input, select, textarea, [data-field-id]');
+            var saw = false;
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                if (insideOwn(nodes[i])) {
+                    continue;
+                }
+                var name = controlName(nodes[i]);
+                if (!name) {
+                    continue;
+                }
+                if (name === fieldId) {
+                    saw = true;
+                    continue;
+                }
+                if (name.indexOf('customfield_') === 0 || systemName(name)) {
+                    return false;
+                }
+            }
+            return saw;
+        }
+
         function fieldRow(node, scope, fieldId) {
             var current = node;
-            var withLabel = null;
+            var tight = null;
             while (current && current !== scope && current !== document.body && current !== document.documentElement) {
                 var tag = current.tagName ? current.tagName.toLowerCase() : '';
-                if (tag === 'form') {
+                if (tag === 'form' || tag === 'body') {
                     break;
                 }
                 if (isOwnGroup(current)) {
-                    return null;
+                    break;
                 }
-                if (hasClass(current, 'field-group')
-                        || hasClass(current, 'cv-request-field')
-                        || hasClass(current, 'cv-request-form__field')
-                        || (fieldId && current.getAttribute && current.getAttribute('data-field-id') === fieldId)) {
-                    return current;
-                }
-                if (!withLabel && current.querySelector && current.querySelector('label')) {
-                    withLabel = current;
+                if (ownsOnlyThisField(current, fieldId)) {
+                    tight = current;
+                    if (current.querySelector && current.querySelector('label')) {
+                        return current;
+                    }
                 }
                 current = current.parentNode;
             }
-            return withLabel;
+            return tight;
+        }
+
+        function companionWidget(node) {
+            var next = node ? node.nextSibling : null;
+            while (next && next.nodeType !== 1) {
+                next = next.nextSibling;
+            }
+            if (!next || !next.className) {
+                return null;
+            }
+            var cls = ' ' + next.className + ' ';
+            if (cls.indexOf(' select2-container ') >= 0 || cls.indexOf(' aui-select2-container ') >= 0
+                    || cls.indexOf(' react-select ') >= 0) {
+                return next;
+            }
+            return null;
         }
 
         function findPortalGroup(scope, fieldId, fieldName) {
