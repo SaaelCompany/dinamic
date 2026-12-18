@@ -7379,8 +7379,9 @@
             var i;
             for (i = 0; i < nodes.length; i++) {
                 var node = nodes[i];
-                var owner = node.getAttribute('data-sdf-owner');
-                if (node.getAttribute('data-sdf-external') === '1' && !owner) {
+                var external = node.getAttribute('data-sdf-external') === '1';
+                var owner = external ? node.getAttribute('data-sdf-owner') : '';
+                if (external && !owner) {
                     node.setAttribute('data-sdf-shown', '1');
                     node.className = (' ' + node.className + ' ').replace(' sdf-hidden ', ' ').replace(/^\s+|\s+$/g, '');
                     continue;
