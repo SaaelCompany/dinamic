@@ -213,7 +213,12 @@
             }
         } else {
             var text = firstOwned(node, 'input');
-            if (text && trim(text.value)) {
+            if (text && text.getAttribute('data-sdf-iso') !== null) {
+                var stored = trim(text.getAttribute('data-sdf-iso'));
+                if (stored) {
+                    values.push(stored);
+                }
+            } else if (text && trim(text.value)) {
                 var value = trim(text.value);
                 if (type === 'url') {
                     value = safeHref(value);
@@ -272,6 +277,12 @@
                 inputs[i].checked = false;
             } else {
                 inputs[i].value = '';
+                if (inputs[i].getAttribute('data-sdf-iso') !== null) {
+                    inputs[i].setAttribute('data-sdf-iso', '');
+                    if (window.SaaelJiraPicker) {
+                        window.SaaelJiraPicker.sync(inputs[i]);
+                    }
+                }
             }
         }
         var areas = node.getElementsByTagName('textarea');
@@ -325,10 +336,97 @@
                 }
             }
         }
+        hideExisting(root, cfg, visible);
         placeBetween(root, cfg.fields);
         placeNests(root);
         placeAmong(root, cfg.fields);
         alignAmongChoices(root);
+    }
+
+    function hideExisting(root, cfg, visible) {
+        var form = formOf(root) || document;
+        var fields = (cfg && cfg.fields) || [];
+        var i;
+        for (i = 0; i < fields.length; i++) {
+            var field = fields[i];
+            if (!field || !field.portalFieldId) {
+                continue;
+            }
+            if (cfg.customFieldId && field.portalFieldId === cfg.customFieldId) {
+                continue;
+            }
+            var rows = portalRows(form, field.portalFieldId, field.label);
+            var show = !!visible[field.id];
+            var r;
+            for (r = 0; r < rows.length; r++) {
+                paintPortalRow(rows[r], show);
+            }
+        }
+    }
+
+    function paintPortalRow(row, show) {
+        if (!row) {
+            return;
+        }
+        if (show) {
+            removeClass(row, 'sdf-portal-off');
+            if (row.getAttribute('data-sdf-portal-style') != null) {
+                row.style.display = row.getAttribute('data-sdf-portal-style');
+                row.removeAttribute('data-sdf-portal-style');
+            }
+            row.setAttribute('data-sdf-portal-shown', '1');
+            relaxPortalGroup(row, false);
+            return;
+        }
+        if (row.getAttribute('data-sdf-portal-style') == null) {
+            row.setAttribute('data-sdf-portal-style', row.style.display || '');
+        }
+        addClass(row, 'sdf-portal-off');
+        row.style.display = 'none';
+        row.setAttribute('data-sdf-portal-shown', '0');
+        relaxPortalGroup(row, true);
+    }
+
+    function relaxPortalGroup(group, hide) {
+        if (!group) {
+            return;
+        }
+        if (hide) {
+            if (hasClass(group, 'required')) {
+                group.setAttribute('data-sdf-keep-required', '1');
+                removeClass(group, 'required');
+            }
+        } else if (group.getAttribute('data-sdf-keep-required') === '1') {
+            addClass(group, 'required');
+            group.removeAttribute('data-sdf-keep-required');
+        }
+        var nodes = group.querySelectorAll ? group.querySelectorAll('input, select, textarea') : [];
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            if (insideOwn(node)) {
+                continue;
+            }
+            if (hide) {
+                if (node.getAttribute('aria-required') === 'true') {
+                    node.setAttribute('data-sdf-aria', '1');
+                    node.removeAttribute('aria-required');
+                }
+                if (node.required) {
+                    node.setAttribute('data-sdf-required-input', '1');
+                    node.required = false;
+                }
+            } else {
+                if (node.getAttribute('data-sdf-aria') === '1') {
+                    node.setAttribute('aria-required', 'true');
+                    node.removeAttribute('data-sdf-aria');
+                }
+                if (node.getAttribute('data-sdf-required-input') === '1') {
+                    node.required = true;
+                    node.removeAttribute('data-sdf-required-input');
+                }
+            }
+        }
     }
 
     function amongSlot(fieldId, option) {
@@ -1518,6 +1616,9 @@
                 text.setAttribute('placeholder', 'https://');
             }
             wrap.appendChild(text);
+            if (window.SaaelJiraPicker && (field.type === 'date' || field.type === 'time' || field.type === 'datetime')) {
+                window.SaaelJiraPicker.attach(text, field.type);
+            }
         }
         appendHelp(wrap, field);
         return wrap;
@@ -1928,7 +2029,7 @@
     function blockHasGap(scope, block) {
         var i;
         for (i = 0; i < block.fields.length; i++) {
-            if (!block.fields[i] || !block.fields[i].id) {
+            if (!block.fields[i] || !block.fields[i].id || block.fields[i].portalFieldId) {
                 continue;
             }
             if (!findHome(scope, block.id, block.fields[i].id)) {
@@ -2151,35 +2252,210 @@
             return !!(group.querySelector && group.querySelector('.sdf-cf-form, .sdf-portal-block'));
         }
 
-        function findPortalGroup(scope, fieldId, fieldName) {
-            var i;
-            if (fieldId && /^[A-Za-z0-9_]+$/.test(fieldId) && scope.querySelectorAll) {
-                var named = scope.querySelectorAll('[name="' + fieldId + '"], [data-field-id="' + fieldId + '"]');
+        function portalRows(scope, fieldId, fieldName) {
+            var rows = [];
+            function add(row) {
+                if (!row || isOwnGroup(row)) {
+                    return;
+                }
+                var i;
+                for (i = 0; i < rows.length; i++) {
+                    if (rows[i] === row) {
+                        return;
+                    }
+                }
+                rows.push(row);
+            }
+            var safe = fieldId && /^[A-Za-z0-9_]+$/.test(fieldId);
+            if (safe && scope.querySelectorAll) {
+                var named = scope.querySelectorAll('input, select, textarea, [data-field-id], [data-testid], [data-test-id]');
+                var i;
                 for (i = 0; i < named.length; i++) {
-                    if (insideOwn(named[i])) {
+                    if (insideOwn(named[i]) || !mentionsField(named[i], fieldId)) {
                         continue;
                     }
-                    var group = fieldGroupOf(named[i], scope);
-                    if (group && !isOwnGroup(group)) {
-                        return group;
-                    }
+                    add(fieldRow(named[i], scope, fieldId));
+                    add(companionWidget(named[i]));
                 }
+            }
+            if (rows.length || !fieldName || !scope.querySelectorAll) {
+                return rows;
             }
             var wanted = normalizeLabel(fieldName);
-            if (!wanted || !scope.querySelectorAll) {
-                return null;
+            if (!wanted) {
+                return rows;
             }
-            var groups = scope.querySelectorAll('.field-group');
-            for (i = 0; i < groups.length; i++) {
-                if (isOwnGroup(groups[i])) {
+            var labels = scope.querySelectorAll('label');
+            var n;
+            for (n = 0; n < labels.length; n++) {
+                if (insideOwn(labels[n]) || normalizeLabel(labels[n].textContent) !== wanted) {
                     continue;
                 }
-                var label = groups[i].querySelector('label');
-                if (label && normalizeLabel(label.textContent) === wanted) {
-                    return groups[i];
+                add(rowFromLabel(labels[n], scope));
+            }
+            return rows;
+        }
+
+        function isFormControl(node) {
+            var tag = node && node.tagName ? node.tagName.toLowerCase() : '';
+            return tag === 'input' || tag === 'select' || tag === 'textarea';
+        }
+
+        function endsWithMark(value, fieldId) {
+            if (!value || !fieldId || value.length < fieldId.length) {
+                return false;
+            }
+            if (value === fieldId) {
+                return true;
+            }
+            var mark = value.charAt(value.length - fieldId.length - 1);
+            return (mark === '-' || mark === '_' || mark === '.' || mark === ':')
+                && value.substring(value.length - fieldId.length) === fieldId;
+        }
+
+        function startsWithMark(value, fieldId) {
+            if (!value || !fieldId || value.length < fieldId.length) {
+                return false;
+            }
+            if (value === fieldId) {
+                return true;
+            }
+            var mark = value.charAt(fieldId.length);
+            return value.indexOf(fieldId) === 0 && (mark === '-' || mark === '_' || mark === '.' || mark === ':');
+        }
+
+        function controlName(node) {
+            if (!node || !node.getAttribute) {
+                return '';
+            }
+            var name = node.getAttribute('name') || node.id || node.getAttribute('data-field-id') || '';
+            var colon = name.indexOf(':');
+            if (colon > 0) {
+                name = name.substring(0, colon);
+            }
+            return name;
+        }
+
+        function systemName(name) {
+            return name === 'summary' || name === 'description' || name === 'priority'
+                || name === 'labels' || name === 'components' || name === 'versions'
+                || name === 'fixVersions' || name === 'assignee' || name === 'reporter'
+                || name === 'duedate' || name === 'environment' || name === 'issuetype';
+        }
+
+        function mentionsField(node, fieldId) {
+            if (!node || !node.getAttribute) {
+                return false;
+            }
+            var name = controlName(node);
+            if (endsWithMark(name, fieldId) || startsWithMark(name, fieldId) || endsWithMark(node.id || '', fieldId) || startsWithMark(node.id || '', fieldId)) {
+                return true;
+            }
+            var test = node.getAttribute('data-testid') || node.getAttribute('data-test-id') || '';
+            return endsWithMark(test, fieldId);
+        }
+
+        function ownsOnlyThisField(row, fieldId) {
+            if (!row || !row.querySelectorAll || isFormControl(row)) {
+                return false;
+            }
+            var nodes = row.querySelectorAll('input, select, textarea, [data-field-id]');
+            var saw = false;
+            var i;
+            for (i = 0; i < nodes.length; i++) {
+                if (insideOwn(nodes[i])) {
+                    continue;
+                }
+                var name = controlName(nodes[i]);
+                if (!name) {
+                    continue;
+                }
+                if (name === fieldId || startsWithMark(name, fieldId)) {
+                    saw = true;
+                    continue;
+                }
+                if (name.indexOf('customfield_') === 0 || systemName(name)) {
+                    return false;
                 }
             }
+            return saw;
+        }
+
+        function fieldRow(node, scope, fieldId) {
+            var current = node;
+            var tight = null;
+            while (current && current !== scope && current !== document.body && current !== document.documentElement) {
+                var tag = current.tagName ? current.tagName.toLowerCase() : '';
+                if (tag === 'form' || tag === 'body') {
+                    break;
+                }
+                if (isOwnGroup(current)) {
+                    break;
+                }
+                if (!isFormControl(current) && mentionsField(current, fieldId)) {
+                    return current;
+                }
+                if (ownsOnlyThisField(current, fieldId)) {
+                    tight = current;
+                    if (current.querySelector && current.querySelector('label')) {
+                        return current;
+                    }
+                }
+                current = current.parentNode;
+            }
+            return tight;
+        }
+
+        function rowFromLabel(label, scope) {
+            var current = label ? label.parentNode : null;
+            var best = null;
+            while (current && current !== scope && current !== document.body && current !== document.documentElement) {
+                var tag = current.tagName ? current.tagName.toLowerCase() : '';
+                if (tag === 'form' || tag === 'body' || isOwnGroup(current)) {
+                    break;
+                }
+                if (otherLabel(current, label)) {
+                    break;
+                }
+                best = current;
+                current = current.parentNode;
+            }
+            return best;
+        }
+
+        function otherLabel(row, label) {
+            if (!row.querySelectorAll) {
+                return false;
+            }
+            var labels = row.querySelectorAll('label');
+            var i;
+            for (i = 0; i < labels.length; i++) {
+                if (labels[i] !== label && !insideOwn(labels[i])) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function companionWidget(node) {
+            var next = node ? node.nextSibling : null;
+            while (next && next.nodeType !== 1) {
+                next = next.nextSibling;
+            }
+            if (!next || !next.className) {
+                return null;
+            }
+            var cls = ' ' + next.className + ' ';
+            if (cls.indexOf(' select2-container ') >= 0 || cls.indexOf(' aui-select2-container ') >= 0
+                    || cls.indexOf(' react-select ') >= 0) {
+                return next;
+            }
             return null;
+        }
+
+        function findPortalGroup(scope, fieldId, fieldName) {
+            var rows = portalRows(scope, fieldId, fieldName);
+            return rows.length ? rows[0] : null;
         }
 
         function pushTexts(out, nodes) {
@@ -2189,6 +2465,21 @@
                 if (trim(text)) {
                     out.push(text);
                 }
+            }
+        }
+
+        function blankChoice(value) {
+            var text = flatText(value).toLowerCase();
+            return !text || text === '-1' || text === 'none' || text === 'null';
+        }
+
+        function readChoice(option, out) {
+            if (!option || blankChoice(option.value)) {
+                return;
+            }
+            out.push(option.value);
+            if (flatText(option.text) && flatText(option.text) !== flatText(option.value)) {
+                out.push(option.text);
             }
         }
 
@@ -2207,28 +2498,17 @@
                 return;
             }
             if (type === 'checkbox' || type === 'radio') {
-                if (!node.checked) {
+                if (!node.checked || blankChoice(node.value)) {
                     return;
                 }
-                if (node.value) {
-                    out.push(node.value);
-                }
-                if (node.parentNode && node.parentNode.textContent) {
+                out.push(node.value);
+                if (node.parentNode && flatText(node.parentNode.textContent)) {
                     out.push(node.parentNode.textContent);
                 }
                 return;
             }
             if (node.tagName === 'SELECT') {
-                var option = node.options[node.selectedIndex];
-                if (!option) {
-                    return;
-                }
-                if (option.value) {
-                    out.push(option.value);
-                }
-                if (option.text) {
-                    out.push(option.text);
-                }
+                readChoice(node.options[node.selectedIndex], out);
                 return;
             }
             if (node.value) {
@@ -2325,26 +2605,16 @@
                     continue;
                 }
                 if (node.type === 'checkbox' || node.type === 'radio') {
-                    if (!node.checked) {
+                    if (!node.checked || blankChoice(node.value)) {
                         continue;
                     }
-                    if (node.value) {
-                        out.push(node.value);
-                    }
-                    if (node.parentNode && node.parentNode.textContent) {
+                    out.push(node.value);
+                    if (node.parentNode && flatText(node.parentNode.textContent)) {
                         out.push(node.parentNode.textContent);
                     }
                 } else if (node.tagName === 'SELECT') {
-                    var option = node.options[node.selectedIndex];
-                    if (option) {
-                        if (option.value) {
-                            out.push(option.value);
-                        }
-                        if (option.text) {
-                            out.push(option.text);
-                        }
-                    }
-                } else if (node.value) {
+                    readChoice(node.options[node.selectedIndex], out);
+                } else if (node.value && !blankChoice(node.value)) {
                     out.push(node.value);
                 }
             }

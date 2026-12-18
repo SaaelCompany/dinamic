@@ -121,6 +121,21 @@
         return '';
     }
 
+    function fieldToken(name) {
+        if (!name) {
+            return '';
+        }
+        var colon = name.indexOf(':');
+        return colon > 0 ? name.substring(0, colon) : name;
+    }
+
+    function systemField(name) {
+        return name === 'summary' || name === 'description' || name === 'priority'
+            || name === 'labels' || name === 'components' || name === 'versions'
+            || name === 'fixVersions' || name === 'assignee' || name === 'reporter'
+            || name === 'duedate' || name === 'environment' || name === 'issuetype';
+    }
+
     function jiraIdOf(group) {
         var nodes = group.querySelectorAll('textarea, input, select');
         var i;
@@ -128,8 +143,11 @@
             if (hasClass(nodes[i], 'sdf-agent-control')) {
                 continue;
             }
-            var name = nodes[i].getAttribute('name') || '';
-            if (name.indexOf('customfield_') === 0) {
+            var name = fieldToken(nodes[i].getAttribute('name') || '');
+            if (!name) {
+                name = fieldToken(nodes[i].id || '');
+            }
+            if (name.indexOf('customfield_') === 0 || systemField(name)) {
                 return name;
             }
         }
@@ -323,6 +341,9 @@
             text.className = 'text long-field sdf-agent-control';
             text.setAttribute('form', 'sdf-unattached');
             widget.appendChild(text);
+            if (window.SaaelJiraPicker && (type === 'date' || type === 'time' || type === 'datetime')) {
+                window.SaaelJiraPicker.attach(text, type);
+            }
         }
         if (trim(field.help || '')) {
             var help = document.createElement('div');
@@ -373,6 +394,9 @@
                 control.checked = on;
             } else {
                 control.value = current.length ? trim(current.join(', ')) : '';
+                if (window.SaaelJiraPicker && control.getAttribute('data-sdf-picker') === '1') {
+                    window.SaaelJiraPicker.sync(control);
+                }
             }
         }
     }
@@ -396,6 +420,11 @@
                 }
             } else if ((control.type === 'checkbox' || control.type === 'radio') && control.checked) {
                 values.push(control.value);
+            } else if (control.getAttribute('data-sdf-iso') !== null) {
+                var stored = trim(control.getAttribute('data-sdf-iso'));
+                if (stored) {
+                    values.push(stored);
+                }
             } else if (control.type !== 'checkbox' && control.type !== 'radio' && trim(control.value)) {
                 values.push(trim(control.value));
             }
@@ -483,8 +512,105 @@
                 syncGroup(group);
             }
         }
+        tagPortal(form, index);
+        watchAgent(form);
         placeAmong(form, index.list);
         applyVisibility(form, index.list);
+    }
+
+    function sameLabel(group, label) {
+        var wanted = trim(label).toLowerCase();
+        if (!wanted || !group || !group.querySelector) {
+            return false;
+        }
+        var node = group.querySelector('label');
+        if (!node) {
+            return false;
+        }
+        var text = trim(node.textContent || '').toLowerCase().replace(/\s*\*\s*$/, '');
+        return text === wanted;
+    }
+
+    function tagPortal(form, index) {
+        var list = index && index.list ? index.list : [];
+        var groups = fieldGroups(form);
+        var i;
+        for (i = 0; i < list.length; i++) {
+            var field = list[i].field;
+            var portalId = field && field.portalFieldId ? trim(field.portalFieldId) : '';
+            if (!portalId || (list[i].block && list[i].block.customFieldId === portalId)) {
+                continue;
+            }
+            var g;
+            for (g = 0; g < groups.length; g++) {
+                var foundId = jiraIdOf(groups[g]);
+                if (foundId !== portalId && !sameLabel(groups[g], field.label)) {
+                    continue;
+                }
+                if (groups[g].querySelector && groups[g].querySelector('.sdf-agent')) {
+                    continue;
+                }
+                groups[g].setAttribute('data-sdf-question', field.id);
+                groups[g].setAttribute('data-sdf-portal', portalId);
+                groups[g].setAttribute('data-sdf-block', list[i].block.id);
+            }
+        }
+    }
+
+    function watchAgent(form) {
+        if (!form || form.getAttribute('data-sdf-listen') === '1') {
+            return;
+        }
+        form.setAttribute('data-sdf-listen', '1');
+        function onNative() {
+            if (configCache) {
+                applyVisibility(form, questionsOf(configCache).list);
+            }
+        }
+        form.addEventListener('change', onNative);
+        form.addEventListener('input', onNative);
+    }
+
+    function relaxAgentGroup(group, hide) {
+        if (!group) {
+            return;
+        }
+        if (hide) {
+            if (hasClass(group, 'required')) {
+                group.setAttribute('data-sdf-keep-required', '1');
+                removeClass(group, 'required');
+            }
+        } else if (group.getAttribute('data-sdf-keep-required') === '1') {
+            addClass(group, 'required');
+            group.removeAttribute('data-sdf-keep-required');
+        }
+        var nodes = group.querySelectorAll('input, select, textarea');
+        var i;
+        for (i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            if (hasClass(node, 'sdf-agent-control')) {
+                continue;
+            }
+            if (hide) {
+                if (node.getAttribute('aria-required') === 'true') {
+                    node.setAttribute('data-sdf-aria', '1');
+                    node.removeAttribute('aria-required');
+                }
+                if (node.required) {
+                    node.setAttribute('data-sdf-required-input', '1');
+                    node.required = false;
+                }
+            } else {
+                if (node.getAttribute('data-sdf-aria') === '1') {
+                    node.setAttribute('aria-required', 'true');
+                    node.removeAttribute('data-sdf-aria');
+                }
+                if (node.getAttribute('data-sdf-required-input') === '1') {
+                    node.required = true;
+                    node.removeAttribute('data-sdf-required-input');
+                }
+            }
+        }
     }
 
     function onWidget(e) {
@@ -675,8 +801,14 @@
             var id = groups[i].getAttribute('data-sdf-question');
             if (visible[id]) {
                 removeClass(groups[i], 'sdf-agent-off');
+                if (groups[i].getAttribute('data-sdf-portal')) {
+                    relaxAgentGroup(groups[i], false);
+                }
             } else {
                 addClass(groups[i], 'sdf-agent-off');
+                if (groups[i].getAttribute('data-sdf-portal')) {
+                    relaxAgentGroup(groups[i], true);
+                }
             }
         }
     }

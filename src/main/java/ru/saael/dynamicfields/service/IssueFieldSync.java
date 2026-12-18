@@ -753,8 +753,10 @@ public class IssueFieldSync {
     }
 
     /**
-     * Questions of each «Динамические поля» field, in form order.
-     * The screen placement uses this so a question is added only where its main field already sits.
+     * Questions of each «Динамические поля» field, in form order, plus existing Jira
+     * fields placed on that canvas. Screen placement keeps every one of them only on
+     * the screens that already show the main field. System fields such as summary are
+     * left where Jira put them.
      */
     public List<PortalFormScreens.HostedQuestions> hostedQuestions(RulesConfig config) {
         List<PortalFormScreens.HostedQuestions> groups = new ArrayList<PortalFormScreens.HostedQuestions>();
@@ -766,7 +768,7 @@ public class IssueFieldSync {
             if (block == null || block.getFields() == null) {
                 continue;
             }
-            List<String> ids = new ArrayList<String>();
+            Map<String, String> located = new HashMap<String, String>();
             for (int i = 0; i < block.getFields().size(); i++) {
                 FormField field = block.getFields().get(i);
                 if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
@@ -777,14 +779,96 @@ public class IssueFieldSync {
                 }
                 CustomField customField = locate(block.getId(), field);
                 if (customField != null && customField.getId() != null) {
-                    ids.add(customField.getId());
+                    located.put(field.getId(), customField.getId());
                 }
             }
+            List<String> ids = hostedIds(block, located);
             if (!ids.isEmpty()) {
-                groups.add(new PortalFormScreens.HostedQuestions(block.getCustomFieldId(), ids));
+                groups.add(new PortalFormScreens.HostedQuestions(parentFieldId(block), ids));
             }
         }
         return groups;
+    }
+
+    /**
+     * Jira ids that follow the block's main field onto its screens.
+     * {@code located} maps a plugin question id to the custom field created for it.
+     * An existing field is included by its own id. The main field itself is not included,
+     * and neither is a system field.
+     */
+    static List<String> hostedIds(FormBlock block, Map<String, String> located) {
+        List<String> ids = new ArrayList<String>();
+        if (block == null || block.getFields() == null) {
+            return ids;
+        }
+        String parent = parentFieldId(block);
+        Map<String, String> found = located == null ? new HashMap<String, String>() : located;
+        for (int i = 0; i < block.getFields().size(); i++) {
+            FormField field = block.getFields().get(i);
+            if (field == null) {
+                continue;
+            }
+            String portalId = field.getPortalFieldId() == null ? "" : field.getPortalFieldId().trim();
+            if (!portalId.isEmpty()) {
+                addHosted(ids, parent, portalId);
+                continue;
+            }
+            if (field.getId() == null) {
+                continue;
+            }
+            addHosted(ids, parent, found.get(field.getId()));
+        }
+        return ids;
+    }
+
+    private static void addHosted(List<String> ids, String parent, String raw) {
+        if (raw == null) {
+            return;
+        }
+        String id = raw.trim();
+        if (!customFieldId(id) || id.equals(parent) || ids.contains(id)) {
+            return;
+        }
+        ids.add(id);
+    }
+
+    /**
+     * The «Динамические поля» field that owns the block.
+     * When the saved id is missing, a block id {@code f10123} is {@code customfield_10123}.
+     */
+    static String parentFieldId(FormBlock block) {
+        if (block == null) {
+            return "";
+        }
+        String id = block.getCustomFieldId() == null ? "" : block.getCustomFieldId().trim();
+        if (customFieldId(id)) {
+            return id;
+        }
+        String blockId = block.getId() == null ? "" : block.getId().trim();
+        if (blockId.startsWith("f")) {
+            String recovered = "customfield_" + blockId.substring(1);
+            if (customFieldId(recovered)) {
+                return recovered;
+            }
+        }
+        return "";
+    }
+
+    static boolean customFieldId(String id) {
+        if (id == null || !id.startsWith("customfield_")) {
+            return false;
+        }
+        String tail = id.substring("customfield_".length());
+        if (tail.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < tail.length(); i++) {
+            char ch = tail.charAt(i);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean checks(String questionType) {
