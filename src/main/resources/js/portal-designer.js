@@ -44,6 +44,7 @@
         };
         var pageId = 'home';
         var selectedId = null;
+        var selectedIds = [];
         var dirty = false;
         var saving = false;
         var desks = [];
@@ -1684,8 +1685,113 @@
             bindSlaSideControls(host);
         }
 
+        function isMultiSelected(id) {
+            var i;
+            if (selectedIds && selectedIds.length) {
+                for (i = 0; i < selectedIds.length; i++) {
+                    if (selectedIds[i] === id) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            return id === selectedId;
+        }
+
+        function hrefForBind(value) {
+            value = String(value || '');
+            if (!value) {
+                return '';
+            }
+            if (value === 'home') {
+                return '#/';
+            }
+            if (value === 'requests') {
+                return '#/requests';
+            }
+            if (value === 'profile') {
+                return '#/profile';
+            }
+            if (value.indexOf('desk:') === 0) {
+                return '#/desk/' + encodeURIComponent(value.slice(5));
+            }
+            if (value.indexOf('type:') === 0) {
+                var rest = value.slice(5);
+                var cut = rest.indexOf(':');
+                if (cut < 1) {
+                    return '';
+                }
+                return '#/desk/' + encodeURIComponent(rest.slice(0, cut))
+                    + '/create/' + encodeURIComponent(rest.slice(cut + 1));
+            }
+            return '';
+        }
+
+        function bindFromHref(href) {
+            href = String(href || '');
+            if (href === '#/' || href === '#') {
+                return 'home';
+            }
+            if (href === '#/requests') {
+                return 'requests';
+            }
+            if (href === '#/profile') {
+                return 'profile';
+            }
+            var createMatch = href.match(/^#\/desk\/([^/]+)\/create\/([^/?#]+)/);
+            if (createMatch) {
+                return 'type:' + decodeURIComponent(createMatch[1]) + ':' + decodeURIComponent(createMatch[2]);
+            }
+            var deskMatch = href.match(/^#\/desk\/([^/?#]+)/);
+            if (deskMatch) {
+                return 'desk:' + decodeURIComponent(deskMatch[1]);
+            }
+            return '';
+        }
+
+        function bindField(href) {
+            var current = bindFromHref(href);
+            var html = '<select class="pd-input" id="el-bind">'
+                + '<option value=""' + (current ? '' : ' selected') + '>Не привязано</option>'
+                + '<option value="home"' + (current === 'home' ? ' selected' : '') + '>Список проектов</option>'
+                + '<option value="requests"' + (current === 'requests' ? ' selected' : '') + '>Мои заявки</option>'
+                + '<option value="profile"' + (current === 'profile' ? ' selected' : '') + '>Профиль</option>';
+            var projects = sampleProjects();
+            var pi;
+            var known = { '': 1, home: 1, requests: 1, profile: 1 };
+            for (pi = 0; pi < projects.length; pi++) {
+                var desk = projects[pi];
+                var deskVal = 'desk:' + desk.id;
+                known[deskVal] = 1;
+                html += '<option value="' + esc(deskVal) + '"'
+                    + (current === deskVal ? ' selected' : '') + '>'
+                    + esc(desk.projectName || desk.name || ('Портал ' + desk.id))
+                    + '</option>';
+            }
+            var desk0 = projects[0];
+            var typeItems = sampleTypes();
+            var ti;
+            if (desk0) {
+                for (ti = 0; ti < typeItems.length; ti++) {
+                    var typeVal = 'type:' + desk0.id + ':' + typeItems[ti].id;
+                    known[typeVal] = 1;
+                    html += '<option value="' + esc(typeVal) + '"'
+                        + (current === typeVal ? ' selected' : '') + '>'
+                        + esc((desk0.projectName || desk0.name || 'Портал') + ' · '
+                            + (typeItems[ti].name || typeItems[ti].id))
+                        + '</option>';
+                }
+            }
+            if (current && !known[current]) {
+                html += '<option value="' + esc(current) + '" selected>' + esc(current) + '</option>';
+            }
+            return field('Куда ведёт', html + '</select>'
+                + '<p class="pd-hint">Данные только открывают нужную страницу. Текст, иконка и форма кнопки остаются вашими.</p>');
+        }
+
         function selectElement(id) {
             selectedId = id || null;
+            selectedIds = selectedId ? [selectedId] : [];
             if (!selectedId) {
                 propsMode = 'portal';
                 portalSection = 'canvas';
@@ -1726,7 +1832,7 @@
                     layerLabel = 'Шапка · ' + layerLabel;
                 }
                 layers += '<div class="pd-layer-row'
-                    + (row.id === selectedId ? ' is-active' : '')
+                    + (isMultiSelected(row.id) ? ' is-active' : '')
                     + (isChromeType(row.type) ? ' is-chrome' : '')
                     + (row.hidden ? ' is-hidden' : '')
                     + (row.locked ? ' is-locked' : '')
@@ -2799,7 +2905,7 @@
                 if (handles) {
                     handles.parentNode.removeChild(handles);
                 }
-                layers[i].classList.toggle('is-selected', lid === id);
+                layers[i].classList.toggle('is-selected', isMultiSelected(lid));
                 if (lid === id) {
                     var layerEl = findEl(id);
                     if (layerEl && !layerEl.locked) {
@@ -3104,6 +3210,28 @@
                 return;
             }
             evt.preventDefault();
+            if (evt.shiftKey) {
+                var slot = selectedIds.indexOf(id);
+                if (!selectedIds.length && selectedId && selectedId !== id) {
+                    selectedIds = [selectedId];
+                    slot = -1;
+                }
+                if (slot >= 0) {
+                    selectedIds.splice(slot, 1);
+                } else {
+                    selectedIds.push(id);
+                }
+                if (!selectedIds.length) {
+                    selectedIds = [id];
+                }
+                selectedId = id;
+                propsMode = 'block';
+                markLayerSelected(id);
+                renderInspector();
+                renderSide();
+                return;
+            }
+            selectedIds = [id];
             selectedId = id;
             propsMode = 'block';
             inspOpen.content = true;
@@ -3132,7 +3260,8 @@
                     origY: Number(el.y) || 0,
                     origW: Number(el.w) || 40,
                     origH: Number(el.h) || 40,
-                    pointerId: evt.pointerId
+                    pointerId: evt.pointerId,
+                    group: groupDragOrigins(el, handle ? 'resize' : 'move')
                 };
                 if (evt.target && evt.target.setPointerCapture && evt.pointerId != null) {
                     try {
@@ -3220,6 +3349,7 @@
                 }
                 el.x = Math.max(0, Math.min(maxX, desiredX));
                 el.y = Math.max(0, snapValue(drag.origY + dy));
+                moveGroupWith(el, drag);
             } else {
                 var rdx = dx / contentScale;
                 var rdy = dy / contentScale;
@@ -3605,7 +3735,12 @@
             var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
                 || el.type === 'image' || el.type === 'heading' || el.type === 'text'
                 || el.type === 'panel';
-            if (linkable) {
+            var bindable = el.type === 'button' || el.type === 'panel' || el.type === 'image'
+                || el.type === 'heading' || el.type === 'text';
+            if (bindable) {
+                contentBody += bindField(p.href || '')
+                    + '<input type="hidden" id="el-href" value="' + esc(p.href || '') + '"/>';
+            } else if (linkable) {
                 contentBody += field('Ссылка',
                     '<input class="pd-input" id="el-href" placeholder="#/requests" value="'
                     + esc(p.href || (el.type === 'brand' ? '#/' : '')) + '"/>');
@@ -4082,6 +4217,10 @@
                 +     '<button type="button" class="pd-btn" id="el-hide">'
                 +       (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
                 +   '</div>'
+                +   '<button type="button" class="pd-btn" id="el-group">'
+                +     (el.props && el.props.group ? 'Разгруппировать' : 'Сгруппировать')
+                +   '</button>'
+                +   '<p class="pd-hint">Shift и щелчок по блокам отмечают несколько. Группа двигается вместе и открывает одну и ту же страницу.</p>'
                 +   '<button type="button" class="pd-btn pd-btn-danger" id="el-del">Удалить блок</button>'
                 + '</div>';
 
@@ -4232,9 +4371,146 @@
             document.getElementById('el-hide').onclick = function () {
                 toggleLayerHidden(el.id);
             };
+            var groupBtn = document.getElementById('el-group');
+            if (groupBtn) {
+                groupBtn.onclick = function () {
+                    if (el.props && el.props.group && (!selectedIds || selectedIds.length < 2)) {
+                        ungroupElements(el.props.group);
+                    } else {
+                        groupSelected(el);
+                    }
+                };
+            }
             document.getElementById('el-del').onclick = function () {
                 deleteElement(el.id);
             };
+        }
+
+        function groupDragOrigins(el, mode) {
+            var out = [];
+            if (!el || mode !== 'move' || !el.props || !el.props.group) {
+                return out;
+            }
+            var gid = el.props.group;
+            var all = elements();
+            var i;
+            for (i = 0; i < all.length; i++) {
+                if (all[i] && all[i].props && all[i].props.group === gid) {
+                    out.push({
+                        id: all[i].id,
+                        x: Number(all[i].x) || 0,
+                        y: Number(all[i].y) || 0
+                    });
+                }
+            }
+            return out;
+        }
+
+        function moveGroupWith(el, dragState) {
+            if (!dragState || !dragState.group || dragState.group.length < 2) {
+                return;
+            }
+            var gdx = el.x - dragState.origX;
+            var gdy = el.y - dragState.origY;
+            var i;
+            for (i = 0; i < dragState.group.length; i++) {
+                var item = dragState.group[i];
+                if (item.id === el.id) {
+                    continue;
+                }
+                var member = findEl(item.id);
+                if (!member) {
+                    continue;
+                }
+                member.x = Math.max(0, item.x + gdx);
+                member.y = Math.max(0, item.y + gdy);
+                var node = document.querySelector('.pf-layer[data-el-id="' + item.id + '"]');
+                if (node) {
+                    node.style.left = member.x + 'px';
+                    node.style.top = member.y + 'px';
+                }
+            }
+        }
+
+        function copyBindToGroup(el) {
+            if (!el || !el.props || !el.props.group) {
+                return;
+            }
+            var gid = el.props.group;
+            var all = elements();
+            var i;
+            for (i = 0; i < all.length; i++) {
+                if (!all[i] || all[i].id === el.id || !all[i].props || all[i].props.group !== gid) {
+                    continue;
+                }
+                all[i].props.bind = el.props.bind || '';
+                all[i].props.href = el.props.href || '';
+            }
+        }
+
+        function groupSelected(primary) {
+            var ids = selectedIds && selectedIds.length > 1 ? selectedIds.slice() : [];
+            if (ids.length < 2) {
+                setStatus('Зажмите Shift и отметьте кнопку, текст и иконку, затем нажмите «Сгруппировать».');
+                return;
+            }
+            beforeChange();
+            var gid = 'grp-' + Date.now().toString(36);
+            var bind = '';
+            var href = '';
+            var i;
+            for (i = 0; i < ids.length; i++) {
+                var found = findEl(ids[i]);
+                if (found && found.props && found.props.bind) {
+                    bind = found.props.bind;
+                    href = found.props.href || hrefForBind(bind);
+                    break;
+                }
+            }
+            if (!bind && primary && primary.props) {
+                bind = primary.props.bind || '';
+                href = primary.props.href || hrefForBind(bind);
+            }
+            for (i = 0; i < ids.length; i++) {
+                var member = findEl(ids[i]);
+                if (!member) {
+                    continue;
+                }
+                member.props = member.props || {};
+                member.props.group = gid;
+                if (bind) {
+                    member.props.bind = bind;
+                    member.props.href = href;
+                }
+            }
+            dirty = true;
+            setStatus('Блоки сгруппированы. Куда ведёт один — туда ведёт вся группа.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
+        function ungroupElements(gid) {
+            if (!gid) {
+                return;
+            }
+            beforeChange();
+            var all = elements();
+            var i;
+            for (i = 0; i < all.length; i++) {
+                if (all[i] && all[i].props && all[i].props.group === gid) {
+                    all[i].props.group = '';
+                }
+            }
+            dirty = true;
+            setStatus('Группа разобрана. Привязка страницы у каждого блока осталась.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
         }
 
         function splitSlaBlock(el) {
@@ -4673,7 +4949,35 @@
             el.props.gradientFrom = document.getElementById('el-gfrom').value;
             el.props.gradientTo = document.getElementById('el-gto').value;
             el.props.gradientAngle = Number(document.getElementById('el-gangle').value) || 135;
-            el.props.href = document.getElementById('el-href').value;
+            var bindEl = document.getElementById('el-bind');
+            var hrefEl = document.getElementById('el-href');
+            if (bindEl) {
+                el.props.bind = bindEl.value || '';
+                el.props.href = hrefForBind(bindEl.value);
+                if (hrefEl) {
+                    hrefEl.value = el.props.href;
+                }
+                if ((el.type === 'button' || el.type === 'heading' || el.type === 'text')
+                        && bindEl.value.indexOf('desk:') === 0
+                        && (!el.props.text || el.props.text === 'Кнопка' || el.props.text === 'Заголовок')) {
+                    var deskKey = bindEl.value.slice(5);
+                    var desksNow = sampleProjects();
+                    var di;
+                    for (di = 0; di < desksNow.length; di++) {
+                        if (String(desksNow[di].id) === String(deskKey)) {
+                            el.props.text = desksNow[di].projectName || desksNow[di].name || el.props.text;
+                            var textInp = document.getElementById('el-text');
+                            if (textInp) {
+                                textInp.value = el.props.text;
+                            }
+                            break;
+                        }
+                    }
+                }
+                copyBindToGroup(el);
+            } else if (hrefEl) {
+                el.props.href = hrefEl.value;
+            }
             var srcEl = document.getElementById('el-src');
             if (srcEl && srcEl.value.indexOf('…') < 0) {
                 el.props.src = srcEl.value;
