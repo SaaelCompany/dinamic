@@ -27,6 +27,7 @@ import com.atlassian.plugin.spring.scanner.annotation.imports.ComponentImport;
 import org.ofbiz.core.entity.GenericEntityException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.saael.dynamicfields.field.PortalFormScreens;
 import ru.saael.dynamicfields.model.FormBlock;
 import ru.saael.dynamicfields.model.FormField;
 import ru.saael.dynamicfields.model.RulesConfig;
@@ -113,6 +114,7 @@ public class IssueFieldSync {
             throw new InvalidRulesException(Collections.singletonList(
                     "Jira text field type is not available, so the questions cannot become issue fields"));
         }
+        separateDuplicateNames();
         List<String> errors = new ArrayList<String>();
         Set<String> reserved = new HashSet<String>();
         if (config != null && config.getBlocks() != null) {
@@ -369,24 +371,62 @@ public class IssueFieldSync {
         }
         Set<String> taken = new HashSet<String>(reserved);
         List<CustomField> existing = customFieldManager.getCustomFieldObjects();
-        for (int i = 0; i < existing.size(); i++) {
-            CustomField other = existing.get(i);
-            if (other == null || other.getName() == null) {
-                continue;
+        if (existing != null) {
+            for (int i = 0; i < existing.size(); i++) {
+                CustomField other = existing.get(i);
+                if (other == null || other.getName() == null) {
+                    continue;
+                }
+                if (current != null && current.getId().equals(other.getId())) {
+                    continue;
+                }
+                taken.add(other.getName().trim().toLowerCase());
             }
-            if (current != null && current.getId().equals(other.getId())) {
-                continue;
+        }
+        List<StoredName> stored = readStored();
+        addNames(taken, stored, current == null ? null : current.getIdAsLong());
+        String description = marker(blockId, field.getId());
+        if (current == null) {
+            Long existingId = lowestIdForMarker(stored, description);
+            if (existingId != null) {
+                current = customFieldManager.getCustomFieldObject(existingId);
+                if (current == null) {
+                    customFieldManager.refresh();
+                    current = customFieldManager.getCustomFieldObject(existingId);
+                }
+                if (current == null) {
+                    throw new GenericEntityException(
+                            "Jira already has a field for this question (id " + existingId
+                                    + "). It was not created again.");
+                }
+                if (current.getName() != null) {
+                    taken.remove(current.getName().trim().toLowerCase());
+                }
             }
-            taken.add(other.getName().toLowerCase());
         }
         String name = fieldName(field.getIssueName(), field.getLabel(), field.getId(), taken);
+        if (taken.contains(name.toLowerCase())) {
+            throw new GenericEntityException(
+                    "The name \"" + name + "\" is already used by another Jira field");
+        }
         reserved.add(name.toLowerCase());
-        String description = marker(blockId, field.getId());
         if (current == null) {
             List<JiraContextNode> contexts = Collections.singletonList(GlobalIssueContext.getInstance());
             List<IssueType> issueTypes = new ArrayList<IssueType>();
             issueTypes.add(null);
-            current = customFieldManager.createCustomField(name, description, type, searcher, contexts, issueTypes);
+            try {
+                current = customFieldManager.createCustomField(name, description, type, searcher, contexts, issueTypes);
+            } catch (GenericEntityException e) {
+                current = recoverCreated(description);
+                if (current == null) {
+                    throw e;
+                }
+            } catch (RuntimeException e) {
+                current = recoverCreated(description);
+                if (current == null) {
+                    throw e;
+                }
+            }
             log.info("Created Jira field {} ({}) for portal question {}", current.getId(), name, field.getId());
         } else if (!name.equals(current.getName()) || !description.equals(current.getDescription())) {
             customFieldManager.updateCustomField(current.getIdAsLong(), name, description, searcher);
@@ -713,18 +753,20 @@ public class IssueFieldSync {
     }
 
     /**
-     * Question fields in form order. The issue screen uses this order.
+     * Questions of each «Динамические поля» field, in form order.
+     * The screen placement uses this so a question is added only where its main field already sits.
      */
-    public List<CustomField> questionFields(RulesConfig config) {
-        List<CustomField> found = new ArrayList<CustomField>();
+    public List<PortalFormScreens.HostedQuestions> hostedQuestions(RulesConfig config) {
+        List<PortalFormScreens.HostedQuestions> groups = new ArrayList<PortalFormScreens.HostedQuestions>();
         if (config == null || config.getBlocks() == null) {
-            return found;
+            return groups;
         }
         for (int b = 0; b < config.getBlocks().size(); b++) {
             FormBlock block = config.getBlocks().get(b);
             if (block == null || block.getFields() == null) {
                 continue;
             }
+            List<String> ids = new ArrayList<String>();
             for (int i = 0; i < block.getFields().size(); i++) {
                 FormField field = block.getFields().get(i);
                 if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
@@ -734,12 +776,15 @@ public class IssueFieldSync {
                     continue;
                 }
                 CustomField customField = locate(block.getId(), field);
-                if (customField != null) {
-                    found.add(customField);
+                if (customField != null && customField.getId() != null) {
+                    ids.add(customField.getId());
                 }
             }
+            if (!ids.isEmpty()) {
+                groups.add(new PortalFormScreens.HostedQuestions(block.getCustomFieldId(), ids));
+            }
         }
-        return found;
+        return groups;
     }
 
     static boolean checks(String questionType) {
@@ -1185,7 +1230,7 @@ public class IssueFieldSync {
 
     /**
      * Name shown in the automation field list. A custom name wins, then the question, then the id.
-     * A repeated name gets a numeric suffix.
+     * A repeated name gets a numeric suffix. The result is never a name already in {@code takenLower}.
      */
     static String fieldName(String issueName, String label, String id, Set<String> takenLower) {
         String base = firstText(issueName, label, id);
@@ -1198,16 +1243,225 @@ public class IssueFieldSync {
         String name = base;
         int n = 2;
         while (takenLower != null && takenLower.contains(name.toLowerCase())) {
-            String suffix = " " + n;
-            int room = 255 - suffix.length();
-            String stem = base.length() > room ? base.substring(0, room) : base;
-            name = stem + suffix;
+            name = withSuffix(base, " " + n);
             n++;
             if (n > 500) {
+                String tail = " " + (id == null || id.trim().isEmpty() ? "field" : id.trim());
+                name = withSuffix(base, tail);
+                int extra = 2;
+                while (takenLower.contains(name.toLowerCase()) && extra < 1000) {
+                    name = withSuffix(base, tail + " " + extra);
+                    extra++;
+                }
                 break;
             }
         }
         return name;
+    }
+
+    private static String withSuffix(String base, String suffix) {
+        int room = 255 - suffix.length();
+        if (room < 1) {
+            room = 1;
+        }
+        String stem = base.length() > room ? base.substring(0, room) : base;
+        String name = stem + suffix;
+        if (name.length() > 255) {
+            name = name.substring(0, 255);
+        }
+        return name;
+    }
+
+    /**
+     * One row of the customfield table. Used to see a name that the field cache skipped.
+     */
+    static final class StoredName {
+        final Long id;
+        final String name;
+        final String description;
+        final GenericValue row;
+
+        StoredName(Long id, String name, String description) {
+            this(id, name, description, null);
+        }
+
+        StoredName(Long id, String name, String description, GenericValue row) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.row = row;
+        }
+    }
+
+    /**
+     * True when this plugin field shares its name with another row.
+     * A field this plugin did not create is never renamed. When the other row is also ours,
+     * the oldest id keeps the name and the rest are renamed.
+     */
+    static boolean renameBecauseShared(StoredName row, List<StoredName> all) {
+        if (row == null || row.id == null || row.description == null || !row.description.startsWith("sdf:")) {
+            return false;
+        }
+        if (row.name == null || row.name.trim().isEmpty() || all == null) {
+            return false;
+        }
+        String key = row.name.trim().toLowerCase();
+        long lowest = Long.MAX_VALUE;
+        boolean shared = false;
+        boolean blockedByOther = false;
+        for (int i = 0; i < all.size(); i++) {
+            StoredName other = all.get(i);
+            if (other == null || other.id == null || other.name == null) {
+                continue;
+            }
+            if (!key.equals(other.name.trim().toLowerCase())) {
+                continue;
+            }
+            if (other.id.longValue() < lowest) {
+                lowest = other.id.longValue();
+            }
+            if (other.id.equals(row.id)) {
+                continue;
+            }
+            shared = true;
+            if (other.description == null || !other.description.startsWith("sdf:")) {
+                blockedByOther = true;
+            }
+        }
+        if (!shared) {
+            return false;
+        }
+        if (blockedByOther) {
+            return true;
+        }
+        return row.id.longValue() != lowest;
+    }
+
+    /** Lowest custom field id whose description is exactly {@code marker}. */
+    static Long lowestIdForMarker(List<StoredName> rows, String marker) {
+        if (rows == null || marker == null) {
+            return null;
+        }
+        Long found = null;
+        for (int i = 0; i < rows.size(); i++) {
+            StoredName row = rows.get(i);
+            if (row == null || row.id == null || !marker.equals(row.description)) {
+                continue;
+            }
+            if (found == null || row.id.longValue() < found.longValue()) {
+                found = row.id;
+            }
+        }
+        return found;
+    }
+
+    /** Adds stored field names, except the field that is being renamed. */
+    static void addNames(Set<String> taken, List<StoredName> rows, Long exceptId) {
+        if (taken == null || rows == null) {
+            return;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            StoredName row = rows.get(i);
+            if (row == null || row.name == null || row.name.trim().isEmpty()) {
+                continue;
+            }
+            if (exceptId != null && exceptId.equals(row.id)) {
+                continue;
+            }
+            taken.add(row.name.trim().toLowerCase());
+        }
+    }
+
+    /**
+     * Two custom fields with the same name make Jira fail to open the field list.
+     * A field this plugin created is renamed so the name is unique again. Other fields stay.
+     */
+    private void separateDuplicateNames() {
+        List<StoredName> stored = readStored();
+        if (stored.isEmpty()) {
+            return;
+        }
+        Set<String> taken = new HashSet<String>();
+        addNames(taken, stored, null);
+        boolean changed = false;
+        for (int i = 0; i < stored.size(); i++) {
+            StoredName row = stored.get(i);
+            if (!renameBecauseShared(row, stored)) {
+                continue;
+            }
+            String next = fieldName(row.name, null, "cf" + row.id, taken);
+            if (next.equalsIgnoreCase(row.name.trim())) {
+                next = fieldName(row.name + " " + row.id, null, "cf" + row.id, taken);
+            }
+            try {
+                if (!renameStored(row, next)) {
+                    continue;
+                }
+                taken.add(next.toLowerCase());
+                changed = true;
+                log.info("Renamed duplicate Jira field {} from \"{}\" to \"{}\"", row.id, row.name, next);
+            } catch (RuntimeException e) {
+                log.warn("Cannot rename duplicate field {}", row.id, e);
+            }
+        }
+        if (changed) {
+            customFieldManager.refresh();
+        }
+    }
+
+    private boolean renameStored(StoredName row, String next) {
+        try {
+            CustomField loaded = customFieldManager.getCustomFieldObject(row.id);
+            CustomFieldSearcher searcher = loaded == null ? null : loaded.getCustomFieldSearcher();
+            if (loaded != null && searcher != null) {
+                customFieldManager.updateCustomField(row.id, next, row.description, searcher);
+                return true;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Cannot rename {} through the field manager", row.id, e);
+        }
+        if (row.row == null || ofBizDelegator == null) {
+            return false;
+        }
+        row.row.setString("cfname", next);
+        ofBizDelegator.store(row.row);
+        return true;
+    }
+
+    private CustomField recoverCreated(String description) {
+        try {
+            customFieldManager.refresh();
+        } catch (RuntimeException e) {
+            log.warn("Cannot refresh fields after a failed create", e);
+        }
+        Long id = lowestIdForMarker(readStored(), description);
+        if (id == null) {
+            return null;
+        }
+        return customFieldManager.getCustomFieldObject(id);
+    }
+
+    private List<StoredName> readStored() {
+        List<StoredName> out = new ArrayList<StoredName>();
+        if (ofBizDelegator == null) {
+            return out;
+        }
+        try {
+            List<GenericValue> rows = ofBizDelegator.findAll("CustomField");
+            if (rows == null) {
+                return out;
+            }
+            for (int i = 0; i < rows.size(); i++) {
+                GenericValue row = rows.get(i);
+                if (row == null) {
+                    continue;
+                }
+                out.add(new StoredName(row.getLong("id"), row.getString("cfname"), row.getString("description"), row));
+            }
+        } catch (RuntimeException e) {
+            log.warn("Cannot read custom field names", e);
+        }
+        return out;
     }
 
     private static String firstText(String... parts) {

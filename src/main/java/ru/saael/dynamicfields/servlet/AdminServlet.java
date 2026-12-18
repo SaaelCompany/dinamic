@@ -8,7 +8,6 @@ import com.atlassian.sal.api.message.I18nResolver;
 import com.atlassian.templaterenderer.TemplateRenderer;
 import com.atlassian.webresource.api.assembler.PageBuilderService;
 import ru.saael.dynamicfields.field.PortalFormFields;
-import ru.saael.dynamicfields.field.PortalFormScreens;
 import ru.saael.dynamicfields.service.AdminAccess;
 import ru.saael.dynamicfields.service.RulesService;
 
@@ -37,7 +36,6 @@ public class AdminServlet extends HttpServlet {
     private final AdminAccess adminAccess;
     private final RulesService rulesService;
     private final CustomFieldManager customFieldManager;
-    private final PortalFormScreens portalFormScreens;
 
     @Inject
     public AdminServlet(@ComponentImport TemplateRenderer templateRenderer,
@@ -46,8 +44,7 @@ public class AdminServlet extends HttpServlet {
                         @ComponentImport I18nResolver i18n,
                         @ComponentImport CustomFieldManager customFieldManager,
                         AdminAccess adminAccess,
-                        RulesService rulesService,
-                        PortalFormScreens portalFormScreens) {
+                        RulesService rulesService) {
         this.templateRenderer = templateRenderer;
         this.pageBuilderService = pageBuilderService;
         this.loginUriProvider = loginUriProvider;
@@ -55,7 +52,6 @@ public class AdminServlet extends HttpServlet {
         this.customFieldManager = customFieldManager;
         this.adminAccess = adminAccess;
         this.rulesService = rulesService;
-        this.portalFormScreens = portalFormScreens;
     }
 
     @Override
@@ -70,7 +66,6 @@ public class AdminServlet extends HttpServlet {
             return;
         }
 
-        portalFormScreens.placeAll();
         String onlyFieldId = onlyField(request);
         String fieldName = fieldName(onlyFieldId);
 
