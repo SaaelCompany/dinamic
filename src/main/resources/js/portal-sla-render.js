@@ -1110,14 +1110,6 @@
             side.appendChild(badge);
 
             var pieces = { brand: brand, time: mid, badge: side };
-            if (block.bannerPart && pieces[block.bannerPart]) {
-                card.className += " is-part";
-                if (bannerPartOn(block, block.bannerPart)) {
-                    card.appendChild(pieces[block.bannerPart]);
-                }
-                stack.appendChild(card);
-                continue;
-            }
             var order = bannerOrder(block);
             var pi;
             var shown = 0;

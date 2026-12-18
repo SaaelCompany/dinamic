@@ -44,7 +44,6 @@
         };
         var pageId = 'home';
         var selectedId = null;
-        var selectedIds = [];
         var dirty = false;
         var saving = false;
         var desks = [];
@@ -827,8 +826,7 @@
                     || el.type === 'homeSearch') {
                 return 8;
             }
-            if (el.type === 'slaBlock' || el.type === 'slaBrand'
-                    || el.type === 'slaTime' || el.type === 'slaStatus') {
+            if (el.type === 'slaBlock') {
                 return 12;
             }
             if (el.type === 'panel' || el.type === 'profileCard'
@@ -951,9 +949,6 @@
                     ['reqCommentList', 'Комментарий'],
                     ['reqCommentCompose', 'Добавление комментария'],
                     ['slaBlock', 'SLA'],
-                    ['slaBrand', 'SLA · название'],
-                    ['slaTime', 'SLA · время'],
-                    ['slaStatus', 'SLA · статус'],
                     ['reqDescription', 'Описание'],
                     ['reqAssignee', 'Исполнитель'],
                     ['reqParticipants', 'Участники'],
@@ -1154,9 +1149,6 @@
                 reqCommentInput: [560, 130],
                 reqCommentSend: [180, 48],
                 reqCommentAttach: [48, 48],
-                slaBrand: [220, 88],
-                slaTime: [240, 88],
-                slaStatus: [180, 88],
                 profileAvatar: [72, 72],
                 profileName: [280, 40],
                 profileEmail: [280, 32],
@@ -1177,9 +1169,6 @@
                 reqFilterType: 'Фильтр типа',
                 reqSearch: 'Поиск заявок',
                 slaBlock: 'SLA',
-                slaBrand: 'SLA · название',
-                slaTime: 'SLA · время',
-                slaStatus: 'SLA · статус',
                 requestBody: 'Детали заявки',
                 requestComments: 'Комментарии целиком',
                 reqAssets: 'Активы',
@@ -1685,113 +1674,8 @@
             bindSlaSideControls(host);
         }
 
-        function isMultiSelected(id) {
-            var i;
-            if (selectedIds && selectedIds.length) {
-                for (i = 0; i < selectedIds.length; i++) {
-                    if (selectedIds[i] === id) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-            return id === selectedId;
-        }
-
-        function hrefForBind(value) {
-            value = String(value || '');
-            if (!value) {
-                return '';
-            }
-            if (value === 'home') {
-                return '#/';
-            }
-            if (value === 'requests') {
-                return '#/requests';
-            }
-            if (value === 'profile') {
-                return '#/profile';
-            }
-            if (value.indexOf('desk:') === 0) {
-                return '#/desk/' + encodeURIComponent(value.slice(5));
-            }
-            if (value.indexOf('type:') === 0) {
-                var rest = value.slice(5);
-                var cut = rest.indexOf(':');
-                if (cut < 1) {
-                    return '';
-                }
-                return '#/desk/' + encodeURIComponent(rest.slice(0, cut))
-                    + '/create/' + encodeURIComponent(rest.slice(cut + 1));
-            }
-            return '';
-        }
-
-        function bindFromHref(href) {
-            href = String(href || '');
-            if (href === '#/' || href === '#') {
-                return 'home';
-            }
-            if (href === '#/requests') {
-                return 'requests';
-            }
-            if (href === '#/profile') {
-                return 'profile';
-            }
-            var createMatch = href.match(/^#\/desk\/([^/]+)\/create\/([^/?#]+)/);
-            if (createMatch) {
-                return 'type:' + decodeURIComponent(createMatch[1]) + ':' + decodeURIComponent(createMatch[2]);
-            }
-            var deskMatch = href.match(/^#\/desk\/([^/?#]+)/);
-            if (deskMatch) {
-                return 'desk:' + decodeURIComponent(deskMatch[1]);
-            }
-            return '';
-        }
-
-        function bindField(href) {
-            var current = bindFromHref(href);
-            var html = '<select class="pd-input" id="el-bind">'
-                + '<option value=""' + (current ? '' : ' selected') + '>Не привязано</option>'
-                + '<option value="home"' + (current === 'home' ? ' selected' : '') + '>Список проектов</option>'
-                + '<option value="requests"' + (current === 'requests' ? ' selected' : '') + '>Мои заявки</option>'
-                + '<option value="profile"' + (current === 'profile' ? ' selected' : '') + '>Профиль</option>';
-            var projects = sampleProjects();
-            var pi;
-            var known = { '': 1, home: 1, requests: 1, profile: 1 };
-            for (pi = 0; pi < projects.length; pi++) {
-                var desk = projects[pi];
-                var deskVal = 'desk:' + desk.id;
-                known[deskVal] = 1;
-                html += '<option value="' + esc(deskVal) + '"'
-                    + (current === deskVal ? ' selected' : '') + '>'
-                    + esc(desk.projectName || desk.name || ('Портал ' + desk.id))
-                    + '</option>';
-            }
-            var desk0 = projects[0];
-            var typeItems = sampleTypes();
-            var ti;
-            if (desk0) {
-                for (ti = 0; ti < typeItems.length; ti++) {
-                    var typeVal = 'type:' + desk0.id + ':' + typeItems[ti].id;
-                    known[typeVal] = 1;
-                    html += '<option value="' + esc(typeVal) + '"'
-                        + (current === typeVal ? ' selected' : '') + '>'
-                        + esc((desk0.projectName || desk0.name || 'Портал') + ' · '
-                            + (typeItems[ti].name || typeItems[ti].id))
-                        + '</option>';
-                }
-            }
-            if (current && !known[current]) {
-                html += '<option value="' + esc(current) + '" selected>' + esc(current) + '</option>';
-            }
-            return field('Куда ведёт', html + '</select>'
-                + '<p class="pd-hint">Данные только открывают нужную страницу. Текст, иконка и форма кнопки остаются вашими.</p>');
-        }
-
         function selectElement(id) {
             selectedId = id || null;
-            selectedIds = selectedId ? [selectedId] : [];
             if (!selectedId) {
                 propsMode = 'portal';
                 portalSection = 'canvas';
@@ -1832,7 +1716,7 @@
                     layerLabel = 'Шапка · ' + layerLabel;
                 }
                 layers += '<div class="pd-layer-row'
-                    + (isMultiSelected(row.id) ? ' is-active' : '')
+                    + (row.id === selectedId ? ' is-active' : '')
                     + (isChromeType(row.type) ? ' is-chrome' : '')
                     + (row.hidden ? ' is-hidden' : '')
                     + (row.locked ? ' is-locked' : '')
@@ -2905,7 +2789,7 @@
                 if (handles) {
                     handles.parentNode.removeChild(handles);
                 }
-                layers[i].classList.toggle('is-selected', isMultiSelected(lid));
+                layers[i].classList.toggle('is-selected', lid === id);
                 if (lid === id) {
                     var layerEl = findEl(id);
                     if (layerEl && !layerEl.locked) {
@@ -3210,28 +3094,6 @@
                 return;
             }
             evt.preventDefault();
-            if (evt.shiftKey) {
-                var slot = selectedIds.indexOf(id);
-                if (!selectedIds.length && selectedId && selectedId !== id) {
-                    selectedIds = [selectedId];
-                    slot = -1;
-                }
-                if (slot >= 0) {
-                    selectedIds.splice(slot, 1);
-                } else {
-                    selectedIds.push(id);
-                }
-                if (!selectedIds.length) {
-                    selectedIds = [id];
-                }
-                selectedId = id;
-                propsMode = 'block';
-                markLayerSelected(id);
-                renderInspector();
-                renderSide();
-                return;
-            }
-            selectedIds = [id];
             selectedId = id;
             propsMode = 'block';
             inspOpen.content = true;
@@ -3260,8 +3122,7 @@
                     origY: Number(el.y) || 0,
                     origW: Number(el.w) || 40,
                     origH: Number(el.h) || 40,
-                    pointerId: evt.pointerId,
-                    group: groupDragOrigins(el, handle ? 'resize' : 'move')
+                    pointerId: evt.pointerId
                 };
                 if (evt.target && evt.target.setPointerCapture && evt.pointerId != null) {
                     try {
@@ -3349,7 +3210,6 @@
                 }
                 el.x = Math.max(0, Math.min(maxX, desiredX));
                 el.y = Math.max(0, snapValue(drag.origY + dy));
-                moveGroupWith(el, drag);
             } else {
                 var rdx = dx / contentScale;
                 var rdy = dy / contentScale;
@@ -3567,7 +3427,6 @@
                 profileCard: 'Профиль', requestBody: 'Детали заявки',
                 requestComments: 'Комментарии', homeSearch: 'Поиск проектов',
                 slaBlock: 'SLA',
-                slaBrand: 'SLA · название', slaTime: 'SLA · время', slaStatus: 'SLA · статус',
                 reqDescription: 'Описание', reqAssignee: 'Исполнитель',
                 reqParticipants: 'Участники', reqAttachments: 'Вложения',
                 reqFields: 'Поля заявки', reqAssets: 'Активы',
@@ -3735,12 +3594,7 @@
             var linkable = isBtn || el.type === 'navButton' || el.type === 'brand'
                 || el.type === 'image' || el.type === 'heading' || el.type === 'text'
                 || el.type === 'panel';
-            var bindable = el.type === 'button' || el.type === 'panel' || el.type === 'image'
-                || el.type === 'heading' || el.type === 'text';
-            if (bindable) {
-                contentBody += bindField(p.href || '')
-                    + '<input type="hidden" id="el-href" value="' + esc(p.href || '') + '"/>';
-            } else if (linkable) {
+            if (linkable) {
                 contentBody += field('Ссылка',
                     '<input class="pd-input" id="el-href" placeholder="#/requests" value="'
                     + esc(p.href || (el.type === 'brand' ? '#/' : '')) + '"/>');
@@ -4032,9 +3886,7 @@
                             + (p.buttonSplit === false ? '' : ' checked')
                             + '/> Кнопка со стрелкой (split)</label>'
                             + (el.type === 'reqCommentCompose'
-                                ? ('<button type="button" class="pd-tool" id="el-compose-split">Разобрать на части</button>'
-                                    + '<p class="pd-hint">Подпись, поле ввода, скрепка и кнопка отправки станут отдельными блоками.</p>'
-                                    + '<button type="button" class="pd-tool" id="el-compose-full">На ширину холста</button>')
+                                ? '<button type="button" class="pd-tool" id="el-compose-full">На ширину холста</button>'
                                 : ''))
                         : '')
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
@@ -4047,9 +3899,7 @@
                     + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
                     + '<input type="hidden" id="el-tile-border" value=""/>';
             } else if (el.type === 'slaBlock') {
-                extraBody += '<button type="button" class="pd-tool" id="el-sla-split">Разобрать на части</button>'
-                    + '<p class="pd-hint">Название, время и статус станут тремя блоками. Каждый можно двигать и удалять отдельно.</p>'
-                    + buildSlaSideHtml()
+                extraBody += buildSlaSideHtml()
                     + sliderField('Скругление карточек', 'el-sla-card-radius', 0, 48,
                         p.borderRadius != null ? p.borderRadius : (p.cardRadius != null ? p.cardRadius : 10), 'px')
                     + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
@@ -4219,10 +4069,6 @@
                 +     '<button type="button" class="pd-btn" id="el-hide">'
                 +       (el.hidden ? 'Показать' : 'Скрыть') + '</button>'
                 +   '</div>'
-                +   '<button type="button" class="pd-btn" id="el-group">'
-                +     (el.props && el.props.group ? 'Разгруппировать' : 'Сгруппировать')
-                +   '</button>'
-                +   '<p class="pd-hint">Shift и щелчок по блокам отмечают несколько. Группа двигается вместе и открывает одну и ту же страницу.</p>'
                 +   '<button type="button" class="pd-btn pd-btn-danger" id="el-del">Удалить блок</button>'
                 + '</div>';
 
@@ -4237,18 +4083,6 @@
                 if (sectionBtn) {
                     inspSection = sectionBtn.getAttribute('data-insp-section') || 'content';
                     renderInspector();
-                    return;
-                }
-                var splitSla = evt.target.closest ? evt.target.closest('#el-sla-split') : null;
-                if (splitSla) {
-                    evt.preventDefault();
-                    splitSlaBlock(el);
-                    return;
-                }
-                var splitCompose = evt.target.closest ? evt.target.closest('#el-compose-split') : null;
-                if (splitCompose) {
-                    evt.preventDefault();
-                    splitCommentCompose(el);
                     return;
                 }
                 var stretchCompose = evt.target.closest ? evt.target.closest('#el-compose-full') : null;
@@ -4379,343 +4213,9 @@
             document.getElementById('el-hide').onclick = function () {
                 toggleLayerHidden(el.id);
             };
-            var groupBtn = document.getElementById('el-group');
-            if (groupBtn) {
-                groupBtn.onclick = function () {
-                    if (el.props && el.props.group && (!selectedIds || selectedIds.length < 2)) {
-                        ungroupElements(el.props.group);
-                    } else {
-                        groupSelected(el);
-                    }
-                };
-            }
             document.getElementById('el-del').onclick = function () {
                 deleteElement(el.id);
             };
-        }
-
-        function groupDragOrigins(el, mode) {
-            var out = [];
-            if (!el || mode !== 'move' || !el.props || !el.props.group) {
-                return out;
-            }
-            var gid = el.props.group;
-            var all = elements();
-            var i;
-            for (i = 0; i < all.length; i++) {
-                if (all[i] && all[i].props && all[i].props.group === gid) {
-                    out.push({
-                        id: all[i].id,
-                        x: Number(all[i].x) || 0,
-                        y: Number(all[i].y) || 0
-                    });
-                }
-            }
-            return out;
-        }
-
-        function moveGroupWith(el, dragState) {
-            if (!dragState || !dragState.group || dragState.group.length < 2) {
-                return;
-            }
-            var gdx = el.x - dragState.origX;
-            var gdy = el.y - dragState.origY;
-            var i;
-            for (i = 0; i < dragState.group.length; i++) {
-                var item = dragState.group[i];
-                if (item.id === el.id) {
-                    continue;
-                }
-                var member = findEl(item.id);
-                if (!member) {
-                    continue;
-                }
-                member.x = Math.max(0, item.x + gdx);
-                member.y = Math.max(0, item.y + gdy);
-                var node = document.querySelector('.pf-layer[data-el-id="' + item.id + '"]');
-                if (node) {
-                    node.style.left = member.x + 'px';
-                    node.style.top = member.y + 'px';
-                }
-            }
-        }
-
-        function copyBindToGroup(el) {
-            if (!el || !el.props || !el.props.group) {
-                return;
-            }
-            var gid = el.props.group;
-            var all = elements();
-            var i;
-            for (i = 0; i < all.length; i++) {
-                if (!all[i] || all[i].id === el.id || !all[i].props || all[i].props.group !== gid) {
-                    continue;
-                }
-                all[i].props.bind = el.props.bind || '';
-                all[i].props.href = el.props.href || '';
-            }
-        }
-
-        function groupSelected(primary) {
-            var ids = selectedIds && selectedIds.length > 1 ? selectedIds.slice() : [];
-            if (ids.length < 2) {
-                setStatus('Зажмите Shift и отметьте кнопку, текст и иконку, затем нажмите «Сгруппировать».');
-                return;
-            }
-            beforeChange();
-            var gid = 'grp-' + Date.now().toString(36);
-            var bind = '';
-            var href = '';
-            var i;
-            for (i = 0; i < ids.length; i++) {
-                var found = findEl(ids[i]);
-                if (found && found.props && found.props.bind) {
-                    bind = found.props.bind;
-                    href = found.props.href || hrefForBind(bind);
-                    break;
-                }
-            }
-            if (!bind && primary && primary.props) {
-                bind = primary.props.bind || '';
-                href = primary.props.href || hrefForBind(bind);
-            }
-            for (i = 0; i < ids.length; i++) {
-                var member = findEl(ids[i]);
-                if (!member) {
-                    continue;
-                }
-                member.props = member.props || {};
-                member.props.group = gid;
-                if (bind) {
-                    member.props.bind = bind;
-                    member.props.href = href;
-                }
-            }
-            dirty = true;
-            setStatus('Блоки сгруппированы. Куда ведёт один — туда ведёт вся группа.');
-            endHistoryBatch();
-            renderSide();
-            renderCanvas();
-            renderInspector();
-            updateHistoryButtons();
-        }
-
-        function ungroupElements(gid) {
-            if (!gid) {
-                return;
-            }
-            beforeChange();
-            var all = elements();
-            var i;
-            for (i = 0; i < all.length; i++) {
-                if (all[i] && all[i].props && all[i].props.group === gid) {
-                    all[i].props.group = '';
-                }
-            }
-            dirty = true;
-            setStatus('Группа разобрана. Привязка страницы у каждого блока осталась.');
-            endHistoryBatch();
-            renderSide();
-            renderCanvas();
-            renderInspector();
-            updateHistoryButtons();
-        }
-
-        function splitSlaBlock(el) {
-            if (!el || el.type !== 'slaBlock') {
-                return;
-            }
-            var page = layout.pages && layout.pages[pageId];
-            if (!page || !page.elements) {
-                return;
-            }
-            beforeChange();
-            var gap = 12;
-            var width = Math.max(120, Math.floor(((el.w || 560) - gap * 2) / 3));
-            var specs = [
-                ['slaBrand', 'SLA · название'],
-                ['slaTime', 'SLA · время'],
-                ['slaStatus', 'SLA · статус']
-            ];
-            var props = el.props || {};
-            var i;
-            var firstId = '';
-            for (i = 0; i < specs.length; i++) {
-                var neu = {
-                    id: uid(specs[i][0]),
-                    type: specs[i][0],
-                    name: specs[i][1],
-                    x: (el.x || 0) + i * (width + gap),
-                    y: el.y || 0,
-                    w: width,
-                    h: el.h || 88,
-                    z: (el.z || 40) + i,
-                    locked: false,
-                    hidden: false,
-                    props: {
-                        background: props.background || props.cardBg || '#ffffff',
-                        borderRadius: props.borderRadius != null ? props.borderRadius : 12,
-                        padding: 10,
-                        autoHeight: true,
-                        cardBg: props.cardBg,
-                        cardBorder: props.cardBorder,
-                        okBorder: props.okBorder,
-                        okBg: props.okBg,
-                        badBorder: props.badBorder,
-                        badBg: props.badBg
-                    }
-                };
-                page.elements.push(neu);
-                if (!firstId) {
-                    firstId = neu.id;
-                }
-            }
-            removeElById(el.id);
-            selectedId = firstId;
-            dirty = true;
-            setStatus('SLA разобран на название, время и статус.');
-            endHistoryBatch();
-            renderSide();
-            renderCanvas();
-            renderInspector();
-            updateHistoryButtons();
-        }
-
-        function pageHasType(type) {
-            var all = elements();
-            var i;
-            for (i = 0; i < all.length; i++) {
-                if (all[i] && all[i].type === type && !all[i].hidden) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        function splitCommentCompose(el) {
-            if (!el || el.type !== 'reqCommentCompose') {
-                return;
-            }
-            var page = layout.pages && layout.pages[pageId];
-            if (!page || !page.elements) {
-                return;
-            }
-            beforeChange();
-            var props = el.props || {};
-            var x = Number(el.x) || 0;
-            var y = Number(el.y) || 0;
-            var w = Math.max(200, Number(el.w) || 560);
-            var gap = 8;
-            var labelH = 32;
-            var inputH = Math.max(88, (Number(el.h) || 180) - labelH - 52 - gap * 2);
-            var rowY = y + labelH + gap + inputH + gap;
-            var clip = 48;
-            var btnW = Math.min(200, Math.max(128, Math.round(w * 0.34)));
-            var btnH = 44;
-            var label = props.text || 'Добавить комментарий';
-            var made = [];
-            function pushPart(spec) {
-                if (spec.skipIfPresent && pageHasType(spec.type)) {
-                    return;
-                }
-                var neu = {
-                    id: uid(spec.type),
-                    type: spec.type,
-                    name: spec.name,
-                    x: spec.x,
-                    y: spec.y,
-                    w: spec.w,
-                    h: spec.h,
-                    z: (Number(el.z) || 40) + made.length + 1,
-                    locked: false,
-                    hidden: false,
-                    props: spec.props
-                };
-                page.elements.push(neu);
-                made.push(neu.id);
-            }
-            pushPart({
-                type: 'text',
-                name: 'Подпись поля',
-                x: x,
-                y: y,
-                w: w,
-                h: labelH,
-                props: {
-                    text: label,
-                    fontSize: 16,
-                    fontWeight: 650,
-                    color: props.color || '#0f172a',
-                    align: 'left',
-                    background: 'transparent',
-                    padding: 0,
-                    autoHeight: true
-                }
-            });
-            pushPart({
-                type: 'reqCommentInput',
-                name: 'Поле комментария',
-                skipIfPresent: true,
-                x: x,
-                y: y + labelH + gap,
-                w: w,
-                h: inputH,
-                props: {
-                    placeholder: props.placeholder || 'Напишите комментарий…',
-                    inputRadius: props.inputRadius != null ? props.inputRadius : 14,
-                    inputBg: props.inputBg || '#f8fafc',
-                    inputBorder: props.inputBorder || '#e2e8f0',
-                    background: 'transparent',
-                    padding: 0,
-                    autoHeight: true
-                }
-            });
-            pushPart({
-                type: 'reqCommentAttach',
-                name: 'Скрепка',
-                skipIfPresent: true,
-                x: x,
-                y: rowY,
-                w: clip,
-                h: clip,
-                props: {
-                    background: 'transparent',
-                    padding: 0,
-                    autoHeight: false
-                }
-            });
-            pushPart({
-                type: 'reqCommentSend',
-                name: 'Кнопка отправки',
-                skipIfPresent: true,
-                x: x + Math.max(clip + gap, w - btnW),
-                y: rowY,
-                w: btnW,
-                h: btnH,
-                props: {
-                    text: props.buttonText || 'Отправить',
-                    buttonText: props.buttonText || 'Отправить',
-                    buttonMode: props.buttonMode || 'text',
-                    buttonRadius: props.buttonRadius != null ? props.buttonRadius : 8,
-                    buttonBg: props.buttonBg || '',
-                    buttonColor: props.buttonColor || '#ffffff',
-                    background: props.buttonBg || '',
-                    color: props.buttonColor || '#ffffff',
-                    borderRadius: props.buttonRadius != null ? props.buttonRadius : 8,
-                    padding: 0,
-                    autoHeight: false
-                }
-            });
-            removeElById(el.id);
-            selectedId = made.length ? made[0] : null;
-            selectedIds = selectedId ? [selectedId] : [];
-            dirty = true;
-            setStatus('Комментарий разобран на подпись, поле, скрепку и кнопку. Каждую часть можно двигать отдельно.');
-            endHistoryBatch();
-            renderSide();
-            renderCanvas();
-            renderInspector();
-            updateHistoryButtons();
         }
 
         function deleteElement(id) {
@@ -5094,35 +4594,7 @@
             el.props.gradientFrom = document.getElementById('el-gfrom').value;
             el.props.gradientTo = document.getElementById('el-gto').value;
             el.props.gradientAngle = Number(document.getElementById('el-gangle').value) || 135;
-            var bindEl = document.getElementById('el-bind');
-            var hrefEl = document.getElementById('el-href');
-            if (bindEl) {
-                el.props.bind = bindEl.value || '';
-                el.props.href = hrefForBind(bindEl.value);
-                if (hrefEl) {
-                    hrefEl.value = el.props.href;
-                }
-                if ((el.type === 'button' || el.type === 'heading' || el.type === 'text')
-                        && bindEl.value.indexOf('desk:') === 0
-                        && (!el.props.text || el.props.text === 'Кнопка' || el.props.text === 'Заголовок')) {
-                    var deskKey = bindEl.value.slice(5);
-                    var desksNow = sampleProjects();
-                    var di;
-                    for (di = 0; di < desksNow.length; di++) {
-                        if (String(desksNow[di].id) === String(deskKey)) {
-                            el.props.text = desksNow[di].projectName || desksNow[di].name || el.props.text;
-                            var textInp = document.getElementById('el-text');
-                            if (textInp) {
-                                textInp.value = el.props.text;
-                            }
-                            break;
-                        }
-                    }
-                }
-                copyBindToGroup(el);
-            } else if (hrefEl) {
-                el.props.href = hrefEl.value;
-            }
+            el.props.href = document.getElementById('el-href').value;
             var srcEl = document.getElementById('el-src');
             if (srcEl && srcEl.value.indexOf('…') < 0) {
                 el.props.src = srcEl.value;

@@ -162,23 +162,6 @@
         return !!REQUEST_PART_TYPES[type];
     }
 
-    function isSlaHostType(type) {
-        return type === 'slaBlock' || type === 'slaBrand' || type === 'slaTime' || type === 'slaStatus';
-    }
-
-    function slaHostPart(type) {
-        if (type === 'slaBrand') {
-            return 'brand';
-        }
-        if (type === 'slaTime') {
-            return 'time';
-        }
-        if (type === 'slaStatus') {
-            return 'badge';
-        }
-        return '';
-    }
-
     var PAGE_PART_TYPES = {
         profileAvatar: 'Аватар',
         profileName: 'Имя',
@@ -949,9 +932,7 @@
             return layout;
         }
         if (pageHasVisibleHost(layout, 'request', 'reqCommentList')
-                || pageHasVisibleHost(layout, 'request', 'reqCommentCompose')
-                || pageHasVisibleHost(layout, 'request', 'reqCommentInput')
-                || pageHasVisibleHost(layout, 'request', 'reqCommentSend')) {
+                || pageHasVisibleHost(layout, 'request', 'reqCommentCompose')) {
             return layout;
         }
         var page = layout.pages.request;
@@ -2760,14 +2741,10 @@
             + '</div>';
     }
 
-    function sampleSlaPreviewHtml(block, theme, part) {
+    function sampleSlaPreviewHtml(block, theme) {
         var previewBlock = cloneSlaPreviewBlock(block);
         var themeClass = 'psla-theme-'
             + ((theme || previewBlock.theme) === 'jira' ? 'jira' : 'brand');
-        if (part) {
-            previewBlock.bannerPart = part;
-            previewBlock.variant = 'banner';
-        }
         if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
             var mount = document.createElement('div');
             var metrics = sampleSlaMetrics();
@@ -3496,7 +3473,7 @@
             || type === 'profileCard' || type === 'heading' || type === 'text'
             || type === 'reqFilterStatus' || type === 'reqFilterScope'
             || type === 'reqFilterType' || type === 'reqSearch'
-            || type === 'homeSearch' || isSlaHostType(type));
+            || type === 'homeSearch' || type === 'slaBlock');
         if (type === 'createForm' || type === 'requestBody' || type === 'requestComments'
                 || type === 'reqAssets' || type === 'reqCommentCompose'
                 || (isRequestPart(type) && type !== 'reqCommentSend' && type !== 'reqCommentAttach')
@@ -3504,7 +3481,7 @@
                     && type !== 'profileAvatar')
                 || type === 'profileCard'
                 || type === 'projectList' || type === 'typeList' || type === 'requestList'
-                || isSlaHostType(type)) {
+                || type === 'slaBlock') {
             autoH = true;
         }
 
@@ -3625,15 +3602,13 @@
                 + (projHtml || '<p class="pf-empty">' + esc(p.emptyProjects) + '</p>') + '</div>';
         } else if (type === 'homeSearch') {
             inner = buildHomeSearchControlHtml(props);
-        } else if (isSlaHostType(type)) {
-            var slaPart = slaHostPart(type);
+        } else if (type === 'slaBlock') {
             var slaBlock = ctx.slaBlock || null;
             var slaTheme = (slaBlock && slaBlock.theme) || ctx.slaTheme || 'brand';
-            var slaPreview = (!slaPart && ctx.slaHtml)
+            var slaPreview = ctx.slaHtml
                 ? ctx.slaHtml
-                : (ctx.previewSla ? sampleSlaPreviewHtml(slaBlock, slaTheme, slaPart) : '');
+                : (ctx.previewSla ? sampleSlaPreviewHtml(slaBlock, slaTheme) : '');
             inner = '<div class="cp-sla-host cp-sla-canvas pf-free-host" data-cp-sla-slot="canvas"'
-                + (slaPart ? ' data-sla-part="' + slaPart + '"' : '')
                 + ' style="' + slaHostStyle(props) + '" aria-live="polite">'
                 + slaPreview + '</div>';
         } else if (type === 'typeList') {
@@ -3790,7 +3765,7 @@
             }
             // SLA's visible card already has its own padding. An inset here
             // is empty space between the selection and the banner.
-            var cornerPad = (!isSlaHostType(type) && layerRadius > 8)
+            var cornerPad = (type !== 'slaBlock' && layerRadius > 8)
                 ? Math.min(32, Math.ceil(layerRadius * 0.45)) : 0;
             if (type === 'slaBlock') {
                 userPad = 0;
