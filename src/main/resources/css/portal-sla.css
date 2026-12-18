@@ -67,6 +67,18 @@
     background: var(--psla-bad-bg, #ffffff);
 }
 
+.psla-banner.is-part,
+.psla-banner.is-part.psla-state-running,
+.psla-banner.is-part.psla-state-met,
+.psla-banner.is-part.psla-state-breached,
+.psla-banner.is-part.psla-state-missed {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
 .psla-banner > * + * {
     border-left: 1px solid var(--psla-card-border, #e5e7eb);
     margin-left: 0.85rem;

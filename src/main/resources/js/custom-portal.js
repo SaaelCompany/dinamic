@@ -1359,8 +1359,12 @@
             || type === 'profileCard';
     }
 
+    function isSlaCanvasType(type) {
+        return type === 'slaBlock' || type === 'slaBrand' || type === 'slaTime' || type === 'slaStatus';
+    }
+
     function isArtboardWidget(type) {
-        return isFlowWidget(type) || type === 'slaBlock';
+        return isFlowWidget(type) || isSlaCanvasType(type);
     }
 
     function isRequestRegionType(type) {
@@ -1393,7 +1397,7 @@
         var els = pageElements(pageName);
         var i;
         for (i = 0; i < els.length; i++) {
-            if (els[i] && els[i].type === 'slaBlock' && !els[i].hidden) {
+            if (els[i] && isSlaCanvasType(els[i].type) && !els[i].hidden) {
                 return true;
             }
         }
@@ -1472,7 +1476,7 @@
             }
             var i;
             for (i = 0; i < els.length; i++) {
-                if (els[i] && els[i].type === 'slaBlock' && !els[i].hidden && els[i].props) {
+                if (els[i] && isSlaCanvasType(els[i].type) && !els[i].hidden && els[i].props) {
                     return els[i].props;
                 }
             }
@@ -1570,7 +1574,7 @@
         if (!host || !host.closest) {
             return;
         }
-        var layer = host.closest('.pf-layer[data-el-type="slaBlock"]');
+        var layer = host.closest('.pf-layer');
         if (!layer) {
             return;
         }
@@ -1623,6 +1627,7 @@
                 });
             }
             var onCanvas = host.getAttribute('data-cp-sla-slot') === 'canvas';
+            renderBlock = applySlaPart(renderBlock, host);
             var mount = document.createElement('div');
             if (window.PortalSlaRender.render(mount, renderBlock, model, {
                 editor: false,
@@ -1644,12 +1649,12 @@
         }
         var hasContent = !!host.firstChild;
         if (!hasContent && model.metrics && model.metrics.length && blocks.length) {
-            var fallback = cloneSlaBlock(withSlaLook(blocks[0]), {
+            var fallback = applySlaPart(cloneSlaBlock(withSlaLook(blocks[0]), {
                 collapsed: false,
                 hideWhenEmpty: false,
                 metricMode: 'all',
                 metricIds: []
-            });
+            }), host);
             var retry = document.createElement('div');
             if (window.PortalSlaRender.render(retry, fallback, model, {
                 editor: false,
@@ -1665,6 +1670,39 @@
         }
         host.style.display = hasContent ? '' : 'none';
         syncSlaFreeformLayer(host, hasContent);
+    }
+
+    function applySlaPart(block, host) {
+        if (!block || !host || !host.getAttribute) {
+            return block;
+        }
+        var part = host.getAttribute('data-sla-part');
+        if (part !== 'brand' && part !== 'time' && part !== 'badge') {
+            return block;
+        }
+        return cloneSlaBlock(block, {
+            variant: 'banner',
+            bannerPart: part
+        });
+    }
+
+    function paintRequestSla(model) {
+        var canvases = document.querySelectorAll('.cp-sla-canvas[data-cp-sla-slot="canvas"]');
+        if (canvases && canvases.length) {
+            var zones = document.querySelectorAll('.cp-sla-host[data-cp-sla-slot]');
+            var i;
+            for (i = 0; i < zones.length; i++) {
+                if (zones[i].getAttribute('data-cp-sla-slot') !== 'canvas') {
+                    clear(zones[i]);
+                    zones[i].style.display = 'none';
+                }
+            }
+            for (i = 0; i < canvases.length; i++) {
+                paintSlaHost(canvases[i], model, false);
+            }
+            return;
+        }
+        paintSlaHost(resolveRequestSlaHost(model), model, false);
     }
 
     function slaSlot(zone) {
@@ -1832,8 +1870,7 @@
             }
             slaState.model = model;
             slaState.issueKey = issueKey;
-            var host = resolveRequestSlaHost(model);
-            paintSlaHost(host, model, false);
+            paintRequestSla(model);
             reflowArtboardOverlaps();
             // Freeform: SLA height changes — push description/comments down.
             if (window.PortalForm && window.PortalForm.reflowFreeformLayers) {
@@ -2128,15 +2165,19 @@
             }
             return appHeader({ nav: navKeyForRoute(state.route && state.route.name) });
         }
-        if (el.type === 'slaBlock') {
-            if (window.PortalWidgets && window.PortalWidgets.renderSlaBlock) {
+        if (isSlaCanvasType(el.type)) {
+            var slaPart = el.type === 'slaBrand' ? 'brand'
+                : (el.type === 'slaTime' ? 'time' : (el.type === 'slaStatus' ? 'badge' : ''));
+            if (!slaPart && window.PortalWidgets && window.PortalWidgets.renderSlaBlock) {
                 return window.PortalWidgets.renderSlaBlock({
                     title: p.title || 'SLA',
                     hostOnly: true,
                     hideLabel: true
                 });
             }
-            return '<div class="cp-sla-canvas" data-cp-sla-slot="canvas" aria-live="polite"></div>';
+            return '<div class="cp-sla-canvas" data-cp-sla-slot="canvas"'
+                + (slaPart ? ' data-sla-part="' + slaPart + '"' : '')
+                + ' aria-live="polite"></div>';
         }
         if (el.type === 'hero') {
             if (window.PortalWidgets && window.PortalWidgets.renderHero) {
@@ -7079,7 +7120,7 @@
                         && (function (els) {
                             var si;
                             for (si = 0; si < els.length; si++) {
-                                if (els[si] && els[si].type === 'slaBlock' && !els[si].hidden) {
+                                if (els[si] && isSlaCanvasType(els[si].type) && !els[si].hidden) {
                                     return true;
                                 }
                             }

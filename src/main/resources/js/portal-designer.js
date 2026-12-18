@@ -826,7 +826,8 @@
                     || el.type === 'homeSearch') {
                 return 8;
             }
-            if (el.type === 'slaBlock') {
+            if (el.type === 'slaBlock' || el.type === 'slaBrand'
+                    || el.type === 'slaTime' || el.type === 'slaStatus') {
                 return 12;
             }
             if (el.type === 'panel' || el.type === 'profileCard'
@@ -949,6 +950,9 @@
                     ['reqCommentList', 'Комментарий'],
                     ['reqCommentCompose', 'Добавление комментария'],
                     ['slaBlock', 'SLA'],
+                    ['slaBrand', 'SLA · название'],
+                    ['slaTime', 'SLA · время'],
+                    ['slaStatus', 'SLA · статус'],
                     ['reqDescription', 'Описание'],
                     ['reqAssignee', 'Исполнитель'],
                     ['reqParticipants', 'Участники'],
@@ -1149,6 +1153,9 @@
                 reqCommentInput: [560, 130],
                 reqCommentSend: [180, 48],
                 reqCommentAttach: [48, 48],
+                slaBrand: [220, 88],
+                slaTime: [240, 88],
+                slaStatus: [180, 88],
                 profileAvatar: [72, 72],
                 profileName: [280, 40],
                 profileEmail: [280, 32],
@@ -1169,6 +1176,9 @@
                 reqFilterType: 'Фильтр типа',
                 reqSearch: 'Поиск заявок',
                 slaBlock: 'SLA',
+                slaBrand: 'SLA · название',
+                slaTime: 'SLA · время',
+                slaStatus: 'SLA · статус',
                 requestBody: 'Детали заявки',
                 requestComments: 'Комментарии целиком',
                 reqAssets: 'Активы',
@@ -3427,6 +3437,7 @@
                 profileCard: 'Профиль', requestBody: 'Детали заявки',
                 requestComments: 'Комментарии', homeSearch: 'Поиск проектов',
                 slaBlock: 'SLA',
+                slaBrand: 'SLA · название', slaTime: 'SLA · время', slaStatus: 'SLA · статус',
                 reqDescription: 'Описание', reqAssignee: 'Исполнитель',
                 reqParticipants: 'Участники', reqAttachments: 'Вложения',
                 reqFields: 'Поля заявки', reqAssets: 'Активы',
@@ -3899,7 +3910,9 @@
                     + '<input type="hidden" id="el-tile-bg-alpha" value="100"/>'
                     + '<input type="hidden" id="el-tile-border" value=""/>';
             } else if (el.type === 'slaBlock') {
-                extraBody += buildSlaSideHtml()
+                extraBody += '<button type="button" class="pd-tool" id="el-sla-split">Разобрать на части</button>'
+                    + '<p class="pd-hint">Название, время и статус станут тремя блоками. Каждый можно двигать и удалять отдельно.</p>'
+                    + buildSlaSideHtml()
                     + sliderField('Скругление карточек', 'el-sla-card-radius', 0, 48,
                         p.borderRadius != null ? p.borderRadius : (p.cardRadius != null ? p.cardRadius : 10), 'px')
                     + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
@@ -4085,6 +4098,12 @@
                     renderInspector();
                     return;
                 }
+                var splitSla = evt.target.closest ? evt.target.closest('#el-sla-split') : null;
+                if (splitSla) {
+                    evt.preventDefault();
+                    splitSlaBlock(el);
+                    return;
+                }
                 var stretchCompose = evt.target.closest ? evt.target.closest('#el-compose-full') : null;
                 if (stretchCompose) {
                     evt.preventDefault();
@@ -4216,6 +4235,66 @@
             document.getElementById('el-del').onclick = function () {
                 deleteElement(el.id);
             };
+        }
+
+        function splitSlaBlock(el) {
+            if (!el || el.type !== 'slaBlock') {
+                return;
+            }
+            var page = layout.pages && layout.pages[pageId];
+            if (!page || !page.elements) {
+                return;
+            }
+            beforeChange();
+            var gap = 12;
+            var width = Math.max(120, Math.floor(((el.w || 560) - gap * 2) / 3));
+            var specs = [
+                ['slaBrand', 'SLA · название'],
+                ['slaTime', 'SLA · время'],
+                ['slaStatus', 'SLA · статус']
+            ];
+            var props = el.props || {};
+            var i;
+            var firstId = '';
+            for (i = 0; i < specs.length; i++) {
+                var neu = {
+                    id: uid(specs[i][0]),
+                    type: specs[i][0],
+                    name: specs[i][1],
+                    x: (el.x || 0) + i * (width + gap),
+                    y: el.y || 0,
+                    w: width,
+                    h: el.h || 88,
+                    z: (el.z || 40) + i,
+                    locked: false,
+                    hidden: false,
+                    props: {
+                        background: props.background || props.cardBg || '#ffffff',
+                        borderRadius: props.borderRadius != null ? props.borderRadius : 12,
+                        padding: 10,
+                        autoHeight: true,
+                        cardBg: props.cardBg,
+                        cardBorder: props.cardBorder,
+                        okBorder: props.okBorder,
+                        okBg: props.okBg,
+                        badBorder: props.badBorder,
+                        badBg: props.badBg
+                    }
+                };
+                page.elements.push(neu);
+                if (!firstId) {
+                    firstId = neu.id;
+                }
+            }
+            removeElById(el.id);
+            selectedId = firstId;
+            dirty = true;
+            setStatus('SLA разобран на название, время и статус.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
         }
 
         function deleteElement(id) {
