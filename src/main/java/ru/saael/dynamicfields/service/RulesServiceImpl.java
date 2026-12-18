@@ -104,11 +104,21 @@ public class RulesServiceImpl implements RulesService {
     public String saveConfigJson(String json) throws InvalidRulesException {
         RulesConfig config = parse(json);
         portalFormFields.align(config);
-        issueFieldSync.ensureFields(config);
+        InvalidRulesException fieldError = null;
+        try {
+            issueFieldSync.ensureFields(config);
+        } catch (InvalidRulesException e) {
+            // Screen membership is separate from creating a missing question field.
+            // A name clash must not leave the old screens in place.
+            fieldError = e;
+        }
         portalFormScreens.placeOnHostScreens(issueFieldSync.hostedQuestions(config));
         String normalised = toJson(config);
         settings().put(SETTINGS_KEY, normalised);
         log.info("Portal form updated: {} block(s), {} field(s)", config.getBlocks().size(), config.fieldCount());
+        if (fieldError != null) {
+            throw fieldError;
+        }
         return normalised;
     }
 

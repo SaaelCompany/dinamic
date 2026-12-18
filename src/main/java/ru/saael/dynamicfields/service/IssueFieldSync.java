@@ -784,7 +784,7 @@ public class IssueFieldSync {
             }
             List<String> ids = hostedIds(block, located);
             if (!ids.isEmpty()) {
-                groups.add(new PortalFormScreens.HostedQuestions(block.getCustomFieldId(), ids));
+                groups.add(new PortalFormScreens.HostedQuestions(parentFieldId(block), ids));
             }
         }
         return groups;
@@ -801,7 +801,7 @@ public class IssueFieldSync {
         if (block == null || block.getFields() == null) {
             return ids;
         }
-        String parent = block.getCustomFieldId() == null ? "" : block.getCustomFieldId().trim();
+        String parent = parentFieldId(block);
         Map<String, String> found = located == null ? new HashMap<String, String>() : located;
         for (int i = 0; i < block.getFields().size(); i++) {
             FormField field = block.getFields().get(i);
@@ -830,6 +830,28 @@ public class IssueFieldSync {
             return;
         }
         ids.add(id);
+    }
+
+    /**
+     * The «Динамические поля» field that owns the block.
+     * When the saved id is missing, a block id {@code f10123} is {@code customfield_10123}.
+     */
+    static String parentFieldId(FormBlock block) {
+        if (block == null) {
+            return "";
+        }
+        String id = block.getCustomFieldId() == null ? "" : block.getCustomFieldId().trim();
+        if (customFieldId(id)) {
+            return id;
+        }
+        String blockId = block.getId() == null ? "" : block.getId().trim();
+        if (blockId.startsWith("f")) {
+            String recovered = "customfield_" + blockId.substring(1);
+            if (customFieldId(recovered)) {
+                return recovered;
+            }
+        }
+        return "";
     }
 
     static boolean customFieldId(String id) {

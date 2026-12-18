@@ -228,6 +228,13 @@ public class IssueFieldSyncTest {
         assertFalse(IssueFieldSync.customFieldId("summary"));
         assertFalse(IssueFieldSync.customFieldId("customfield_"));
         assertTrue(IssueFieldSync.customFieldId("customfield_20"));
+        assertEquals("customfield_10", IssueFieldSync.parentFieldId(block));
+        block.setCustomFieldId("");
+        block.setId("f10123");
+        assertEquals("customfield_10123", IssueFieldSync.parentFieldId(block));
+        block.setId("main");
+        assertEquals("", IssueFieldSync.parentFieldId(block));
+        assertEquals("", IssueFieldSync.parentFieldId(null));
     }
 
     @Test
