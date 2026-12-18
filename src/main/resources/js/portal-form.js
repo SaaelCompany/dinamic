@@ -949,7 +949,9 @@
             return layout;
         }
         if (pageHasVisibleHost(layout, 'request', 'reqCommentList')
-                || pageHasVisibleHost(layout, 'request', 'reqCommentCompose')) {
+                || pageHasVisibleHost(layout, 'request', 'reqCommentCompose')
+                || pageHasVisibleHost(layout, 'request', 'reqCommentInput')
+                || pageHasVisibleHost(layout, 'request', 'reqCommentSend')) {
             return layout;
         }
         var page = layout.pages.request;

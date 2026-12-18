@@ -4032,7 +4032,9 @@
                             + (p.buttonSplit === false ? '' : ' checked')
                             + '/> Кнопка со стрелкой (split)</label>'
                             + (el.type === 'reqCommentCompose'
-                                ? '<button type="button" class="pd-tool" id="el-compose-full">На ширину холста</button>'
+                                ? ('<button type="button" class="pd-tool" id="el-compose-split">Разобрать на части</button>'
+                                    + '<p class="pd-hint">Подпись, поле ввода, скрепка и кнопка отправки станут отдельными блоками.</p>'
+                                    + '<button type="button" class="pd-tool" id="el-compose-full">На ширину холста</button>')
                                 : ''))
                         : '')
                     + '<label class="pd-check"><input type="checkbox" id="el-auto"'
@@ -4241,6 +4243,12 @@
                 if (splitSla) {
                     evt.preventDefault();
                     splitSlaBlock(el);
+                    return;
+                }
+                var splitCompose = evt.target.closest ? evt.target.closest('#el-compose-split') : null;
+                if (splitCompose) {
+                    evt.preventDefault();
+                    splitCommentCompose(el);
                     return;
                 }
                 var stretchCompose = evt.target.closest ? evt.target.closest('#el-compose-full') : null;
@@ -4566,6 +4574,143 @@
             selectedId = firstId;
             dirty = true;
             setStatus('SLA разобран на название, время и статус.');
+            endHistoryBatch();
+            renderSide();
+            renderCanvas();
+            renderInspector();
+            updateHistoryButtons();
+        }
+
+        function pageHasType(type) {
+            var all = elements();
+            var i;
+            for (i = 0; i < all.length; i++) {
+                if (all[i] && all[i].type === type && !all[i].hidden) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function splitCommentCompose(el) {
+            if (!el || el.type !== 'reqCommentCompose') {
+                return;
+            }
+            var page = layout.pages && layout.pages[pageId];
+            if (!page || !page.elements) {
+                return;
+            }
+            beforeChange();
+            var props = el.props || {};
+            var x = Number(el.x) || 0;
+            var y = Number(el.y) || 0;
+            var w = Math.max(200, Number(el.w) || 560);
+            var gap = 8;
+            var labelH = 32;
+            var inputH = Math.max(88, (Number(el.h) || 180) - labelH - 52 - gap * 2);
+            var rowY = y + labelH + gap + inputH + gap;
+            var clip = 48;
+            var btnW = Math.min(200, Math.max(128, Math.round(w * 0.34)));
+            var btnH = 44;
+            var label = props.text || 'Добавить комментарий';
+            var made = [];
+            function pushPart(spec) {
+                if (spec.skipIfPresent && pageHasType(spec.type)) {
+                    return;
+                }
+                var neu = {
+                    id: uid(spec.type),
+                    type: spec.type,
+                    name: spec.name,
+                    x: spec.x,
+                    y: spec.y,
+                    w: spec.w,
+                    h: spec.h,
+                    z: (Number(el.z) || 40) + made.length + 1,
+                    locked: false,
+                    hidden: false,
+                    props: spec.props
+                };
+                page.elements.push(neu);
+                made.push(neu.id);
+            }
+            pushPart({
+                type: 'text',
+                name: 'Подпись поля',
+                x: x,
+                y: y,
+                w: w,
+                h: labelH,
+                props: {
+                    text: label,
+                    fontSize: 16,
+                    fontWeight: 650,
+                    color: props.color || '#0f172a',
+                    align: 'left',
+                    background: 'transparent',
+                    padding: 0,
+                    autoHeight: true
+                }
+            });
+            pushPart({
+                type: 'reqCommentInput',
+                name: 'Поле комментария',
+                skipIfPresent: true,
+                x: x,
+                y: y + labelH + gap,
+                w: w,
+                h: inputH,
+                props: {
+                    placeholder: props.placeholder || 'Напишите комментарий…',
+                    inputRadius: props.inputRadius != null ? props.inputRadius : 14,
+                    inputBg: props.inputBg || '#f8fafc',
+                    inputBorder: props.inputBorder || '#e2e8f0',
+                    background: 'transparent',
+                    padding: 0,
+                    autoHeight: true
+                }
+            });
+            pushPart({
+                type: 'reqCommentAttach',
+                name: 'Скрепка',
+                skipIfPresent: true,
+                x: x,
+                y: rowY,
+                w: clip,
+                h: clip,
+                props: {
+                    background: 'transparent',
+                    padding: 0,
+                    autoHeight: false
+                }
+            });
+            pushPart({
+                type: 'reqCommentSend',
+                name: 'Кнопка отправки',
+                skipIfPresent: true,
+                x: x + Math.max(clip + gap, w - btnW),
+                y: rowY,
+                w: btnW,
+                h: btnH,
+                props: {
+                    text: props.buttonText || 'Отправить',
+                    buttonText: props.buttonText || 'Отправить',
+                    buttonMode: props.buttonMode || 'text',
+                    buttonRadius: props.buttonRadius != null ? props.buttonRadius : 8,
+                    buttonBg: props.buttonBg || '',
+                    buttonColor: props.buttonColor || '#ffffff',
+                    background: props.buttonBg || '',
+                    color: props.buttonColor || '#ffffff',
+                    borderRadius: props.buttonRadius != null ? props.buttonRadius : 8,
+                    padding: 0,
+                    autoHeight: false
+                }
+            });
+            removeElById(el.id);
+            selectedId = made.length ? made[0] : null;
+            selectedIds = selectedId ? [selectedId] : [];
+            dirty = true;
+            setStatus('Комментарий разобран на подпись, поле, скрепку и кнопку. Каждую часть можно двигать отдельно.');
             endHistoryBatch();
             renderSide();
             renderCanvas();
