@@ -4,7 +4,9 @@ import com.atlassian.jira.issue.fields.screen.FieldScreen;
 import com.atlassian.jira.issue.fields.screen.FieldScreenLayoutItem;
 import com.atlassian.jira.issue.fields.screen.FieldScreenManager;
 import com.atlassian.jira.issue.fields.screen.FieldScreenTab;
+import com.atlassian.jira.ofbiz.OfBizDelegator;
 import com.atlassian.plugin.spring.scanner.annotation.imports.ComponentImport;
+import org.ofbiz.core.entity.GenericValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,10 +33,77 @@ public class PortalFormScreens {
     private static final Logger log = LoggerFactory.getLogger(PortalFormScreens.class);
 
     private final FieldScreenManager fieldScreenManager;
+    private final OfBizDelegator ofBizDelegator;
 
     @Inject
-    public PortalFormScreens(@ComponentImport FieldScreenManager fieldScreenManager) {
+    public PortalFormScreens(@ComponentImport FieldScreenManager fieldScreenManager,
+                             @ComponentImport OfBizDelegator ofBizDelegator) {
         this.fieldScreenManager = fieldScreenManager;
+        this.ofBizDelegator = ofBizDelegator;
+    }
+
+    /**
+     * Jira refuses to open a request form when one tab lists the same field twice.
+     * A previous run could insert that second row. Drop the extra rows, then reload
+     * the screen cache so the portal works without a Jira restart.
+     */
+    public void repairDuplicateItems() {
+        if (ofBizDelegator == null) {
+            return;
+        }
+        List<GenericValue> rows;
+        try {
+            rows = ofBizDelegator.findAll("FieldScreenLayoutItem");
+        } catch (RuntimeException e) {
+            log.warn("Cannot read screen layout items", e);
+            return;
+        }
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        Map<String, GenericValue> keep = new HashMap<String, GenericValue>();
+        List<GenericValue> drop = new ArrayList<GenericValue>();
+        for (int i = 0; i < rows.size(); i++) {
+            GenericValue row = rows.get(i);
+            if (row == null) {
+                continue;
+            }
+            Long tabId = row.getLong("fieldscreentab");
+            String fieldId = row.getString("fieldidentifier");
+            if (tabId == null || fieldId == null || fieldId.isEmpty()) {
+                continue;
+            }
+            String key = tabId.toString() + '\0' + fieldId;
+            GenericValue previous = keep.get(key);
+            if (previous == null) {
+                keep.put(key, row);
+                continue;
+            }
+            Long previousId = previous.getLong("id");
+            Long id = row.getLong("id");
+            if (id != null && (previousId == null || id.longValue() < previousId.longValue())) {
+                drop.add(previous);
+                keep.put(key, row);
+            } else {
+                drop.add(row);
+            }
+        }
+        int removed = 0;
+        for (int i = 0; i < drop.size(); i++) {
+            GenericValue row = drop.get(i);
+            try {
+                ofBizDelegator.removeValue(row);
+                removed++;
+                log.info("Removed duplicate {} from screen tab {}", row.getString("fieldidentifier"), row.getLong("fieldscreentab"));
+            } catch (RuntimeException e) {
+                log.warn("Cannot remove duplicate {} from screen tab {}",
+                        row.getString("fieldidentifier"), row.getLong("fieldscreentab"), e);
+            }
+        }
+        if (removed > 0) {
+            log.info("Removed {} duplicate screen field row(s)", Integer.valueOf(removed));
+            refreshScreens();
+        }
     }
 
     /**
@@ -70,14 +139,11 @@ public class PortalFormScreens {
     }
 
     public void placeOnHostScreens(List<HostedQuestions> groups) {
+        repairDuplicateItems();
         if (groups == null || groups.isEmpty() || fieldScreenManager == null) {
             return;
         }
-        try {
-            fieldScreenManager.refresh();
-        } catch (RuntimeException e) {
-            log.warn("Cannot refresh issue screens", e);
-        }
+        refreshScreens();
         Map<String, Set<Long>> shared = sharedScreens(groups);
         for (int i = 0; i < groups.size(); i++) {
             HostedQuestions group = groups.get(i);
@@ -315,7 +381,11 @@ public class PortalFormScreens {
             return;
         }
         for (int q = 0; q < questions.size(); q++) {
-            hostTab.addFieldScreenLayoutItem(questions.get(q), at + 1 + q);
+            String id = questions.get(q);
+            if (storedOnTab(hostTab.getId(), id)) {
+                continue;
+            }
+            hostTab.addFieldScreenLayoutItem(id, at + 1 + q);
         }
         try {
             screen.store();
@@ -365,11 +435,42 @@ public class PortalFormScreens {
         } catch (RuntimeException e) {
             log.warn("Cannot read fields on a screen tab", e);
         }
-        List<FieldScreenLayoutItem> cached = tab.getFieldScreenLayoutItems();
-        if (cached == null) {
-            return new ArrayList<FieldScreenLayoutItem>();
+        try {
+            List<FieldScreenLayoutItem> cached = tab.getFieldScreenLayoutItems();
+            if (cached != null) {
+                return cached;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Cannot read fields on a screen tab", e);
         }
-        return cached;
+        return new ArrayList<FieldScreenLayoutItem>();
+    }
+
+    private void refreshScreens() {
+        if (fieldScreenManager == null) {
+            return;
+        }
+        try {
+            fieldScreenManager.refresh();
+        } catch (RuntimeException e) {
+            log.warn("Cannot refresh issue screens", e);
+        }
+    }
+
+    private boolean storedOnTab(Long tabId, String fieldId) {
+        if (ofBizDelegator == null || tabId == null || fieldId == null || fieldId.isEmpty()) {
+            return false;
+        }
+        try {
+            Map<String, Object> where = new HashMap<String, Object>();
+            where.put("fieldscreentab", tabId);
+            where.put("fieldidentifier", fieldId);
+            List<GenericValue> rows = ofBizDelegator.findByAnd("FieldScreenLayoutItem", where);
+            return rows != null && !rows.isEmpty();
+        } catch (RuntimeException e) {
+            log.warn("Cannot read screen layout for {}", fieldId, e);
+            return false;
+        }
     }
 
     private static boolean sameTab(FieldScreenTab left, FieldScreenTab right) {

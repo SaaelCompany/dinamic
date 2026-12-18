@@ -4,6 +4,7 @@ import com.atlassian.plugin.spring.scanner.annotation.export.ExportAsService;
 import com.atlassian.sal.api.lifecycle.LifecycleAware;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.saael.dynamicfields.field.PortalFormScreens;
 import ru.saael.dynamicfields.model.RulesConfig;
 
 import javax.inject.Inject;
@@ -23,10 +24,12 @@ public class QuestionFieldBootstrap implements LifecycleAware {
     private static final Logger log = LoggerFactory.getLogger(QuestionFieldBootstrap.class);
 
     private final RulesService rulesService;
+    private final PortalFormScreens portalFormScreens;
 
     @Inject
-    public QuestionFieldBootstrap(RulesService rulesService) {
+    public QuestionFieldBootstrap(RulesService rulesService, PortalFormScreens portalFormScreens) {
         this.rulesService = rulesService;
+        this.portalFormScreens = portalFormScreens;
         prepare();
     }
 
@@ -40,6 +43,13 @@ public class QuestionFieldBootstrap implements LifecycleAware {
     }
 
     private synchronized void prepare() {
+        try {
+            if (portalFormScreens != null) {
+                portalFormScreens.repairDuplicateItems();
+            }
+        } catch (RuntimeException e) {
+            log.warn("Cannot remove duplicate screen fields", e);
+        }
         try {
             RulesConfig config = rulesService.getConfig();
             if (config.fieldCount() == 0) {
