@@ -1,4 +1,7 @@
 target/
+artifacts/
+dist/
+*.obr
 .idea/
 *.iml
 .classpath

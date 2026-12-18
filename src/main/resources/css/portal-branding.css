@@ -1,0 +1,9 @@
+.cp-branding-app .field-group {
+    margin-bottom: 1rem;
+}
+
+.cp-branding-app textarea.textarea {
+    width: 100%;
+    max-width: 640px;
+    font-family: Consolas, Monaco, monospace;
+}
