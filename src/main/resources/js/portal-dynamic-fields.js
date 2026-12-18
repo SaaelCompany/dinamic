@@ -2454,6 +2454,21 @@
             }
         }
 
+        function blankChoice(value) {
+            var text = flatText(value).toLowerCase();
+            return !text || text === '-1' || text === 'none' || text === 'null';
+        }
+
+        function readChoice(option, out) {
+            if (!option || blankChoice(option.value)) {
+                return;
+            }
+            out.push(option.value);
+            if (flatText(option.text) && flatText(option.text) !== flatText(option.value)) {
+                out.push(option.text);
+            }
+        }
+
         function readControl(node, out) {
             if (!node || !node.tagName) {
                 return;
@@ -2469,28 +2484,17 @@
                 return;
             }
             if (type === 'checkbox' || type === 'radio') {
-                if (!node.checked) {
+                if (!node.checked || blankChoice(node.value)) {
                     return;
                 }
-                if (node.value) {
-                    out.push(node.value);
-                }
-                if (node.parentNode && node.parentNode.textContent) {
+                out.push(node.value);
+                if (node.parentNode && flatText(node.parentNode.textContent)) {
                     out.push(node.parentNode.textContent);
                 }
                 return;
             }
             if (node.tagName === 'SELECT') {
-                var option = node.options[node.selectedIndex];
-                if (!option) {
-                    return;
-                }
-                if (option.value) {
-                    out.push(option.value);
-                }
-                if (option.text) {
-                    out.push(option.text);
-                }
+                readChoice(node.options[node.selectedIndex], out);
                 return;
             }
             if (node.value) {
@@ -2587,26 +2591,16 @@
                     continue;
                 }
                 if (node.type === 'checkbox' || node.type === 'radio') {
-                    if (!node.checked) {
+                    if (!node.checked || blankChoice(node.value)) {
                         continue;
                     }
-                    if (node.value) {
-                        out.push(node.value);
-                    }
-                    if (node.parentNode && node.parentNode.textContent) {
+                    out.push(node.value);
+                    if (node.parentNode && flatText(node.parentNode.textContent)) {
                         out.push(node.parentNode.textContent);
                     }
                 } else if (node.tagName === 'SELECT') {
-                    var option = node.options[node.selectedIndex];
-                    if (option) {
-                        if (option.value) {
-                            out.push(option.value);
-                        }
-                        if (option.text) {
-                            out.push(option.text);
-                        }
-                    }
-                } else if (node.value) {
+                    readChoice(node.options[node.selectedIndex], out);
+                } else if (node.value && !blankChoice(node.value)) {
                     out.push(node.value);
                 }
             }
