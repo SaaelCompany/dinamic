@@ -651,11 +651,16 @@
                 return;
             }
             var deskId = desks && desks.length ? desks[0].id : '';
-                frame.contentWindow.postMessage({
+            var issueKey = '';
+            if (pageId === 'request' && requests.length && requests[0] && requests[0].issueKey) {
+                issueKey = String(requests[0].issueKey);
+            }
+            frame.contentWindow.postMessage({
                 type: 'pd-layout-preview',
                 layout: plain,
                 page: pageId,
                 deskId: deskId ? String(deskId) : '',
+                issueKey: issueKey,
                 forcePage: !!forcePage
             }, window.location.origin || '*');
         }
@@ -5015,6 +5020,9 @@
             getJson(api('/rest/servicedeskapi/request?limit=20'), function (text) {
                 requests = pageValues(parseJson(text, {}));
                 tick();
+                if (pageId === 'request') {
+                    scheduleLivePortal(true);
+                }
             }, function () {
                 requests = [];
                 tick();

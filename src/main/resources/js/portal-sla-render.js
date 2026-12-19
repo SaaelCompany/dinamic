@@ -518,6 +518,31 @@
         return metric.remainingMs || 0;
     }
 
+    /**
+     * How long a breached SLA has been overdue.
+     * JSM often reports remaining 0 after the breach, so fall back to the
+     * breach instant and then to elapsed minus the goal.
+     */
+    function overdueMs(metric) {
+        var remaining = Number(metric && metric.remainingMs);
+        if (!isNaN(remaining) && remaining < 0) {
+            return -remaining;
+        }
+        var breach = Number(metric && metric.breachTimeMs);
+        if (breach > 0) {
+            var late = Date.now() - breach;
+            if (late > 0) {
+                return late;
+            }
+        }
+        var elapsed = Number(metric && metric.elapsedMs) || 0;
+        var goal = Number(metric && metric.goalMs) || 0;
+        if (goal > 0 && elapsed > goal) {
+            return elapsed - goal;
+        }
+        return 0;
+    }
+
     function displayText(metric, block, model) {
         var mode = block.timeMode || "remaining";
         var wordy = block.timeStyle === "precise" || block.timeStyle === "spoken";
@@ -1039,12 +1064,12 @@
     function bannerTimeNode(metric, block, model, described) {
         var clockBlock = asRemaining(block);
         var mode = clockBlock.timeMode || "remaining";
-        var ms = primaryMs(metric, mode);
-        if (described.state === "breached" || described.state === "missed") {
-            ms = Math.abs(metric.remainingMs || 0);
-        }
+        var breached = described.state === "breached" || described.state === "missed";
+        var ms = breached ? overdueMs(metric) : primaryMs(metric, mode);
         var text;
-        if (block.textSource === "jira" && metric.jira) {
+        // Jira's remaining text is "0h" once the SLA is breached. The banner
+        // must show how long the breach has lasted, not that zero.
+        if (!breached && block.textSource === "jira" && metric.jira) {
             text = displayText(metric, clockBlock, model);
         } else {
             text = bannerDuration(ms, model.locale);
@@ -1092,8 +1117,15 @@
             }
             mid.appendChild(bannerTimeNode(metric, block, model, described));
             var hintKey = bannerHintKey(described.state, asRemaining(block).timeMode || "remaining");
-            var hintNode = el("div", "psla-banner-hint",
-                bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale, block));
+            var hintLabel = bannerHintLabel(described.state, asRemaining(block).timeMode || "remaining", locale, block);
+            var due = dueText(block, metric, model);
+            // "Просрочено на" is unfinished without the moment the SLA was due.
+            if (due && (described.state === "breached" || described.state === "missed")) {
+                hintLabel = hintLabel + " " + due;
+            } else if (due && described.state !== "met" && described.state !== "inactive") {
+                hintLabel = hintLabel + " · " + due;
+            }
+            var hintNode = el("div", "psla-banner-hint", hintLabel);
             markCopy(hintNode, hintKey, block._pslaEditor);
             mid.appendChild(hintNode);
 
@@ -1513,6 +1545,7 @@
 
     window.PortalSlaRender = {
         formatDuration: formatDuration,
+        overdueMs: overdueMs,
         render: render,
         describe: describe,
         zones: ZONES,

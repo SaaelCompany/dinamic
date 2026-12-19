@@ -2790,17 +2790,6 @@
         if (window.PortalSlaRender && typeof window.PortalSlaRender.render === 'function') {
             var mount = document.createElement('div');
             var metrics = sampleSlaMetrics();
-            // Banner mockup is a single horizontal card — preview the resolution metric.
-            if (previewBlock.variant === 'banner' && metrics.length > 1) {
-                var bi;
-                var bannerMetrics = [];
-                for (bi = 0; bi < metrics.length; bi++) {
-                    if (metrics[bi].id === 'time-to-resolution') {
-                        bannerMetrics.push(metrics[bi]);
-                    }
-                }
-                metrics = bannerMetrics.length ? bannerMetrics : [metrics[metrics.length - 1]];
-            }
             var model = {
                 enabled: true,
                 locale: 'ru',
@@ -4241,6 +4230,42 @@
         }
     }
 
+    /**
+     * The board is a fixed artboard (usually 960px). A narrower window used to
+     * clip the right edge — the requests table lost its last column. Scale the
+     * live board down so the whole card stays visible. The designer canvas
+     * keeps its own zoom.
+     */
+    function fitBoardToViewport(board) {
+        if (!board || (board.closest && board.closest('#pd-canvas'))) {
+            return;
+        }
+        var design = parseFloat(board.getAttribute('data-ui-scale'));
+        if (!(design > 0) || design > 1) {
+            design = 1;
+        }
+        var paintW = parseFloat(board.style.width) || 0;
+        if (!(paintW > 0)) {
+            return;
+        }
+        var parent = board.parentElement;
+        var room = parent ? parent.clientWidth : 0;
+        if (!(room > 40)) {
+            room = window.innerWidth || paintW;
+        }
+        var zoom = design;
+        if (paintW * design > room + 1) {
+            zoom = room / paintW;
+        }
+        if (zoom < 0.45) {
+            zoom = 0.45;
+        }
+        var current = parseFloat(board.style.zoom);
+        if (isNaN(current) || Math.abs(current - zoom) > 0.004) {
+            board.style.zoom = String(Math.round(zoom * 1000) / 1000);
+        }
+    }
+
     /** Grow white board so every page's content stays inside the card. */
     function fitFreeformBoard(root) {
         if (fitBoardBusy) {
@@ -4260,6 +4285,7 @@
                         && board.getAttribute('data-force-fit') !== '1') {
                     continue;
                 }
+                fitBoardToViewport(board);
                 reflowFreeformLayers(board);
                 var base = parseInt(board.getAttribute('data-pf-base-h'), 10) || 0;
                 if (isNaN(base) || base < 0) {

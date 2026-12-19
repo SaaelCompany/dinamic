@@ -1752,6 +1752,10 @@
             }
             var mode = times[i].getAttribute('data-psla-mode') || 'remaining';
             var ms = mode === 'elapsed' ? m.elapsedMs : mode === 'goal' ? m.goalMs : m.remainingMs;
+            if (times[i].getAttribute('data-psla-abs') === '1'
+                    && typeof window.PortalSlaRender.overdueMs === 'function') {
+                ms = window.PortalSlaRender.overdueMs(m);
+            }
             var blockId = times[i].closest && times[i].closest('[data-block-id]');
             var block = null;
             var b;
@@ -8074,7 +8078,9 @@
             if (parseRoute().name === 'request') {
                 return '';
             }
-            return '#/requests';
+            // No request to open yet: stay put. The designer sends a key
+            // as soon as the request list has loaded.
+            return '';
         }
         return '';
     }
