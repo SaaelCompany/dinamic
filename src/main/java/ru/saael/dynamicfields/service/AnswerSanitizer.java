@@ -68,6 +68,12 @@ public final class AnswerSanitizer {
             String group = block.getTitle() == null ? "" : block.getTitle().trim();
             List<FormField> fields = block.getFields() == null ? Collections.<FormField>emptyList() : block.getFields();
             for (FormField field : fields) {
+                if (field == null || field.getId() == null) {
+                    continue;
+                }
+                if (field.getPortalFieldId() != null && field.getPortalFieldId().trim().length() > 0) {
+                    continue;
+                }
                 List<String> selected = values.get(field.getId());
                 if (selected == null || selected.isEmpty()) {
                     continue;
@@ -81,6 +87,8 @@ public final class AnswerSanitizer {
                 }
                 AnswerRow row = new AnswerRow(field.getLabel(), text.toString());
                 row.setFieldId(field.getId());
+                row.setType(field.getType());
+                row.setItems(new ArrayList<String>(selected));
                 if (block.getCustomFieldId() != null && block.getCustomFieldId().trim().length() > 0) {
                     row.setOwner(block.getCustomFieldId().trim());
                 }
