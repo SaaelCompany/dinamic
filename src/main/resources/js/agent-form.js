@@ -813,7 +813,229 @@
         }
     }
 
+    var answerRows = null;
+    var answerKey = '';
+    var answersLoading = false;
+
+    function contextPath() {
+        if (window.AJS && AJS.contextPath) {
+            return AJS.contextPath();
+        }
+        return '';
+    }
+
+    function issueKey() {
+        var meta = '';
+        var node;
+        var match;
+        if (window.AJS && AJS.Meta && AJS.Meta.get) {
+            meta = AJS.Meta.get('issue-key') || '';
+        }
+        if (meta) {
+            return String(meta);
+        }
+        node = document.getElementById('key-val');
+        if (node && trim(node.textContent || node.innerText || '')) {
+            return trim(node.textContent || node.innerText || '');
+        }
+        match = String(window.location && window.location.pathname || '').match(/\/browse\/([A-Z][A-Z0-9]+-\d+)/);
+        return match ? match[1] : '';
+    }
+
+    function detailsModule() {
+        return document.getElementById('details-module');
+    }
+
+    function detailsList() {
+        var module = detailsModule();
+        if (!module || !module.querySelector) {
+            return null;
+        }
+        return module.querySelector('ul.property-list');
+    }
+
+    function fieldRow(jiraId) {
+        if (!jiraId) {
+            return null;
+        }
+        return document.getElementById('rowFor' + jiraId);
+    }
+
+    function shownInDetails(jiraId) {
+        var row = fieldRow(jiraId);
+        var module = detailsModule();
+        var value;
+        if (!row || !module || !module.contains(row)) {
+            return false;
+        }
+        value = row.querySelector ? row.querySelector('.value') : null;
+        return !!(value && trim(value.textContent || value.innerText || ''));
+    }
+
+    function answerFieldId(config, row) {
+        var blocks = config && config.blocks ? config.blocks : [];
+        var b;
+        var f;
+        var fields;
+        var field;
+        if (!row || !row.fieldId) {
+            return '';
+        }
+        for (b = 0; b < blocks.length; b++) {
+            if (!blocks[b]) {
+                continue;
+            }
+            if (row.owner && blocks[b].customFieldId && row.owner !== blocks[b].customFieldId) {
+                continue;
+            }
+            fields = blocks[b].fields || [];
+            for (f = 0; f < fields.length; f++) {
+                field = fields[f];
+                if (field && field.id === row.fieldId && field.jiraFieldId) {
+                    return field.jiraFieldId;
+                }
+            }
+        }
+        return '';
+    }
+
+    function answerSignature(rows) {
+        var parts = [];
+        var i;
+        for (i = 0; i < rows.length; i++) {
+            parts.push((rows[i].fieldId || '') + '=' + (rows[i].label || '') + '=' + (rows[i].value || ''));
+        }
+        return parts.join('\n');
+    }
+
+    function clearAgentAnswers(list) {
+        var stale = list.querySelectorAll('.sdf-agent-answer');
+        var i;
+        for (i = stale.length - 1; i >= 0; i--) {
+            if (stale[i].parentNode) {
+                stale[i].parentNode.removeChild(stale[i]);
+            }
+        }
+    }
+
+    function answerItem(row) {
+        var item = document.createElement('li');
+        var wrap = document.createElement('div');
+        var name = document.createElement('strong');
+        var value = document.createElement('span');
+        item.className = 'item sdf-agent-answer';
+        wrap.className = 'wrap';
+        name.className = 'name';
+        value.className = 'value';
+        name.appendChild(document.createTextNode(trim(row.label || row.fieldId || '')));
+        value.appendChild(document.createTextNode(row.value || ''));
+        wrap.appendChild(name);
+        wrap.appendChild(value);
+        item.appendChild(wrap);
+        return item;
+    }
+
+    function insertAnswer(list, anchor, item) {
+        if (anchor && anchor.parentNode === list) {
+            if (anchor.nextSibling) {
+                list.insertBefore(item, anchor.nextSibling);
+            } else {
+                list.appendChild(item);
+            }
+            return item;
+        }
+        list.appendChild(item);
+        return item;
+    }
+
+    function renderIssueAnswers(config, rows) {
+        var list = detailsList();
+        var signature;
+        var missing = [];
+        var i;
+        var jiraId;
+        var anchor;
+        var item;
+        if (!list || !rows) {
+            return;
+        }
+        for (i = 0; i < rows.length; i++) {
+            if (!rows[i] || !trim(rows[i].value || '')) {
+                continue;
+            }
+            jiraId = answerFieldId(config, rows[i]);
+            if (shownInDetails(jiraId)) {
+                continue;
+            }
+            missing.push(rows[i]);
+        }
+        signature = answerSignature(missing);
+        if (list.getAttribute('data-sdf-answers') === signature && list.querySelector('.sdf-agent-answer')) {
+            return;
+        }
+        if (!missing.length) {
+            clearAgentAnswers(list);
+            list.removeAttribute('data-sdf-answers');
+            return;
+        }
+        clearAgentAnswers(list);
+        anchor = null;
+        for (i = 0; i < missing.length; i++) {
+            item = answerItem(missing[i]);
+            if (!anchor) {
+                anchor = fieldRow(missing[i].owner);
+            }
+            anchor = insertAnswer(list, anchor, item);
+        }
+        list.setAttribute('data-sdf-answers', signature);
+    }
+
+    function loadAnswers(key, done) {
+        var xhr;
+        if (answerKey === key && answerRows) {
+            done(answerRows);
+            return;
+        }
+        if (answersLoading) {
+            return;
+        }
+        answersLoading = true;
+        xhr = new XMLHttpRequest();
+        xhr.open('GET', contextPath() + '/rest/dynamic-fields/1.0/answers/' + encodeURIComponent(key), true);
+        xhr.onreadystatechange = function () {
+            var parsed = null;
+            if (xhr.readyState !== 4) {
+                return;
+            }
+            answersLoading = false;
+            if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                    parsed = JSON.parse(xhr.responseText);
+                } catch (err) {
+                    parsed = null;
+                }
+            }
+            answerKey = key;
+            answerRows = parsed && parsed.rows ? parsed.rows : [];
+            done(answerRows);
+        };
+        xhr.send(null);
+    }
+
+    function paintIssueAnswers() {
+        var key = issueKey();
+        if (!key || issueForms().length || !detailsList()) {
+            return;
+        }
+        load(function (config) {
+            loadAnswers(key, function (rows) {
+                renderIssueAnswers(config, rows);
+            });
+        });
+    }
+
     function run() {
+        paintIssueAnswers();
         var forms = issueForms();
         if (!forms.length) {
             return;
@@ -972,7 +1194,7 @@
         }
         if (window.MutationObserver && document.body) {
             var observer = new MutationObserver(function () {
-                if (issueForms().length) {
+                if (issueForms().length || detailsList()) {
                     schedule();
                 }
             });

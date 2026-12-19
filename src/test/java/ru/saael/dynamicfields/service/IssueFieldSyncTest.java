@@ -322,15 +322,32 @@ public class IssueFieldSyncTest {
         calendar.setTime(stamp);
         assertEquals(18, calendar.get(Calendar.HOUR_OF_DAY));
         assertEquals(30, calendar.get(Calendar.MINUTE));
+        Date shown = IssueFieldSync.parseDateTime("19/дек/26 20:13");
+        calendar.setTime(shown);
+        assertEquals(2026, calendar.get(Calendar.YEAR));
+        assertEquals(Calendar.DECEMBER, calendar.get(Calendar.MONTH));
+        assertEquals(19, calendar.get(Calendar.DAY_OF_MONTH));
+        assertEquals(20, calendar.get(Calendar.HOUR_OF_DAY));
+        assertEquals(13, calendar.get(Calendar.MINUTE));
+        Date dotted = IssueFieldSync.parseDate("06.11.2026");
+        calendar.setTime(dotted);
+        assertEquals(6, calendar.get(Calendar.DAY_OF_MONTH));
+        assertEquals(Calendar.NOVEMBER, calendar.get(Calendar.MONTH));
         assertNull(IssueFieldSync.parseDate("  "));
         assertNull(IssueFieldSync.parseDateTime(""));
         assertEquals(Double.valueOf(3.5), IssueFieldSync.parseNumber("3,5"));
         assertNull(IssueFieldSync.parseNumber("  "));
         try {
-            IssueFieldSync.parseDate("06.11.2026");
-            fail("a date must be yyyy-MM-dd");
+            IssueFieldSync.parseDate("не дата");
+            fail("a date must contain a calendar day");
         } catch (IllegalArgumentException expected) {
-            assertEquals("06.11.2026", expected.getMessage());
+            assertEquals("не дата", expected.getMessage());
+        }
+        try {
+            IssueFieldSync.parseDateTime("2026-11-06");
+            fail("a date and time must contain a clock time");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("2026-11-06", expected.getMessage());
         }
     }
 

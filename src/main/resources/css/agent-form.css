@@ -73,3 +73,7 @@
     color: #0052cc;
     word-break: break-word;
 }
+
+#details-module .sdf-agent-answer .value {
+    white-space: pre-wrap;
+}
