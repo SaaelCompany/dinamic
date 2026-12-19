@@ -21,6 +21,7 @@
     var dynamicType = root.getAttribute('data-dynamic-type') || '';
     var formConfig = null;
     var layoutDoc = null;
+    var designerPreviewLayout = false;
     var branding = {};
     var userAvatarUrl = '';
     var routeSeq = 0;
@@ -496,6 +497,12 @@
             return;
         }
         getJson(api('/rest/dynamic-fields/1.0/portal-layout'), function (status, text) {
+            // The designer preview may already have applied the canvas draft.
+            // A late REST reply must not replace it with the last saved layout.
+            if (designerPreviewLayout && layoutDoc) {
+                cb(layoutDoc);
+                return;
+            }
             if (status >= 200 && status < 300) {
                 try {
                     var parsed = JSON.parse(text);
@@ -1840,7 +1847,8 @@
             paintSlaHost(host, model, false);
             reflowArtboardOverlaps();
             // Freeform: SLA height changes — push description/comments down.
-            if (window.PortalForm && window.PortalForm.reflowFreeformLayers) {
+            if (window.PortalForm && window.PortalForm.reflowFreeformLayers
+                    && document.documentElement.getAttribute('data-pf-hold') !== '1') {
                 var boards = document.querySelectorAll('.pf-free-board[data-pf-board="1"]');
                 var bi;
                 for (bi = 0; bi < boards.length; bi++) {
@@ -8100,7 +8108,9 @@
         if (!parsed) {
             return;
         }
+        designerPreviewLayout = true;
         layoutDoc = parsed;
+        document.documentElement.setAttribute('data-pf-hold', '1');
         var hash = designerPageHash(data.page, data.deskId, !!data.forcePage, data.issueKey);
         var here = location.hash || '#/';
         if (hash && here !== hash) {

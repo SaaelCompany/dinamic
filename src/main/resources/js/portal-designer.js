@@ -53,6 +53,7 @@
         var me = { displayName: 'admin', emailAddress: '', name: 'admin' };
         var drag = null;
         var dragMoved = false;
+        var placedIds = {};
         var previewMode = false;
         var undoStack = [];
         var redoStack = [];
@@ -209,8 +210,15 @@
             for (i = 0; i < names.length; i++) {
                 if (!layout.pages[names[i]] || !layout.pages[names[i]].elements
                         || !layout.pages[names[i]].elements.length) {
+                    var fresh = window.PortalForm.defaultPageElements(names[i], portal);
+                    // Portal stretches an unsaved page to the artboard. The canvas
+                    // must start from the same boxes, otherwise the card is 640px
+                    // wide here and full width on the portal.
+                    if (window.PortalForm.fitDefaultsToBoard) {
+                        fresh = window.PortalForm.fitDefaultsToBoard(fresh, layout);
+                    }
                     layout.pages[names[i]] = {
-                        elements: window.PortalForm.defaultPageElements(names[i], portal)
+                        elements: fresh
                     };
                 } else {
                     layout.pages[names[i]].elements = window.PortalForm.migrateNavElements(
@@ -316,8 +324,8 @@
             layout.freeform = true;
             layout.mode = 'html-portal';
             layout.version = Math.max(5, Number(layout.version || 5));
-            ensurePages();
             hydrateBoardSettings();
+            ensurePages();
             return true;
         }
 
@@ -650,6 +658,7 @@
             } catch (e) {
                 return;
             }
+            plain.designerPreview = true;
             var deskId = desks && desks.length ? desks[0].id : '';
             var issueKey = '';
             if (pageId === 'request' && requests.length && requests[0] && requests[0].issueKey) {
@@ -2716,6 +2725,9 @@
                     if (layerEl && layerEl.locked) {
                         layers[i].classList.add('is-locked');
                     }
+                    if (placedIds[id]) {
+                        layers[i].setAttribute('data-pf-placed', '1');
+                    }
                     if (id === selectedId) {
                         layers[i].classList.add('is-selected');
                         if (!(layerEl && layerEl.locked)) {
@@ -2756,8 +2768,22 @@
                 var h = node.offsetHeight || 0;
                 if (el && h > 0) {
                     el.h = h;
+                    node.setAttribute('data-design-h', String(h));
+                    node.setAttribute('data-pf-design-h', String(h));
                 }
             }
+        }
+
+        function rememberLayerBox(node, el) {
+            if (!node || !el) {
+                return;
+            }
+            // Reflow remembers the box from the first paint. After a drag the
+            // remembered top is stale, and the next fit snaps the block back.
+            node.setAttribute('data-pf-design-top', String(Number(el.y) || 0));
+            node.setAttribute('data-pf-design-left', String(Number(el.x) || 0));
+            node.setAttribute('data-pf-design-h', String(Number(el.h) || 0));
+            node.setAttribute('data-design-h', String(Number(el.h) || 0));
         }
 
         function adoptReflowTops() {
@@ -2779,10 +2805,14 @@
                     el.y = next;
                     moved = true;
                 }
+                rememberLayerBox(layers[i], el);
             }
             if (moved) {
-                dirty = true;
-                setStatus('Блок, который накрывал соседний, сдвинут вниз. Сохраните макет.');
+                // Opening a page can grow auto-height cards and nudge neighbours.
+                // That is the same paint the portal does; it is not a user edit.
+                if (dirty) {
+                    setStatus('Блок, который накрывал соседний, сдвинут вниз. Сохраните макет.');
+                }
                 scheduleLivePortal(false);
             }
         }
@@ -3266,6 +3296,11 @@
                     node.style.height = el.h + 'px';
                     node.style.minHeight = '';
                 }
+                rememberLayerBox(node, el);
+                if (dragMoved) {
+                    placedIds[el.id] = true;
+                    node.setAttribute('data-pf-placed', '1');
+                }
             }
             var ix = document.getElementById('el-x');
             if (ix) {
@@ -3310,6 +3345,7 @@
                 }
                 fitBoardToContent();
                 renderInspector();
+                scheduleLivePortal(false);
                 return;
             }
             drag = null;
@@ -5040,8 +5076,8 @@
             var embedded = readBootJson('pd-layout-json');
             var embeddedOk = applyStoredLayout(embedded);
             if (!embeddedOk) {
-                ensurePages();
                 hydrateBoardSettings();
+                ensurePages();
             }
             layout.freeform = true;
             remigratePages();

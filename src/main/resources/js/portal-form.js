@@ -4164,6 +4164,10 @@
             if (height <= 0 || width <= 0) {
                 continue;
             }
+            // A block the user just placed stays where it was dropped.
+            if (node.getAttribute('data-pf-placed') === '1') {
+                continue;
+            }
             items.push({
                 node: node,
                 designTop: designTop,
@@ -4286,7 +4290,14 @@
                     continue;
                 }
                 fitBoardToViewport(board);
-                reflowFreeformLayers(board);
+                // The designer preview shows the canvas draft. The opened portal
+                // still separates cards that grew over the block below.
+                var hold = board.getAttribute('data-pf-hold') === '1'
+                    || (document.documentElement
+                        && document.documentElement.getAttribute('data-pf-hold') === '1');
+                if (!hold) {
+                    reflowFreeformLayers(board);
+                }
                 var base = parseInt(board.getAttribute('data-pf-base-h'), 10) || 0;
                 if (isNaN(base) || base < 0) {
                     base = 0;
@@ -4445,6 +4456,7 @@
             return mergePortal(raw);
         },
         defaultPageElements: defaultPageElements,
+        fitDefaultsToBoard: fitDefaultsToBoard,
         pageElements: pageElements,
         pageBodyElements: pageBodyElements,
         chromeDefaults: chromeDefaults,
