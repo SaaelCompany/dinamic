@@ -267,6 +267,30 @@
         }
     }
 
+    /**
+     * Defaults are drawn for a 720px card (40px margins, 640px content).
+     * On a wider board stretch the page body horizontally so it does not
+     * leave an empty right third. Chrome keeps its left-aligned size.
+     */
+    function fitDefaultsToBoard(els, layout) {
+        var boardW = layout && Number(layout.artboardWidth);
+        if (!boardW || boardW <= 720) {
+            return els;
+        }
+        var left = 40;
+        var factor = (boardW - left * 2) / 640;
+        var i;
+        for (i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (!el || isChromeType(el.type)) {
+                continue;
+            }
+            el.x = Math.round(left + (Number(el.x || left) - left) * factor);
+            el.w = Math.round(Number(el.w || 0) * factor);
+        }
+        return els;
+    }
+
     function pageBodyElements(layout, pageName, p) {
         p = mergePortal(p);
         var content;
@@ -274,7 +298,7 @@
                 && layout.pages[pageName].elements && layout.pages[pageName].elements.length) {
             content = migrateNavElements(layout.pages[pageName].elements.slice(), pageName, p);
         } else {
-            content = defaultPageElements(pageName, p);
+            content = fitDefaultsToBoard(defaultPageElements(pageName, p), layout);
         }
         return content.filter(function (el) {
             return el && !isChromeType(el.type);
@@ -289,6 +313,24 @@
         }
         return '<span class="' + cls + ' pf-nav-avatar-fallback" aria-hidden="true" title="'
             + esc(label) + '">' + esc((label || '?').charAt(0).toUpperCase()) + '</span>';
+    }
+
+    // A dead avatar URL would leave the profile pill blank; swap in initials.
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('error', function (e) {
+            var img = e.target;
+            if (!img || img.tagName !== 'IMG' || !img.classList
+                    || !img.classList.contains('pf-nav-avatar') || !img.parentNode) {
+                return;
+            }
+            var label = img.getAttribute('title') || 'Профиль';
+            var span = document.createElement('span');
+            span.className = img.className + ' pf-nav-avatar-fallback';
+            span.setAttribute('aria-hidden', 'true');
+            span.setAttribute('title', label);
+            span.textContent = label.charAt(0).toUpperCase();
+            img.parentNode.replaceChild(span, img);
+        }, true);
     }
 
     function nav(active, userName, p, userAvatarUrl) {
@@ -3805,6 +3847,63 @@
         return max;
     }
 
+    /**
+     * Error / notice page in the designed chrome. Works on a shallow copy so the
+     * synthetic page never lands in the saved layout.
+     */
+    function renderMessage(opts) {
+        opts = opts || {};
+        var src = opts.layout || null;
+        if (!hasFreeform(src)) {
+            return '';
+        }
+        var p = mergePortal(opts.portal);
+        var layout = {};
+        var k;
+        for (k in src) {
+            if (Object.prototype.hasOwnProperty.call(src, k)) {
+                layout[k] = src[k];
+            }
+        }
+        layout.pages = {};
+        for (k in (src.pages || {})) {
+            if (Object.prototype.hasOwnProperty.call(src.pages, k)) {
+                layout.pages[k] = src.pages[k];
+            }
+        }
+        var chrome = ensureSharedChrome(layout, p);
+        var top = 0;
+        var i;
+        for (i = 0; i < chrome.length; i++) {
+            if (chrome[i] && !chrome[i].hidden) {
+                top = Math.max(top, Number(chrome[i].y || 0) + Number(chrome[i].h || 0));
+            }
+        }
+        var left = 40;
+        var boardW = Number(layout.artboardWidth || p.cardMaxWidth || 720) || 720;
+        var W = Math.max(240, boardW - left * 2);
+        layout.pages.__message = { elements: [
+            { id: 'msg-title', type: 'heading', x: left, y: top + 32, w: W, h: 44, z: 30, locked: false, hidden: false,
+                props: { text: opts.title || 'Не получилось открыть страницу', fontSize: 26, fontWeight: 700,
+                    color: '#0f172a', align: 'left', borderRadius: 0 } },
+            { id: 'msg-text', type: 'text', x: left, y: top + 88, w: W, h: 40, z: 31, locked: false, hidden: false,
+                props: { text: opts.message || '', fontSize: 15, fontWeight: 500, color: '#b42318',
+                    align: 'left', background: 'transparent', borderRadius: 0 } },
+            { id: 'msg-back', type: 'button', x: left, y: top + 148, w: 200, h: 44, z: 32, locked: false, hidden: false,
+                props: { text: opts.backLabel || 'На главную', href: opts.backHref || '#/', borderRadius: 999,
+                    fontSize: 14, fontWeight: 600 } }
+        ] };
+        return freeformShell({
+            portal: p,
+            layout: layout,
+            pageName: '__message',
+            active: opts.active || '',
+            userName: opts.userName,
+            userAvatarUrl: opts.userAvatarUrl,
+            heading: opts.title || ''
+        });
+    }
+
     function freeformShell(opts) {
         opts = opts || {};
         var p = mergePortal(opts.portal);
@@ -4107,7 +4206,9 @@
                 var bothAuto = cur.node.getAttribute('data-auto-height') === '1'
                     && prev.node.getAttribute('data-auto-height') === '1';
                 // A sliver of horizontal overlap is still a neighbour, not a cover.
-                if (bothAuto && overlapW < cur.width * 0.45) {
+                // Measured against the narrower block: a narrow column fully over
+                // a wide card covers it even though it spans less than half of it.
+                if (bothAuto && overlapW < Math.min(cur.width, prev.width) * 0.45) {
                     continue;
                 }
                 // Fixed blocks that start inside a saved box were placed there.
@@ -4326,6 +4427,7 @@
         migrateNavElements: migrateNavElements,
         hasFreeform: hasFreeform,
         freeformShell: freeformShell,
+        renderMessage: renderMessage,
         fitFreeformBoard: fitFreeformBoard,
         scheduleFitFreeformBoard: scheduleFitFreeformBoard,
         ensureFreeformAutoFit: ensureFreeformAutoFit,

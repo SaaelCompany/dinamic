@@ -591,7 +591,7 @@
 
 .pd-viz-grid {
     display: grid;
-    grid-template-columns: 260px minmax(0, 1fr) 440px;
+    grid-template-columns: clamp(170px, 18%, 260px) minmax(320px, 1fr) clamp(250px, 30%, 440px);
     gap: 12px;
     align-items: stretch;
     flex: 1 1 auto;
@@ -1605,6 +1605,7 @@ body.pd-standalone {
 
 .pd-split-design {
     flex: 1 1 52%;
+    min-width: min(820px, calc(100vw - 340px));
     display: flex;
     flex-direction: column;
     overflow: hidden;

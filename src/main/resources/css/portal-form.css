@@ -1796,13 +1796,25 @@ html {
     margin: 0 0 1rem;
 }
 
+/* Wraps instead of a fixed two-column grid: in a narrow block the value
+   drops under its label rather than breaking one letter per line. */
 .cp-attr-row {
-    display: grid;
-    grid-template-columns: minmax(7.5rem, 11rem) minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.35rem 1rem;
-    align-items: start;
+    align-items: flex-start;
     padding: 0.55rem 0;
     border-bottom: 1px solid #e8eef5;
+}
+
+.cp-attr-row > .cp-attr-label {
+    flex: 0 1 11rem;
+    min-width: 7.5rem;
+}
+
+.cp-attr-row > .cp-attr-value {
+    flex: 1 1 10rem;
+    min-width: 0;
 }
 
 .cp-attr-row:last-child {
@@ -1918,8 +1930,12 @@ html {
 
 .cp-detail-columns .cp-attrs-compact .cp-attr-row {
     padding: 0.35rem 0;
-    grid-template-columns: minmax(5.5rem, 8rem) minmax(0, 1fr);
     border-bottom-color: #f1f5f9;
+}
+
+.cp-detail-columns .cp-attrs-compact .cp-attr-row > .cp-attr-label {
+    flex-basis: 8rem;
+    min-width: 5.5rem;
 }
 
 .cp-person-card {
@@ -2494,8 +2510,11 @@ html {
 
 @media (max-width: 640px) {
     .cp-attr-row {
-        grid-template-columns: 1fr;
         gap: 0.2rem;
+    }
+
+    .cp-attr-row > .cp-attr-label {
+        flex-basis: 100%;
     }
 }
 
@@ -3013,4 +3032,21 @@ html {
 
 .cp-emoji-choice:hover {
     background: #f4f5f7;
+}
+
+.cp-field.is-invalid input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+.cp-field.is-invalid textarea,
+.cp-field.is-invalid select,
+.cp-field.is-invalid .cp-dd-toggle,
+.cp-field.is-invalid .pf-input-wrap,
+.cp-field.is-invalid .cp-picker,
+.cp-field.is-invalid .cp-choices,
+.cp-field.is-invalid .pf-drop {
+    border-color: #d92d20 !important;
+    box-shadow: 0 0 0 3px rgba(217, 45, 32, .14) !important;
+}
+.cp-field.is-invalid .pf-input-wrap input,
+.cp-field.is-invalid .pf-input-wrap textarea {
+    border-color: transparent !important;
+    box-shadow: none !important;
 }

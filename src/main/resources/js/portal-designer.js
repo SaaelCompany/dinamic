@@ -685,7 +685,7 @@
                 function move(e) {
                     var rect = split.getBoundingClientRect();
                     var x = e.clientX - rect.left;
-                    var w = Math.max(460, Math.min(rect.width - 360, x));
+                    var w = Math.max(Math.min(820, rect.width - 340), Math.min(rect.width - 340, x));
                     design.style.flex = '0 0 ' + w + 'px';
                 }
                 function up() {
@@ -1120,7 +1120,13 @@
                 projectList: 'Список проектов',
                 typeList: 'Список типов',
                 requestList: 'Таблица заявок',
-                profileCard: 'Карточка профиля'
+                profileCard: 'Карточка профиля',
+                // The portal wires only the first search/filter control on a page.
+                homeSearch: 'Поиск',
+                reqSearch: 'Поиск заявок',
+                reqFilterStatus: 'Фильтр статуса',
+                reqFilterScope: 'Фильтр «Чьи заявки»',
+                reqFilterType: 'Фильтр типа'
             };
             if (uniqueHosts[type]) {
                 var existing = elements();
@@ -1128,7 +1134,7 @@
                 for (ei = 0; ei < existing.length; ei++) {
                     if (existing[ei] && existing[ei].type === type && !existing[ei].hidden) {
                         setStatus('Блок «' + uniqueHosts[type] + '» уже есть на странице.');
-                        select(existing[ei].id);
+                        selectElement(existing[ei].id);
                         return;
                     }
                 }

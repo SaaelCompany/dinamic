@@ -2362,6 +2362,26 @@
     }
 
     function fail(message) {
+        clearSoftLoading();
+        if (isHtmlPortal() && layoutDoc && window.PortalForm && window.PortalForm.renderMessage) {
+            var route = state.route && state.route.name;
+            var html = window.PortalForm.renderMessage({
+                portal: portalConfig(),
+                layout: layoutDoc,
+                userName: userName,
+                userAvatarUrl: userAvatarUrl,
+                active: route === 'request' || route === 'requests' ? 'requests' : 'home',
+                title: route === 'request' ? 'Заявка недоступна' : 'Не получилось открыть страницу',
+                message: message || 'Ошибка',
+                backHref: route === 'request' ? '#/requests' : '#/',
+                backLabel: route === 'request' ? 'К моим заявкам' : 'На главную'
+            });
+            if (html) {
+                paintHtml(html);
+                refitPortalBoard();
+                return;
+            }
+        }
         render(shell('<div class="cp-panel"><p class="cp-status cp-error">' + escapeHtml(message || 'Ошибка') + '</p></div>', {}));
     }
 
@@ -3435,7 +3455,8 @@
         var valid = field.validValues || [];
         var def = defaultFieldValue(field);
         var html = '<div class="cp-field" data-field-id="' + escapeHtml(id)
-            + '" data-field-kind="' + escapeHtml(kind) + '">';
+            + '" data-field-kind="' + escapeHtml(kind) + '"'
+            + (field.required ? ' data-required="1"' : '') + '>';
 
         if (kind === 'multi' || kind === 'checkboxes' || kind === 'radio' || kind === 'boolean' || kind === 'users'
                 || kind === 'groups' || kind === 'cascade' || kind === 'dynamic') {
@@ -6088,6 +6109,33 @@
         var values = readJiraValues(formEl);
         var files = collectAttachmentFiles(formEl);
         var dynBlocks = collectDynBlocks(formEl);
+        var missing = missingRequiredFields(formEl, values, files);
+        if (missing.length) {
+            if (!formEl.getAttribute('data-invalid-wired')) {
+                formEl.setAttribute('data-invalid-wired', '1');
+                var clearInvalid = function (ev) {
+                    var f = ev.target && ev.target.closest ? ev.target.closest('.cp-field.is-invalid') : null;
+                    if (f) {
+                        f.classList.remove('is-invalid');
+                    }
+                };
+                formEl.addEventListener('input', clearInvalid);
+                formEl.addEventListener('change', clearInvalid);
+                formEl.addEventListener('click', clearInvalid);
+            }
+            if (status) {
+                status.hidden = false;
+                status.className = 'cp-status cp-error';
+                status.textContent = 'Заполните обязательные поля: ' + missing.join(', ');
+            }
+            var firstBad = formEl.querySelector('.cp-field.is-invalid input:not([type="hidden"]), '
+                + '.cp-field.is-invalid textarea, .cp-field.is-invalid button, .cp-field.is-invalid select');
+            if (firstBad && firstBad.focus) {
+                firstBad.focus();
+            }
+            refitPortalBoard();
+            return;
+        }
         var typeTitle = '';
         var typeHead = document.querySelector('.cp-create-head h2');
         if (typeHead) {
@@ -6275,6 +6323,40 @@
             || 'Заявка';
     }
 
+    // Kinds whose empty value readJiraValues leaves out. Asset, Insight and
+    // dynamic pickers keep their own state and are checked by Jira.
+    var REQUIRED_CHECK_KINDS = {
+        text: 1, textarea: 1, url: 1, number: 1, date: 1, datetime: 1, select: 1, radio: 1,
+        checkboxes: 1, multi: 1, labels: 1, cascade: 1, user: 1, users: 1, group: 1, groups: 1,
+        attachment: 1
+    };
+
+    /** Marks visible required fields left empty. Returns their names. */
+    function missingRequiredFields(formEl, values, files) {
+        var hosts = formEl.querySelectorAll('.cp-field[data-required="1"]');
+        var missing = [];
+        var i;
+        for (i = 0; i < hosts.length; i++) {
+            var host = hosts[i];
+            var id = host.getAttribute('data-field-id') || '';
+            var kind = host.getAttribute('data-field-kind') || 'text';
+            if (!REQUIRED_CHECK_KINDS[kind] || host.offsetParent === null) {
+                host.classList.remove('is-invalid');
+                continue;
+            }
+            var v = values[id];
+            var empty = kind === 'attachment'
+                ? !(files && files.length)
+                : (v == null || v === '' || (v.length === 0 && typeof v === 'object'));
+            host.classList.toggle('is-invalid', empty);
+            if (empty) {
+                var label = host.querySelector('label, .cp-field-label');
+                missing.push(trim(((label && label.textContent) || id).replace(/\*/g, '')));
+            }
+        }
+        return missing;
+    }
+
     function ensureCreateSummary(values, typeTitle, dynBlocks) {
         var current = values && values.summary != null ? trim(String(values.summary)) : '';
         if (current) {
@@ -6363,6 +6445,7 @@
         var typeSel = root.querySelector('[data-req-filter="type"]');
         var search = root.querySelector('[data-req-search], .pf-req-search');
         var footer = panel.querySelector('.pf-req-footer');
+        var footerOn = !!(footer && !footer.hidden);
         var empty = panel.querySelector('.pf-req-empty-filter');
         var total = Number(panel.getAttribute('data-req-total') || 0);
 
@@ -6395,11 +6478,9 @@
                 empty.hidden = shown > 0 || total === 0;
             }
             if (footer) {
-                if (!shown) {
-                    footer.textContent = '0 из ' + total;
-                } else {
-                    footer.textContent = '1–' + shown + ' из ' + total;
-                }
+                // Counts what the filters left. "1–2 из 3" read as a second page.
+                footer.hidden = !footerOn || !shown;
+                footer.textContent = shown ? ('1–' + shown + ' из ' + shown) : '';
             }
             refitPortalBoard();
         }
@@ -7059,6 +7140,16 @@
                     }
                     for (i = 0; i < rows.length; i++) {
                         pushAttr(rows[i].label || rows[i].fieldId || '', escapeHtml(rows[i].value || ''));
+                    }
+                    // A never-saved layout has no request page yet. Build it from the
+                    // defaults first, or the assignee/people rules below see no blocks
+                    // and the assignee shows both in details and as its own card.
+                    if (layoutDoc && window.PortalForm && window.PortalForm.pageElements
+                            && (!layoutDoc.pages || !layoutDoc.pages.request)) {
+                        if (!layoutDoc.pages) {
+                            layoutDoc.pages = {};
+                        }
+                        window.PortalForm.pageElements(layoutDoc, 'request', portalConfig());
                     }
                     var bodyProps = (window.PortalForm && window.PortalForm.findPageElementProps)
                         ? window.PortalForm.findPageElementProps(layoutDoc, 'request', 'requestBody')
