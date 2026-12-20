@@ -19,6 +19,23 @@ public class PortalLayoutServiceTest {
         assertTrue(normalized.contains("artboardWidth"));
         assertTrue(normalized.contains("\"html-portal\""));
         assertTrue(normalized.contains("\"boardRadius\""));
+        assertTrue(json.contains("\"layoutKind\":\"sections\""));
+    }
+
+    @Test
+    public void normalizeKeepsSectionLayout() throws Exception {
+        String body = "{"
+                + "\"version\":5,"
+                + "\"mode\":\"html-portal\","
+                + "\"layoutKind\":\"sections\","
+                + "\"portal\":{\"logoText\":\"X\"},"
+                + "\"pages\":{\"home\":{\"elements\":[{\"id\":\"a\",\"type\":\"heading\",\"x\":0,\"y\":0,\"w\":100,\"h\":40,\"z\":1}],"
+                + "\"sections\":[{\"id\":\"sec-1\",\"columns\":[{\"id\":\"col-1\",\"width\":100,\"blocks\":[\"a\"]}]}]}}"
+                + "}";
+        String normalized = service.normalize(body);
+        assertTrue(normalized.contains("\"layoutKind\":\"sections\""));
+        assertTrue(normalized.contains("\"sec-1\""));
+        assertTrue(normalized.contains("\"col-1\""));
     }
 
     @Test

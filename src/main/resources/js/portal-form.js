@@ -3773,8 +3773,19 @@
         if (contentScale < 0.4) {
             contentScale = 0.4;
         }
-        var box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
-            + Number(el.w || 100) + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
+        var flow = !!(ctx && ctx.flow);
+        var box;
+        if (flow) {
+            // Section layout: the column owns the position. Saved x/y stay
+            // only as the source for a later migration back to coordinates.
+            box = 'position:relative;left:auto;top:auto;width:100%;z-index:auto;box-sizing:border-box;';
+            if (type === 'navButton' || type === 'button') {
+                box += 'width:' + Number(el.w || 120) + 'px;flex:0 0 auto;';
+            }
+        } else {
+            box = 'position:absolute;left:' + Number(el.x || 0) + 'px;top:' + Number(el.y || 0) + 'px;width:'
+                + Number(el.w || 100) + 'px;z-index:' + Number(el.z || 1) + ';box-sizing:border-box;';
+        }
         if (contentScale < 0.999) {
             // zoom would also scale left/top toward the canvas origin and
             // stack this block on whatever sits above it. scale() keeps the
@@ -3882,6 +3893,10 @@
                 props: { text: opts.backLabel || 'На главную', href: opts.backHref || '#/', borderRadius: 999,
                     fontSize: 14, fontWeight: 600 } }
         ] };
+        if (usesSections(src)) {
+            layout.layoutKind = 'sections';
+            ensurePageSections(layout, '__message', p);
+        }
         return freeformShell({
             portal: p,
             layout: layout,
@@ -3893,8 +3908,482 @@
         });
     }
 
+    function usesSections(layout) {
+        return !layout || layout.layoutKind !== 'freeform';
+    }
+
+    function sectionId(prefix) {
+        return prefix + '-' + String(Date.now()) + '-' + String(Math.floor(Math.random() * 10000));
+    }
+
+    function bodyIds(els) {
+        var ids = [];
+        var i;
+        for (i = 0; i < (els || []).length; i++) {
+            if (els[i] && els[i].id && !isChromeType(els[i].type)) {
+                ids.push(String(els[i].id));
+            }
+        }
+        return ids;
+    }
+
+    function sectionsFromElements(els) {
+        var items = [];
+        var i;
+        for (i = 0; i < (els || []).length; i++) {
+            if (els[i] && els[i].id && !els[i].hidden && !isChromeType(els[i].type)) {
+                items.push(els[i]);
+            }
+        }
+        items.sort(function (a, b) {
+            var dy = Number(a.y || 0) - Number(b.y || 0);
+            if (Math.abs(dy) > 1) {
+                return dy;
+            }
+            return Number(a.x || 0) - Number(b.x || 0);
+        });
+        var rows = [];
+        for (i = 0; i < items.length; i++) {
+            var el = items[i];
+            var top = Number(el.y || 0);
+            var bottom = top + Math.max(24, Number(el.h || 40));
+            var row = rows.length ? rows[rows.length - 1] : null;
+            // Blocks that start inside the previous row stay in that row.
+            // A new row starts only when the block begins below the row.
+            if (!row || top >= row.bottom - 12) {
+                row = { bottom: bottom, items: [] };
+                rows.push(row);
+            } else if (bottom > row.bottom) {
+                row.bottom = bottom;
+            }
+            row.items.push(el);
+        }
+        var sections = [];
+        for (i = 0; i < rows.length; i++) {
+            var rowItems = rows[i].items.slice().sort(function (a, b) {
+                return Number(a.x || 0) - Number(b.x || 0);
+            });
+            var columns = [];
+            var totalW = 0;
+            var c;
+            for (c = 0; c < rowItems.length; c++) {
+                totalW += Math.max(40, Number(rowItems[c].w || 100));
+            }
+            if (totalW <= 0) {
+                totalW = 1;
+            }
+            for (c = 0; c < rowItems.length; c++) {
+                columns.push({
+                    id: sectionId('col'),
+                    width: Math.max(8, Math.round(Math.max(40, Number(rowItems[c].w || 100)) * 100 / totalW)),
+                    blocks: [String(rowItems[c].id)]
+                });
+            }
+            if (!columns.length) {
+                columns.push({ id: sectionId('col'), width: 100, blocks: [] });
+            }
+            sections.push({
+                id: sectionId('sec'),
+                pad: 4,
+                gap: 16,
+                columns: columns
+            });
+        }
+        if (!sections.length) {
+            sections.push({
+                id: sectionId('sec'),
+                pad: 4,
+                gap: 16,
+                columns: [{ id: sectionId('col'), width: 100, blocks: [] }]
+            });
+        }
+        return sections;
+    }
+
+    function listedBlockIds(sections) {
+        var seen = {};
+        var s;
+        var c;
+        var b;
+        for (s = 0; s < (sections || []).length; s++) {
+            var cols = sections[s] && sections[s].columns ? sections[s].columns : [];
+            for (c = 0; c < cols.length; c++) {
+                var blocks = cols[c] && cols[c].blocks ? cols[c].blocks : [];
+                for (b = 0; b < blocks.length; b++) {
+                    seen[String(blocks[b])] = true;
+                }
+            }
+        }
+        return seen;
+    }
+
+    function ensurePageSections(layout, pageName, p) {
+        if (!layout) {
+            return [];
+        }
+        if (!layout.pages) {
+            layout.pages = {};
+        }
+        if (!layout.pages[pageName]) {
+            layout.pages[pageName] = { elements: [] };
+        }
+        var page = layout.pages[pageName];
+        var els = page.elements || [];
+        var known = {};
+        var ids = bodyIds(els);
+        var i;
+        for (i = 0; i < ids.length; i++) {
+            known[ids[i]] = true;
+        }
+        if (!page.sections || !page.sections.length) {
+            page.sections = sectionsFromElements(els);
+            return page.sections;
+        }
+        var sections = page.sections;
+        var s;
+        var c;
+        var b;
+        for (s = 0; s < sections.length; s++) {
+            if (!sections[s].columns || !sections[s].columns.length) {
+                sections[s].columns = [{ id: sectionId('col'), width: 100, blocks: [] }];
+            }
+            for (c = 0; c < sections[s].columns.length; c++) {
+                var col = sections[s].columns[c];
+                var next = [];
+                var blocks = col.blocks || [];
+                for (b = 0; b < blocks.length; b++) {
+                    if (known[String(blocks[b])]) {
+                        next.push(String(blocks[b]));
+                    }
+                }
+                col.blocks = next;
+                if (col.width == null) {
+                    col.width = Math.round(100 / sections[s].columns.length);
+                }
+            }
+        }
+        var seen = listedBlockIds(sections);
+        var missing = [];
+        for (i = 0; i < ids.length; i++) {
+            if (!seen[ids[i]]) {
+                missing.push(ids[i]);
+            }
+        }
+        if (missing.length) {
+            var last = sections[sections.length - 1];
+            var lastCol = last.columns[last.columns.length - 1];
+            for (i = 0; i < missing.length; i++) {
+                lastCol.blocks.push(missing[i]);
+            }
+        }
+        return sections;
+    }
+
+    function ensureSections(layout, p) {
+        if (!layout || !usesSections(layout)) {
+            return layout;
+        }
+        layout.layoutKind = 'sections';
+        ensureSharedChrome(layout, p);
+        var names = ['home', 'desk', 'create', 'requests', 'profile', 'request'];
+        var i;
+        if (!layout.pages) {
+            layout.pages = {};
+        }
+        for (i = 0; i < names.length; i++) {
+            if (!layout.pages[names[i]] || !layout.pages[names[i]].elements
+                    || !layout.pages[names[i]].elements.length) {
+                layout.pages[names[i]] = {
+                    elements: fitDefaultsToBoard(defaultPageElements(names[i], p), layout).filter(function (el) {
+                        return el && !isChromeType(el.type);
+                    })
+                };
+            }
+            ensurePageSections(layout, names[i], p);
+        }
+        return layout;
+    }
+
+    function findBlockPlace(layout, pageName, blockId) {
+        var page = layout && layout.pages && layout.pages[pageName];
+        var sections = page && page.sections ? page.sections : [];
+        var s;
+        var c;
+        var b;
+        for (s = 0; s < sections.length; s++) {
+            var cols = sections[s].columns || [];
+            for (c = 0; c < cols.length; c++) {
+                var blocks = cols[c].blocks || [];
+                for (b = 0; b < blocks.length; b++) {
+                    if (String(blocks[b]) === String(blockId)) {
+                        return { section: sections[s], column: cols[c], index: b, sectionIndex: s, columnIndex: c };
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    function removeBlockFromSections(page, blockId) {
+        if (!page || !page.sections) {
+            return;
+        }
+        var s;
+        var c;
+        for (s = 0; s < page.sections.length; s++) {
+            var cols = page.sections[s].columns || [];
+            for (c = 0; c < cols.length; c++) {
+                cols[c].blocks = (cols[c].blocks || []).filter(function (id) {
+                    return String(id) !== String(blockId);
+                });
+            }
+        }
+    }
+
+    function appendBlockToPage(layout, pageName, blockId) {
+        ensurePageSections(layout, pageName);
+        var page = layout.pages[pageName];
+        removeBlockFromSections(page, blockId);
+        var sections = page.sections;
+        var last = sections[sections.length - 1];
+        last.columns[0].blocks.push(String(blockId));
+    }
+
+    function moveSectionBlock(layout, pageName, blockId, sectionIdValue, columnId, index) {
+        ensurePageSections(layout, pageName);
+        var page = layout.pages[pageName];
+        var target = null;
+        var s;
+        var c;
+        for (s = 0; s < page.sections.length; s++) {
+            if (String(page.sections[s].id) !== String(sectionIdValue)) {
+                continue;
+            }
+            for (c = 0; c < page.sections[s].columns.length; c++) {
+                if (String(page.sections[s].columns[c].id) === String(columnId)) {
+                    target = page.sections[s].columns[c];
+                }
+            }
+        }
+        if (!target) {
+            return false;
+        }
+        removeBlockFromSections(page, blockId);
+        var at = index == null ? target.blocks.length : Number(index);
+        if (isNaN(at) || at < 0) {
+            at = 0;
+        }
+        if (at > target.blocks.length) {
+            at = target.blocks.length;
+        }
+        target.blocks.splice(at, 0, String(blockId));
+        return true;
+    }
+
+    function setSectionColumnCount(section, count) {
+        if (!section) {
+            return;
+        }
+        count = Number(count) || 1;
+        if (count < 1) {
+            count = 1;
+        }
+        if (count > 3) {
+            count = 3;
+        }
+        var cols = section.columns || [];
+        var merged = [];
+        var i;
+        for (i = 0; i < cols.length; i++) {
+            merged = merged.concat(cols[i].blocks || []);
+        }
+        var next = [];
+        for (i = 0; i < count; i++) {
+            next.push({
+                id: cols[i] && cols[i].id ? cols[i].id : sectionId('col'),
+                width: Math.round(100 / count),
+                blocks: []
+            });
+        }
+        // Keep left-to-right order: earlier columns keep the first blocks.
+        for (i = 0; i < merged.length; i++) {
+            next[Math.min(count - 1, i % count)].blocks.push(merged[i]);
+        }
+        if (count === 1) {
+            next[0].blocks = merged;
+        }
+        section.columns = next;
+    }
+
+    function findElementById(els, id) {
+        var i;
+        for (i = 0; i < (els || []).length; i++) {
+            if (els[i] && String(els[i].id) === String(id)) {
+                return els[i];
+            }
+        }
+        return null;
+    }
+
+    function sectionShell(opts) {
+        opts = opts || {};
+        var p = mergePortal(opts.portal);
+        var layout = opts.layout || {};
+        var pageName = opts.pageName || 'home';
+        ensureSections(layout, p);
+        if (pageName === '__message') {
+            ensurePageSections(layout, pageName, p);
+        }
+        var chrome = ensureSharedChrome(layout, p);
+        var body = pageBodyElements(layout, pageName, p);
+        if (layout.pages && layout.pages[pageName] && pageName !== '__message') {
+            layout.pages[pageName].elements = body.slice();
+            ensurePageSections(layout, pageName, p);
+        }
+        var sections = (layout.pages[pageName] && layout.pages[pageName].sections) || [];
+        var boardW = (layout && layout.artboardWidth) || Number(p.cardMaxWidth || 720) || 720;
+        var uiScale = layout && layout.uiScale != null ? Number(layout.uiScale) : 1;
+        if (isNaN(uiScale) || uiScale <= 0) {
+            uiScale = 1;
+        }
+        if (uiScale > 1) {
+            uiScale = 1;
+        }
+        if (uiScale < 0.5) {
+            uiScale = 0.5;
+        }
+        var boardAlpha = clampAlpha(layout && layout.boardBgAlpha, 100) / 100;
+        var boardColor = (layout && layout.boardBackground) || p.cardBg || '#ffffff';
+        if (layout && layout.boardUseGradient) {
+            boardColor = 'linear-gradient(' + (layout.boardGradientAngle || 160) + 'deg, '
+                + colorWithAlpha(layout.boardGradientFrom || '#ffffff', boardAlpha) + ', '
+                + colorWithAlpha(layout.boardGradientTo || '#f0f5fc', boardAlpha) + ')';
+        } else {
+            boardColor = colorWithAlpha(boardColor, boardAlpha);
+        }
+        var boardImage = layout && layout.boardBgImage ? cssUrl(layout.boardBgImage) : '';
+        var boardBgLayers = [];
+        if (boardImage) {
+            boardBgLayers.push(boardImage);
+        }
+        if (boardColor) {
+            boardBgLayers.push(boardColor);
+        }
+        var boardBg = boardBgLayers.length ? boardBgLayers.join(',') : 'transparent';
+        var boardRadius = (layout && layout.boardRadius != null) ? layout.boardRadius : (p.cardRadius || 28);
+        var boardShadow = boardAlpha < 0.15
+            ? 'none'
+            : '0 18px 50px rgba(15,23,42,' + (0.08 * boardAlpha) + ')';
+        var boardBlur = layout && layout.boardBlur != null ? Number(layout.boardBlur) : 0;
+        var boardFilter = (!isNaN(boardBlur) && boardBlur > 0)
+            ? 'backdrop-filter:blur(' + boardBlur + 'px);-webkit-backdrop-filter:blur(' + boardBlur + 'px);'
+            : '';
+        ensureCustomCss(p);
+        var stageStyle = portalStyleVars(p);
+        var pageLayers = [];
+        if (p.pageBgImage) {
+            pageLayers.push(cssUrl(p.pageBgImage));
+        }
+        if (p.pageBg) {
+            pageLayers.push(p.pageBg);
+        }
+        if (pageLayers.length) {
+            stageStyle += ';background-image:' + pageLayers.join(',')
+                + ';background-size:' + (p.pageBgSize || 'cover')
+                + ';background-position:' + (p.pageBgPosition || 'center')
+                + ';background-repeat:no-repeat';
+        }
+        var boardBgSize = boardImage
+            ? ((layout.boardBgSize || 'cover') + (boardColor ? ', auto' : ''))
+            : '';
+        var boardBgPos = boardImage
+            ? ((layout.boardBgPosition || 'center') + (boardColor ? ', center' : ''))
+            : '';
+        var paintW = boardW;
+        if (uiScale < 0.999) {
+            paintW = Math.round(boardW / uiScale);
+        }
+        var flowCtx = {};
+        var key;
+        for (key in opts) {
+            if (opts.hasOwnProperty(key)) {
+                flowCtx[key] = opts[key];
+            }
+        }
+        flowCtx.portal = p;
+        flowCtx.layout = layout;
+        flowCtx.flow = true;
+        var html = '<div class="pf-stage pf-freeform pf-sections-stage" style="' + stageStyle + '">'
+            + '<div class="pf-container pf-free-board pf-sections-board" data-pf-board="1" data-pf-sections="1"'
+            + ' data-auto-fit="1" data-ui-scale="' + uiScale
+            + '" style="position:relative;width:' + paintW
+            + 'px;max-width:100%;min-height:0;zoom:' + uiScale
+            + ';margin:0 auto;background:' + boardBg + ';'
+            + (boardBgSize ? 'background-size:' + boardBgSize + ';' : '')
+            + (boardBgPos ? 'background-position:' + boardBgPos + ';' : '')
+            + (boardImage ? 'background-repeat:no-repeat;' : '')
+            + 'border-radius:' + Number(boardRadius) + 'px;box-shadow:' + boardShadow + ';'
+            + boardFilter
+            + 'overflow:visible;">';
+        var i;
+        html += '<div class="pf-chrome" data-pf-chrome="1">';
+        for (i = 0; i < chrome.length; i++) {
+            if (chrome[i] && chrome[i].type === 'brand') {
+                html += renderElement(chrome[i], flowCtx);
+            }
+        }
+        html += '<div class="pf-chrome-nav">';
+        for (i = 0; i < chrome.length; i++) {
+            if (chrome[i] && chrome[i].type !== 'brand') {
+                html += renderElement(chrome[i], flowCtx);
+            }
+        }
+        html += '</div></div>';
+        html += '<div class="pf-sections">';
+        var s;
+        var c;
+        var b;
+        for (s = 0; s < sections.length; s++) {
+            var section = sections[s];
+            var cols = section.columns || [];
+            var pad = section.pad != null ? Number(section.pad) : 4;
+            var gap = section.gap != null ? Number(section.gap) : 16;
+            if (isNaN(pad) || pad < 0) {
+                pad = 4;
+            }
+            if (isNaN(gap) || gap < 0) {
+                gap = 16;
+            }
+            html += '<div class="pf-section" data-section-id="' + esc(section.id) + '" style="gap:'
+                + gap + 'px;padding:' + pad + 'px 0;">';
+            for (c = 0; c < cols.length; c++) {
+                var col = cols[c];
+                var width = Number(col.width);
+                if (isNaN(width) || width <= 0) {
+                    width = Math.round(100 / Math.max(1, cols.length));
+                }
+                html += '<div class="pf-section-col" data-section-id="' + esc(section.id)
+                    + '" data-col-id="' + esc(col.id) + '" style="flex:' + width + ' 1 0;">';
+                var blocks = col.blocks || [];
+                for (b = 0; b < blocks.length; b++) {
+                    var block = findElementById(body, blocks[b]);
+                    if (block) {
+                        html += renderElement(block, flowCtx);
+                    }
+                }
+                html += '</div>';
+            }
+            html += '</div>';
+        }
+        html += '</div></div></div>';
+        return html;
+    }
+
     function freeformShell(opts) {
         opts = opts || {};
+        if (usesSections(opts.layout)) {
+            return sectionShell(opts);
+        }
         var p = mergePortal(opts.portal);
         var layout = opts.layout || null;
         var pageName = opts.pageName || 'home';
@@ -4079,6 +4568,10 @@
      */
     function reflowFreeformLayers(board) {
         if (!board || !board.querySelectorAll) {
+            return;
+        }
+        // Sections already stack blocks. Pixel reflow would fight the columns.
+        if (board.getAttribute && board.getAttribute('data-pf-sections') === '1') {
             return;
         }
         var nodes = board.querySelectorAll('.pf-layer');
@@ -4464,6 +4957,14 @@
         isChromeType: isChromeType,
         migrateNavElements: migrateNavElements,
         hasFreeform: hasFreeform,
+        usesSections: usesSections,
+        ensureSections: ensureSections,
+        ensurePageSections: ensurePageSections,
+        findBlockPlace: findBlockPlace,
+        appendBlockToPage: appendBlockToPage,
+        removeBlockFromSections: removeBlockFromSections,
+        moveSectionBlock: moveSectionBlock,
+        setSectionColumnCount: setSectionColumnCount,
         freeformShell: freeformShell,
         renderMessage: renderMessage,
         fitFreeformBoard: fitFreeformBoard,

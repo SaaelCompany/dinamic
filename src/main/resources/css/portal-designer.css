@@ -158,6 +158,25 @@
     min-width: 100%;
 }
 
+#pd-canvas .pf-section {
+    outline: 1px dashed transparent;
+    border-radius: 12px;
+}
+#pd-canvas .pf-section.is-selected,
+#pd-canvas .pf-section:hover {
+    outline-color: #cbd5e1;
+}
+#pd-canvas .pf-section-col {
+    min-height: 48px;
+    border-radius: 10px;
+}
+#pd-canvas .pf-section-col.is-drop {
+    background: rgba(0, 82, 204, 0.06);
+    outline: 1px dashed #0052cc;
+}
+#pd-canvas .pf-layer.is-dragging {
+    opacity: 0.45;
+}
 #pd-canvas .pf-stage.pf-freeform {
     overflow: visible;
     display: block;
@@ -169,7 +188,15 @@
 }
 
 #pd-canvas .pf-free-board {
-    max-width: none;
+    max-width: none !important;
+}
+@media (max-width: 720px) {
+    #pd-canvas .pf-section {
+        flex-direction: row;
+    }
+    #pd-canvas .pf-section-col {
+        width: auto;
+    }
 }
 
 .pd-board-resize {

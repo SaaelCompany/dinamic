@@ -482,6 +482,9 @@
             if (!parsed.freeform && layoutHasPageElements(parsed)) {
                 parsed.freeform = true;
             }
+            if (window.PortalForm && window.PortalForm.ensureSections) {
+                window.PortalForm.ensureSections(parsed, parsed.portal || parsed.form);
+            }
             return parsed;
         }
         if (!parsed.pages) {
