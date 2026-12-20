@@ -706,6 +706,9 @@
                     document.body.classList.remove('pd-split-drag');
                     window.removeEventListener('mousemove', move);
                     window.removeEventListener('mouseup', up);
+                    if (!drag) {
+                        fitDesignerCanvas();
+                    }
                 }
                 window.addEventListener('mousemove', move);
                 window.addEventListener('mouseup', up);
@@ -2752,6 +2755,7 @@
                 }, 0);
                 setTimeout(function () {
                     if (!drag) fitBoardToContent();
+                    if (!drag) fitDesignerCanvas();
                 }, 50);
                 scheduleLivePortal(false);
             }
@@ -2844,6 +2848,50 @@
             }
         }
 
+        function fitDesignerCanvas() {
+            var wrap = document.getElementById('pd-canvas-wrap');
+            var board = document.querySelector('#pd-canvas .pf-free-board');
+            if (!wrap || !board || drag) {
+                return;
+            }
+            var ui = layout.uiScale != null ? Number(layout.uiScale) : 1;
+            if (isNaN(ui) || ui <= 0) {
+                ui = 1;
+            }
+            if (ui > 1) {
+                ui = 1;
+            }
+            if (ui < 0.5) {
+                ui = 0.5;
+            }
+            var boardW = parseFloat(board.style.width) || Number(layout.artboardWidth) || 960;
+            var room = wrap.clientWidth - 28;
+            var fit = 1;
+            if (room > 80 && boardW * ui > room) {
+                fit = room / (boardW * ui);
+            }
+            // Below this the widgets and their corners are too small to grab.
+            // The wrap still scrolls if the fitted card is wider than the column.
+            if (fit < 0.7) {
+                fit = 0.7;
+            }
+            var zoom = Math.round(ui * fit * 1000) / 1000;
+            board.style.zoom = String(zoom);
+            board.style.setProperty('--pd-board-zoom', String(zoom));
+            board.setAttribute('data-pd-fit', String(fit));
+        }
+
+        function boardZoomOf(board) {
+            var zoom = 1;
+            if (board && window.getComputedStyle) {
+                var parsed = parseFloat(window.getComputedStyle(board).zoom);
+                if (!isNaN(parsed) && parsed > 0) {
+                    zoom = parsed;
+                }
+            }
+            return zoom;
+        }
+
         function fitBoardToContent() {
             if (drag) return;
             if (layout.autoBoardHeight === false) return;
@@ -2885,6 +2933,18 @@
                     onPointerUp();
                 }
             });
+            window.addEventListener('resize', function () {
+                if (!drag) {
+                    fitDesignerCanvas();
+                }
+            });
+            if (window.ResizeObserver && wrap) {
+                new ResizeObserver(function () {
+                    if (!drag) {
+                        fitDesignerCanvas();
+                    }
+                }).observe(wrap);
+            }
             window.addEventListener('keydown', function (evt) {
                 var key = evt.key || '';
                 var tag = (evt.target && evt.target.tagName || '').toLowerCase();
@@ -2944,7 +3004,7 @@
             var zoom = 1;
             if (window.getComputedStyle) {
                 var parsedZoom = parseFloat(window.getComputedStyle(board).zoom);
-                if (!isNaN(parsedZoom) && parsedZoom > 0 && parsedZoom <= 1) {
+                if (!isNaN(parsedZoom) && parsedZoom > 0) {
                     zoom = parsedZoom;
                 }
             }
@@ -3189,13 +3249,14 @@
                     dragMoved = true;
                 }
                 var handleKey = drag.handle || '';
+                var boardZoom = boardZoomOf(document.querySelector('#pd-canvas .pf-free-board'));
                 if (handleKey.indexOf('e') >= 0) {
                     layout.artboardWidth = Math.max(480, Math.min(2400,
-                        snapValue(drag.origW + (evt.clientX - drag.startX))));
+                        snapValue(drag.origW + (evt.clientX - drag.startX) / boardZoom)));
                 }
                 if (handleKey.indexOf('s') >= 0) {
                     layout.artboardHeight = Math.max(400, Math.min(5000,
-                        snapValue(drag.origH + (evt.clientY - drag.startY))));
+                        snapValue(drag.origH + (evt.clientY - drag.startY) / boardZoom)));
                     layout.autoBoardHeight = false;
                 }
                 var boardNode = document.querySelector('#pd-canvas .pf-free-board');
@@ -3241,7 +3302,9 @@
                 var movedW = Number(drag.origW) || Number(el.w) || 40;
                 var visualMoved = movedW * contentScale;
                 var desiredX = snapValue(drag.origX + dx);
-                el.w = snapValue(movedW);
+                // Moving keeps the saved size. Snapping the width on every drag
+                // changed widgets whose width was not on the grid.
+                el.w = movedW;
                 var maxX;
                 if (visualMoved >= boardLimit - 8) {
                     var keep = Math.min(80, Math.max(40, visualMoved));
@@ -3284,6 +3347,7 @@
                 if (el.x + visualW > boardLimit) el.x = Math.max(0, boardLimit - visualW);
             }
             dirty = true;
+            scheduleLivePortal(false);
             var node = document.querySelector('.pf-layer[data-el-id="' + drag.id + '"]');
             if (node) {
                 node.style.left = el.x + 'px';
@@ -3344,8 +3408,10 @@
                     return;
                 }
                 fitBoardToContent();
+                adoptReflowTops();
+                fitDesignerCanvas();
                 renderInspector();
-                scheduleLivePortal(false);
+                pushLivePortal(false);
                 return;
             }
             drag = null;

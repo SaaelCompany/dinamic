@@ -4148,7 +4148,7 @@
                 var boardZoom = 1;
                 if (window.getComputedStyle) {
                     var parsedZoom = parseFloat(window.getComputedStyle(board).zoom);
-                    if (!isNaN(parsedZoom) && parsedZoom > 0 && parsedZoom <= 1) {
+                    if (!isNaN(parsedZoom) && parsedZoom > 0) {
                         boardZoom = parsedZoom;
                     }
                 }
@@ -4164,10 +4164,6 @@
             if (height <= 0 || width <= 0) {
                 continue;
             }
-            // A block the user just placed stays where it was dropped.
-            if (node.getAttribute('data-pf-placed') === '1') {
-                continue;
-            }
             items.push({
                 node: node,
                 designTop: designTop,
@@ -4175,7 +4171,10 @@
                 designH: designH * boxScale,
                 height: height,
                 width: width,
-                shift: 0
+                shift: 0,
+                // A block the user just placed stays where it was dropped,
+                // but it still covers the block below and must push that one down.
+                placed: node.getAttribute('data-pf-placed') === '1'
             });
         }
         items.sort(function (a, b) {
@@ -4225,11 +4224,103 @@
             if (shift < 2) {
                 shift = 0;
             }
+            if (cur.placed) {
+                cur.shift = 0;
+                continue;
+            }
             cur.shift = shift;
             var nextTop = cur.designTop + shift;
             var painted = parseFloat(cur.node.style.top);
             if (isNaN(painted) || Math.abs(painted - nextTop) > 0.5) {
                 cur.node.style.top = nextTop + 'px';
+            }
+        }
+        // A dropped block stays put. Anything it covers moves below it,
+        // including a neighbour that started above the drop point.
+        var p;
+        var pushed = false;
+        for (p = 0; p < items.length; p++) {
+            var placedItem = items[p];
+            if (!placedItem.placed) {
+                continue;
+            }
+            var placedTop = parseFloat(placedItem.node.style.top);
+            if (isNaN(placedTop)) {
+                placedTop = placedItem.designTop;
+            }
+            var placedBottom = placedTop + placedItem.height;
+            var c;
+            for (c = 0; c < items.length; c++) {
+                var other = items[c];
+                if (other === placedItem || other.placed) {
+                    continue;
+                }
+                var overlapW2 = Math.min(other.designLeft + other.width, placedItem.designLeft + placedItem.width)
+                    - Math.max(other.designLeft, placedItem.designLeft);
+                if (overlapW2 <= 8) {
+                    continue;
+                }
+                var otherTop = parseFloat(other.node.style.top);
+                if (isNaN(otherTop)) {
+                    otherTop = other.designTop + other.shift;
+                }
+                var otherBottom = otherTop + other.height;
+                if (otherBottom <= placedTop + 4 || otherTop >= placedBottom - 4) {
+                    continue;
+                }
+                var clearTop = placedBottom + 8;
+                if (clearTop > otherTop + 1) {
+                    other.node.style.top = clearTop + 'px';
+                    other.shift = clearTop - other.designTop;
+                    pushed = true;
+                }
+            }
+        }
+        if (!pushed) {
+            return;
+        }
+        // After a drop, blocks that were pushed down can cover the next one.
+        items.sort(function (a, b) {
+            var at = parseFloat(a.node.style.top);
+            var bt = parseFloat(b.node.style.top);
+            if (isNaN(at)) at = a.designTop;
+            if (isNaN(bt)) bt = b.designTop;
+            return at - bt || a.designLeft - b.designLeft;
+        });
+        for (i = 0; i < items.length; i++) {
+            var below = items[i];
+            if (below.placed) {
+                continue;
+            }
+            var belowTop = parseFloat(below.node.style.top);
+            if (isNaN(belowTop)) {
+                belowTop = below.designTop;
+            }
+            var needTop = belowTop;
+            for (j = 0; j < i; j++) {
+                var above = items[j];
+                var aboveTop = parseFloat(above.node.style.top);
+                if (isNaN(aboveTop)) {
+                    aboveTop = above.designTop;
+                }
+                var overlapW3 = Math.min(below.designLeft + below.width, above.designLeft + above.width)
+                    - Math.max(below.designLeft, above.designLeft);
+                if (overlapW3 <= 8) {
+                    continue;
+                }
+                if (Math.abs(belowTop - aboveTop) < 20) {
+                    continue;
+                }
+                var aboveBottom = aboveTop + above.height;
+                if (aboveBottom - belowTop <= 4) {
+                    continue;
+                }
+                if (aboveBottom + 8 > needTop) {
+                    needTop = aboveBottom + 8;
+                }
+            }
+            if (needTop > belowTop + 1) {
+                below.node.style.top = needTop + 'px';
             }
         }
     }
