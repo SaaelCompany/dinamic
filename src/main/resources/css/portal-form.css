@@ -2534,6 +2534,61 @@ html {
     overflow: visible;
     box-sizing: border-box;
 }
+.pf-sections-board {
+    display: flex;
+    flex-direction: column;
+    padding: 28px 32px 32px;
+}
+.pf-chrome {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.pf-chrome-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.pf-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.pf-section {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+}
+.pf-section-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+.pf-sections-board .pf-layer {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+}
+.pf-sections-board .pf-chrome-nav .pf-layer {
+    width: auto;
+}
+@media (max-width: 720px) {
+    .pf-sections-stage .pf-section {
+        flex-direction: column;
+    }
+    .pf-sections-stage .pf-section-col {
+        flex: 1 1 auto !important;
+        width: 100%;
+    }
+    .pf-sections-board {
+        padding: 20px 16px 24px;
+    }
+}
 .pf-free-host {
     border-radius: inherit;
     max-width: 100%;

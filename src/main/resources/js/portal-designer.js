@@ -44,6 +44,7 @@
         };
         var pageId = 'home';
         var selectedId = null;
+        var selectedSectionId = null;
         var dirty = false;
         var saving = false;
         var desks = [];
@@ -228,6 +229,10 @@
             if (window.PortalForm.ensureSharedChrome) {
                 window.PortalForm.ensureSharedChrome(layout, portal);
             }
+            layout.layoutKind = 'sections';
+            if (window.PortalForm.ensureSections) {
+                window.PortalForm.ensureSections(layout, portal);
+            }
             if (window.PortalForm.ensureReqControlElements) {
                 window.PortalForm.ensureReqControlElements(layout, portal);
             }
@@ -244,8 +249,12 @@
                 window.PortalForm.ensureCreateFormElement(layout, portal);
             }
             layout.freeform = true;
+            layout.layoutKind = 'sections';
             layout.mode = 'html-portal';
             layout.portal = portal;
+            if (window.PortalForm.ensureSections) {
+                window.PortalForm.ensureSections(layout, portal);
+            }
             hydrateBoardSettings();
         }
 
@@ -322,6 +331,7 @@
                 layout.freeform = true;
             }
             layout.freeform = true;
+            layout.layoutKind = layout.layoutKind === 'freeform' ? 'freeform' : 'sections';
             layout.mode = 'html-portal';
             layout.version = Math.max(5, Number(layout.version || 5));
             hydrateBoardSettings();
@@ -1003,8 +1013,15 @@
                 +     esc(Math.round((layout.uiScale != null ? Number(layout.uiScale) : 1) * 100)) + '"/>'
                 +   '<span>%</span>'
                 + '</span>'
-                + '<p class="pd-tools-note">Размер — в полях или за край белой карточки. «Все» уменьшает каждый блок.</p>';
+                + '<button type="button" class="pd-tool" id="pd-add-section">Добавить секцию</button>'
+                + '<p class="pd-tools-note">Блок стоит в секции. Перетащите его в другую колонку. Число колонок и отступ — в свойствах секции.</p>';
             host.onclick = function (evt) {
+                var addSection = evt.target.closest ? evt.target.closest('#pd-add-section') : null;
+                if (addSection) {
+                    evt.preventDefault();
+                    addSectionToPage();
+                    return;
+                }
                 var canvasBtn = evt.target.closest ? evt.target.closest('#pd-canvas-settings') : null;
                 if (canvasBtn) {
                     evt.preventDefault();
@@ -1326,8 +1343,12 @@
             } else {
                 layout.pages[pageId].elements = pageBodyOnly();
                 layout.pages[pageId].elements.push(el);
+                if (window.PortalForm.appendBlockToPage) {
+                    window.PortalForm.appendBlockToPage(layout, pageId, el.id);
+                }
             }
             selectedId = el.id;
+            selectedSectionId = null;
             propsMode = 'block';
             inspOpen.content = true;
             inspOpen.look = false;
@@ -1694,8 +1715,55 @@
             bindSlaSideControls(host);
         }
 
+        function currentSections() {
+            return layout.pages && layout.pages[pageId] && layout.pages[pageId].sections
+                ? layout.pages[pageId].sections : [];
+        }
+
+        function findSection(id) {
+            var sections = currentSections();
+            var i;
+            for (i = 0; i < sections.length; i++) {
+                if (String(sections[i].id) === String(id)) {
+                    return sections[i];
+                }
+            }
+            return null;
+        }
+
+        function selectSection(id) {
+            selectedId = null;
+            selectedSectionId = id || null;
+            propsMode = 'section';
+            renderSide();
+            renderCanvas();
+            renderInspector();
+        }
+
+        function addSectionToPage() {
+            if (!layout.pages[pageId]) {
+                layout.pages[pageId] = { elements: [], sections: [] };
+            }
+            if (window.PortalForm.ensurePageSections) {
+                window.PortalForm.ensurePageSections(layout, pageId, portal);
+            }
+            beforeChange();
+            var section = {
+                id: 'sec-' + String(Date.now()),
+                pad: 8,
+                gap: 16,
+                columns: [{ id: 'col-' + String(Date.now()), width: 100, blocks: [] }]
+            };
+            layout.pages[pageId].sections.push(section);
+            dirty = true;
+            setStatus('Секция добавлена. Сохраните макет.');
+            endHistoryBatch();
+            selectSection(section.id);
+        }
+
         function selectElement(id) {
             selectedId = id || null;
+            selectedSectionId = null;
             if (!selectedId) {
                 propsMode = 'portal';
                 portalSection = 'canvas';
@@ -2701,7 +2769,8 @@
                 renderSide();
             }
             var board = host.querySelector('.pf-free-board');
-            if (board && snapEnabled()) {
+            var sectionsOn = !!(board && board.getAttribute('data-pf-sections') === '1');
+            if (board && snapEnabled() && !sectionsOn) {
                 board.classList.add('pd-grid-on');
                 board.style.setProperty('--pd-grid', gridSize() + 'px');
                 var overlay = document.createElement('div');
@@ -2709,7 +2778,7 @@
                 overlay.setAttribute('aria-hidden', 'true');
                 board.insertBefore(overlay, board.firstChild);
             }
-            if (board && !previewMode) {
+            if (board && !previewMode && !sectionsOn) {
                 board.insertAdjacentHTML('beforeend',
                     '<i class="pd-board-resize" data-board-resize="e" title="Ширина холста"></i>'
                     + '<i class="pd-board-resize" data-board-resize="s" title="Высота холста"></i>'
@@ -2730,7 +2799,7 @@
                     }
                     if (id === selectedId) {
                         layers[i].classList.add('is-selected');
-                        if (!(layerEl && layerEl.locked)) {
+                        if (!sectionsOn && !(layerEl && layerEl.locked)) {
                             layers[i].innerHTML += ''
                                 + '<div class="pd-handles" data-handles="' + esc(id) + '">'
                                 +   '<i data-handle="nw"></i><i data-handle="ne"></i>'
@@ -2740,11 +2809,17 @@
                     }
                 }
             }
+            if (sectionsOn && selectedSectionId) {
+                var selectedSection = host.querySelector('.pf-section[data-section-id="' + selectedSectionId + '"]');
+                if (selectedSection) {
+                    selectedSection.classList.add('is-selected');
+                }
+            }
             updateHistoryButtons();
             // Never refit mid-drag — board rect changes make layers jump under the cursor.
             if (!drag) {
                 setTimeout(function () {
-                    if (!drag) {
+                    if (!drag && !sectionsOn) {
                         syncAutoHeights();
                         fitBoardToContent();
                         adoptReflowTops();
@@ -2752,6 +2827,7 @@
                 }, 0);
                 setTimeout(function () {
                     if (!drag) fitBoardToContent();
+                    if (!drag && sectionsOn) fitDesignerSectionBoard();
                 }, 50);
                 scheduleLivePortal(false);
             }
@@ -2842,6 +2918,21 @@
                     }
                 }
             }
+        }
+
+        function fitDesignerSectionBoard() {
+            var wrap = document.getElementById('pd-canvas-wrap');
+            var board = document.querySelector('#pd-canvas .pf-sections-board');
+            if (!wrap || !board) {
+                return;
+            }
+            var room = wrap.clientWidth - 28;
+            var width = parseFloat(board.style.width) || Number(layout.artboardWidth) || 960;
+            var zoom = 1;
+            if (room > 80 && width > room) {
+                zoom = Math.max(0.4, room / width);
+            }
+            board.style.zoom = String(Math.round(zoom * 1000) / 1000);
         }
 
         function fitBoardToContent() {
@@ -3126,6 +3217,11 @@
             }
             var layer = evt.target.closest ? evt.target.closest('.pf-layer') : null;
             if (!layer) {
+                var sectionNode = evt.target.closest ? evt.target.closest('.pf-section') : null;
+                if (sectionNode && layout.layoutKind !== 'freeform') {
+                    selectSection(sectionNode.getAttribute('data-section-id'));
+                    return;
+                }
                 selectElement(null);
                 return;
             }
@@ -3150,6 +3246,17 @@
             markLayerSelected(id);
             renderInspector();
             renderSide();
+            if (!el.locked && layout.layoutKind !== 'freeform' && !isChromeType(el.type)) {
+                beforeChange();
+                drag = {
+                    id: id,
+                    mode: 'section',
+                    startX: evt.clientX,
+                    startY: evt.clientY,
+                    pointerId: evt.pointerId
+                };
+                return;
+            }
             if (!el.locked) {
                 beforeChange();
                 var pt = boardPoint(evt);
@@ -3182,6 +3289,10 @@
             // Lost mouseup (left window / another button): stop sticking to the cursor.
             if (evt.buttons != null && (evt.buttons & 1) === 0) {
                 onPointerUp(evt);
+                return;
+            }
+            if (drag.mode === 'section') {
+                onSectionPointerMove(evt);
                 return;
             }
             if (drag.mode === 'board') {
@@ -3311,7 +3422,89 @@
             }
         }
 
+        function onSectionPointerMove(evt) {
+            if (!drag || drag.mode !== 'section') {
+                return;
+            }
+            if (!dragMoved && (Math.abs(evt.clientX - drag.startX) > 4 || Math.abs(evt.clientY - drag.startY) > 4)) {
+                dragMoved = true;
+                var moving = document.querySelector('#pd-canvas .pf-layer[data-el-id="' + drag.id + '"]');
+                if (moving) {
+                    moving.classList.add('is-dragging');
+                }
+            }
+            if (!dragMoved) {
+                return;
+            }
+            var cols = document.querySelectorAll('#pd-canvas .pf-section-col');
+            var i;
+            for (i = 0; i < cols.length; i++) {
+                cols[i].classList.remove('is-drop');
+            }
+            var hit = document.elementFromPoint(evt.clientX, evt.clientY);
+            var col = hit && hit.closest ? hit.closest('.pf-section-col') : null;
+            if (col) {
+                col.classList.add('is-drop');
+            }
+        }
+
+        function finishSectionDrag(evt) {
+            var col = null;
+            if (evt) {
+                var hit = document.elementFromPoint(evt.clientX, evt.clientY);
+                col = hit && hit.closest ? hit.closest('.pf-section-col') : null;
+            }
+            var cols = document.querySelectorAll('#pd-canvas .pf-section-col');
+            var i;
+            for (i = 0; i < cols.length; i++) {
+                cols[i].classList.remove('is-drop');
+            }
+            if (!dragMoved || !col || !window.PortalForm.moveSectionBlock) {
+                return;
+            }
+            var layers = col.querySelectorAll('.pf-layer');
+            var index = layers.length;
+            for (i = 0; i < layers.length; i++) {
+                if (layers[i].getAttribute('data-el-id') === drag.id) {
+                    continue;
+                }
+                var rect = layers[i].getBoundingClientRect();
+                if (evt.clientY < rect.top + rect.height / 2) {
+                    index = i;
+                    break;
+                }
+            }
+            window.PortalForm.moveSectionBlock(
+                layout,
+                pageId,
+                drag.id,
+                col.getAttribute('data-section-id'),
+                col.getAttribute('data-col-id'),
+                index
+            );
+            dirty = true;
+        }
+
         function onPointerUp(evt) {
+            if (drag && drag.mode === 'section') {
+                finishSectionDrag(evt);
+                var movedSection = dragMoved;
+                drag = null;
+                dragMoved = false;
+                if (!movedSection && undoStack.length) {
+                    undoStack.pop();
+                    historyBatch = false;
+                    updateHistoryButtons();
+                } else if (movedSection) {
+                    setStatus('Блок перенесён в секцию. Сохраните макет.');
+                    endHistoryBatch();
+                }
+                renderCanvas();
+                renderSide();
+                renderInspector();
+                scheduleLivePortal(false);
+                return;
+            }
             if (drag) {
                 var wasBoard = drag.mode === 'board';
                 if (evt && evt.target && evt.target.releasePointerCapture && drag.pointerId != null) {
@@ -3432,11 +3625,170 @@
             bindPortalPropControls(host);
         }
 
+        function blockPlaceHtml(el) {
+            if (!el || isChromeType(el.type) || !window.PortalForm.findBlockPlace) {
+                return '';
+            }
+            var place = window.PortalForm.findBlockPlace(layout, pageId, el.id);
+            var sections = currentSections();
+            var options = '';
+            var s;
+            var c;
+            for (s = 0; s < sections.length; s++) {
+                var cols = sections[s].columns || [];
+                for (c = 0; c < cols.length; c++) {
+                    var value = sections[s].id + '|' + cols[c].id;
+                    var selected = place && place.section.id === sections[s].id && place.column.id === cols[c].id;
+                    options += '<option value="' + esc(value) + '"' + (selected ? ' selected' : '') + '>'
+                        + 'Секция ' + (s + 1) + ', колонка ' + (c + 1) + '</option>';
+                }
+            }
+            return field('Колонка', '<select class="pd-input" id="el-block-col">' + options + '</select>')
+                + '<div class="pd-inline-px">'
+                + '<button type="button" class="pd-tool" id="el-block-up">Выше</button>'
+                + '<button type="button" class="pd-tool" id="el-block-down">Ниже</button>'
+                + '</div>';
+        }
+
+        function renderSectionInspector(host) {
+            var section = findSection(selectedSectionId);
+            if (!section) {
+                propsMode = 'portal';
+                renderPortalInspector(host);
+                return;
+            }
+            var cols = section.columns || [];
+            var pad = section.pad != null ? Number(section.pad) : 4;
+            var html = '<div class="pd-insp-title">Секция</div>'
+                + field('Колонки', '<select class="pd-input" id="sec-cols">'
+                    + opt('1', String(cols.length), 'Одна')
+                    + opt('2', String(cols.length), 'Две')
+                    + opt('3', String(cols.length), 'Три')
+                    + '</select>')
+                + visualNumber('Отступ', 'sec-pad', 0, 48, pad, 'px', [
+                    { v: 0, label: 'Нет' },
+                    { v: 8, label: 'Малый' },
+                    { v: 16, label: 'Средний' },
+                    { v: 32, label: 'Большой' }
+                ]);
+            var i;
+            if (cols.length > 1) {
+                for (i = 0; i < cols.length; i++) {
+                    var width = Number(cols[i].width) || Math.round(100 / cols.length);
+                    html += visualNumber('Ширина колонки ' + (i + 1), 'sec-col-' + i, 10, 80, width, '%', [
+                        { v: 25, label: '25%' },
+                        { v: 33, label: '33%' },
+                        { v: 50, label: '50%' },
+                        { v: 66, label: '66%' }
+                    ]);
+                }
+            }
+            html += '<button type="button" class="pd-tool" id="sec-delete">Удалить секцию</button>';
+            host.innerHTML = html;
+            bindVisualControls(host, applySectionInspector);
+            var nodes = host.querySelectorAll('input, select');
+            var ni;
+            for (ni = 0; ni < nodes.length; ni++) {
+                if (nodes[ni].type === 'range') {
+                    continue;
+                }
+                nodes[ni].addEventListener('change', applySectionInspector);
+            }
+            var del = document.getElementById('sec-delete');
+            if (del) {
+                del.onclick = function () {
+                    deleteSelectedSection();
+                };
+            }
+        }
+
+        function applySectionInspector() {
+            var section = findSection(selectedSectionId);
+            if (!section) {
+                return;
+            }
+            beforeChange();
+            var colsEl = document.getElementById('sec-cols');
+            if (colsEl && window.PortalForm.setSectionColumnCount) {
+                window.PortalForm.setSectionColumnCount(section, Number(colsEl.value) || 1);
+            }
+            var padEl = document.getElementById('sec-pad');
+            if (padEl) {
+                section.pad = Math.max(0, Math.min(48, Number(padEl.value) || 0));
+            }
+            var cols = section.columns || [];
+            var i;
+            var total = 0;
+            for (i = 0; i < cols.length; i++) {
+                var widthEl = document.getElementById('sec-col-' + i);
+                if (widthEl) {
+                    cols[i].width = Math.max(10, Math.min(80, Number(widthEl.value) || 10));
+                }
+                total += Number(cols[i].width) || 0;
+            }
+            if (cols.length > 1 && total > 0 && total !== 100) {
+                for (i = 0; i < cols.length; i++) {
+                    cols[i].width = Math.round((Number(cols[i].width) || 0) * 100 / total);
+                }
+            }
+            dirty = true;
+            setStatus('Есть несохранённые изменения');
+            scheduleEndHistoryBatch();
+            renderCanvas();
+        }
+
+        function deleteSelectedSection() {
+            var sections = currentSections();
+            var section = findSection(selectedSectionId);
+            if (!section) {
+                return;
+            }
+            if ((section.columns || []).some(function (col) {
+                return col.blocks && col.blocks.length;
+            })) {
+                setStatus('Сначала перенесите блоки из этой секции.');
+                return;
+            }
+            beforeChange();
+            layout.pages[pageId].sections = sections.filter(function (item) {
+                return item.id !== section.id;
+            });
+            selectedSectionId = null;
+            dirty = true;
+            endHistoryBatch();
+            renderCanvas();
+            renderInspector();
+        }
+
+        function moveSelectedBlock(delta) {
+            if (!selectedId || !window.PortalForm.findBlockPlace) {
+                return;
+            }
+            var place = window.PortalForm.findBlockPlace(layout, pageId, selectedId);
+            if (!place) {
+                return;
+            }
+            var next = place.index + delta;
+            if (next < 0 || next >= place.column.blocks.length) {
+                return;
+            }
+            beforeChange();
+            window.PortalForm.moveSectionBlock(layout, pageId, selectedId, place.section.id, place.column.id, next > place.index ? next + 1 : next);
+            dirty = true;
+            endHistoryBatch();
+            renderCanvas();
+            renderInspector();
+        }
+
         function renderInspector() {
             var host = document.getElementById('pd-inspector');
             if (previewMode) {
                 host.innerHTML = '<div class="pd-empty-insp" style="padding:0.85rem">'
                     + 'Превью: свойства скрыты. Смотрите страницу как на портале.</div>';
+                return;
+            }
+            if (!selectedId && selectedSectionId && propsMode === 'section') {
+                renderSectionInspector(host);
                 return;
             }
             if (!selectedId) {
@@ -3488,7 +3840,8 @@
 
             var contentBody = ''
                 + field('Название', '<input class="pd-input" id="el-name" value="' + esc(el.name || '') + '"/>')
-                + '<p class="pd-hint">Положение и размер — на холсте (перетащить / уголки).</p>'
+                + '<p class="pd-hint">Блок стоит в колонке секции. Перетащите его на холсте.</p>'
+                + blockPlaceHtml(el)
                 + '<input type="hidden" id="el-x" value="' + esc(el.x) + '"/>'
                 + '<input type="hidden" id="el-y" value="' + esc(el.y) + '"/>'
                 + '<input type="hidden" id="el-w" value="' + esc(el.w) + '"/>'
@@ -4175,6 +4528,14 @@
                 }
             };
 
+            var blockUp = document.getElementById('el-block-up');
+            var blockDown = document.getElementById('el-block-down');
+            if (blockUp) {
+                blockUp.onclick = function () { moveSelectedBlock(-1); };
+            }
+            if (blockDown) {
+                blockDown.onclick = function () { moveSelectedBlock(1); };
+            }
             bindVisualControls(host, function () {
                 applyInspector();
                 if (el.type === 'slaBlock') {
@@ -4305,6 +4666,9 @@
             removeElById(id);
             // Keep page body clean of chrome duplicates.
             layout.pages[pageId].elements = pageBodyOnly();
+            if (window.PortalForm.removeBlockFromSections) {
+                window.PortalForm.removeBlockFromSections(layout.pages[pageId], id);
+            }
             if (selectedId === id) {
                 selectedId = null;
             }
@@ -4555,6 +4919,20 @@
         }
 
         function applyInspector() {
+            var colPick = document.getElementById('el-block-col');
+            if (colPick && selectedId && window.PortalForm.moveSectionBlock) {
+                var parts = String(colPick.value || '').split('|');
+                var place = window.PortalForm.findBlockPlace(layout, pageId, selectedId);
+                if (parts.length === 2 && place && (place.section.id !== parts[0] || place.column.id !== parts[1])) {
+                    beforeChange();
+                    window.PortalForm.moveSectionBlock(layout, pageId, selectedId, parts[0], parts[1], null);
+                    dirty = true;
+                    setStatus('Блок перенесён. Сохраните макет.');
+                    renderCanvas();
+                    renderInspector();
+                    return;
+                }
+            }
             var el = findEl(selectedId);
             if (!el) return;
             beforeChange();
@@ -4926,6 +5304,7 @@
             hydrateBoardSettings();
             layout.portal = portal;
             layout.freeform = true;
+            layout.layoutKind = 'sections';
             layout.mode = 'html-portal';
             layout.version = 5;
 

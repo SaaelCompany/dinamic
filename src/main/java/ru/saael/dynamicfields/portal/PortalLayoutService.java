@@ -83,6 +83,9 @@ public class PortalLayoutService {
             if (hasAnyPageElements(root)) {
                 root.put("freeform", true);
             }
+            if (root.get("layoutKind") == null || root.get("layoutKind").isNull()) {
+                root.put("layoutKind", "sections");
+            }
             fillBoardDefaults(root);
             return MAPPER.writeValueAsString(root);
         }
@@ -195,6 +198,11 @@ public class PortalLayoutService {
             } else if (hasAnyPageElements(root)) {
                 root.put("freeform", true);
             }
+            if (root.get("layoutKind") == null || root.get("layoutKind").isNull()
+                    || root.get("layoutKind").getTextValue() == null
+                    || root.get("layoutKind").getTextValue().trim().isEmpty()) {
+                root.put("layoutKind", "sections");
+            }
             fillBoardDefaults(root);
             // pages with freeform elements are allowed alongside portal config
             return MAPPER.writeValueAsString(root);
@@ -223,6 +231,7 @@ public class PortalLayoutService {
             root.put("version", 5);
             root.put("mode", "html-portal");
             root.put("freeform", true);
+            root.put("layoutKind", "sections");
             root.put("artboardWidth", 960);
             root.put("artboardHeight", 900);
             root.put("boardRadius", 28);
