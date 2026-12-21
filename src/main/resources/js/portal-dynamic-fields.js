@@ -2274,7 +2274,9 @@
                     if (insideOwn(named[i]) || !mentionsField(named[i], fieldId)) {
                         continue;
                     }
-                    add(fieldRow(named[i], scope, fieldId));
+                    var row = fieldRow(named[i], scope, fieldId);
+                    add(row);
+                    add(captionBefore(row));
                     add(companionWidget(named[i]));
                 }
             }
@@ -2381,6 +2383,68 @@
             return saw;
         }
 
+        function optionLabel(label) {
+            var current = label ? label.parentNode : null;
+            var forId;
+            var input;
+            var type;
+            while (current && current !== document.body) {
+                if (hasClass(current, 'radio') || hasClass(current, 'checkbox')) {
+                    return true;
+                }
+                if (hasClass(current, 'field-group')) {
+                    break;
+                }
+                current = current.parentNode;
+            }
+            forId = label && label.getAttribute ? label.getAttribute('for') : '';
+            input = forId ? document.getElementById(forId) : null;
+            type = input ? String(input.type || '').toLowerCase() : '';
+            return type === 'radio' || type === 'checkbox';
+        }
+
+        function hasFieldCaption(row) {
+            var labels;
+            var i;
+            var tag;
+            if (!row || !row.querySelectorAll) {
+                return false;
+            }
+            labels = row.querySelectorAll('label, .field-label, legend');
+            for (i = 0; i < labels.length; i++) {
+                if (insideOwn(labels[i])) {
+                    continue;
+                }
+                tag = labels[i].tagName ? labels[i].tagName.toLowerCase() : '';
+                if (tag === 'label' && optionLabel(labels[i])) {
+                    continue;
+                }
+                if (trim(labels[i].textContent || '')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function captionBefore(row) {
+            var previous = row ? row.previousSibling : null;
+            var tag;
+            if (!row || hasFieldCaption(row)) {
+                return null;
+            }
+            while (previous && previous.nodeType !== 1) {
+                previous = previous.previousSibling;
+            }
+            if (!previous || !previous.tagName) {
+                return null;
+            }
+            tag = previous.tagName.toLowerCase();
+            if ((tag === 'label' || hasClass(previous, 'field-label')) && !optionLabel(previous) && !insideOwn(previous)) {
+                return previous;
+            }
+            return null;
+        }
+
         function fieldRow(node, scope, fieldId) {
             var current = node;
             var tight = null;
@@ -2392,12 +2456,11 @@
                 if (isOwnGroup(current)) {
                     break;
                 }
-                if (!isFormControl(current) && mentionsField(current, fieldId)) {
-                    return current;
-                }
-                if (ownsOnlyThisField(current, fieldId)) {
+                // A radio or checkbox row also has a label. That label names the
+                // option, not the field, so the walk continues up to the caption.
+                if (!isFormControl(current) && (mentionsField(current, fieldId) || ownsOnlyThisField(current, fieldId))) {
                     tight = current;
-                    if (current.querySelector && current.querySelector('label')) {
+                    if (hasFieldCaption(current)) {
                         return current;
                     }
                 }
