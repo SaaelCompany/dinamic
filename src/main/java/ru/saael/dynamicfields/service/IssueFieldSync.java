@@ -36,6 +36,7 @@ import org.ofbiz.core.entity.GenericValue;
 
 import javax.inject.Inject;
 import javax.inject.Named;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
@@ -753,8 +754,10 @@ public class IssueFieldSync {
     }
 
     /**
-     * Questions of each «Динамические поля» field, in form order.
-     * The screen placement uses this so a question is added only where its main field already sits.
+     * Questions of each «Динамические поля» field, in form order, plus existing Jira
+     * fields placed on that canvas. Screen placement keeps every one of them only on
+     * the screens that already show the main field. System fields such as summary are
+     * left where Jira put them.
      */
     public List<PortalFormScreens.HostedQuestions> hostedQuestions(RulesConfig config) {
         List<PortalFormScreens.HostedQuestions> groups = new ArrayList<PortalFormScreens.HostedQuestions>();
@@ -766,7 +769,7 @@ public class IssueFieldSync {
             if (block == null || block.getFields() == null) {
                 continue;
             }
-            List<String> ids = new ArrayList<String>();
+            Map<String, String> located = new HashMap<String, String>();
             for (int i = 0; i < block.getFields().size(); i++) {
                 FormField field = block.getFields().get(i);
                 if (field == null || field.getId() == null || field.getId().trim().isEmpty()) {
@@ -777,14 +780,96 @@ public class IssueFieldSync {
                 }
                 CustomField customField = locate(block.getId(), field);
                 if (customField != null && customField.getId() != null) {
-                    ids.add(customField.getId());
+                    located.put(field.getId(), customField.getId());
                 }
             }
+            List<String> ids = hostedIds(block, located);
             if (!ids.isEmpty()) {
-                groups.add(new PortalFormScreens.HostedQuestions(block.getCustomFieldId(), ids));
+                groups.add(new PortalFormScreens.HostedQuestions(parentFieldId(block), ids));
             }
         }
         return groups;
+    }
+
+    /**
+     * Jira ids that follow the block's main field onto its screens.
+     * {@code located} maps a plugin question id to the custom field created for it.
+     * An existing field is included by its own id. The main field itself is not included,
+     * and neither is a system field.
+     */
+    static List<String> hostedIds(FormBlock block, Map<String, String> located) {
+        List<String> ids = new ArrayList<String>();
+        if (block == null || block.getFields() == null) {
+            return ids;
+        }
+        String parent = parentFieldId(block);
+        Map<String, String> found = located == null ? new HashMap<String, String>() : located;
+        for (int i = 0; i < block.getFields().size(); i++) {
+            FormField field = block.getFields().get(i);
+            if (field == null) {
+                continue;
+            }
+            String portalId = field.getPortalFieldId() == null ? "" : field.getPortalFieldId().trim();
+            if (!portalId.isEmpty()) {
+                addHosted(ids, parent, portalId);
+                continue;
+            }
+            if (field.getId() == null) {
+                continue;
+            }
+            addHosted(ids, parent, found.get(field.getId()));
+        }
+        return ids;
+    }
+
+    private static void addHosted(List<String> ids, String parent, String raw) {
+        if (raw == null) {
+            return;
+        }
+        String id = raw.trim();
+        if (!customFieldId(id) || id.equals(parent) || ids.contains(id)) {
+            return;
+        }
+        ids.add(id);
+    }
+
+    /**
+     * The «Динамические поля» field that owns the block.
+     * When the saved id is missing, a block id {@code f10123} is {@code customfield_10123}.
+     */
+    static String parentFieldId(FormBlock block) {
+        if (block == null) {
+            return "";
+        }
+        String id = block.getCustomFieldId() == null ? "" : block.getCustomFieldId().trim();
+        if (customFieldId(id)) {
+            return id;
+        }
+        String blockId = block.getId() == null ? "" : block.getId().trim();
+        if (blockId.startsWith("f")) {
+            String recovered = "customfield_" + blockId.substring(1);
+            if (customFieldId(recovered)) {
+                return recovered;
+            }
+        }
+        return "";
+    }
+
+    static boolean customFieldId(String id) {
+        if (id == null || !id.startsWith("customfield_")) {
+            return false;
+        }
+        String tail = id.substring("customfield_".length());
+        if (tail.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < tail.length(); i++) {
+            char ch = tail.charAt(i);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean checks(String questionType) {
@@ -1081,10 +1166,10 @@ public class IssueFieldSync {
         String actual = customField == null || customField.getCustomFieldType() == null
                 ? "" : customField.getCustomFieldType().getKey();
         if (DATE_TYPE.equals(actual)) {
-            return parseDate(firstValue(values));
+            return stamp(parseDate(firstValue(values)));
         }
         if (DATETIME_TYPE.equals(actual)) {
-            return parseDateTime(firstValue(values));
+            return stamp(parseDateTime(firstValue(values)));
         }
         if (NUMBER_TYPE.equals(actual)) {
             return parseNumber(firstValue(values));
@@ -1122,27 +1207,150 @@ public class IssueFieldSync {
         if (text.isEmpty()) {
             return null;
         }
-        if (text.length() >= 10 && text.charAt(4) == '-' && text.charAt(7) == '-') {
-            return at(text.substring(0, 10), 0, 0, 0);
+        String day = dayOf(text);
+        if (day == null) {
+            throw new IllegalArgumentException(text);
         }
-        throw new IllegalArgumentException(text);
+        return at(day, 0, 0, 0);
     }
 
     static Date parseDateTime(String raw) {
-        String text = raw == null ? "" : raw.trim().replace(' ', 'T');
+        String text = raw == null ? "" : raw.trim();
         if (text.isEmpty()) {
             return null;
         }
-        if (text.length() >= 16 && text.charAt(4) == '-' && text.charAt(7) == '-' && text.charAt(10) == 'T') {
-            int hour = Integer.parseInt(text.substring(11, 13));
-            int minute = Integer.parseInt(text.substring(14, 16));
-            int second = 0;
-            if (text.length() >= 19 && text.charAt(16) == ':') {
-                second = Integer.parseInt(text.substring(17, 19));
-            }
-            return at(text.substring(0, 10), hour, minute, second);
+        String day = dayOf(text);
+        int[] time = timeOf(text);
+        if (day == null || time == null) {
+            throw new IllegalArgumentException(text);
         }
-        throw new IllegalArgumentException(text);
+        return at(day, time[0], time[1], time[2]);
+    }
+
+    /** Jira stores a date custom field as a timestamp. */
+    private static Timestamp stamp(Date value) {
+        return value == null ? null : new Timestamp(value.getTime());
+    }
+
+    /**
+     * Calendar day in {@code yyyy-MM-dd}. Accepts the ISO value the portal stores
+     * and the day the picker shows, for example {@code 19/дек/26} or {@code 19.12.2026}.
+     */
+    static String dayOf(String raw) {
+        String text = raw == null ? "" : raw.trim();
+        if (text.length() >= 10 && text.charAt(4) == '-' && text.charAt(7) == '-'
+                && digits(text, 0, 4) && digits(text, 5, 7) && digits(text, 8, 10)) {
+            return text.substring(0, 10);
+        }
+        int slash = text.indexOf('/');
+        int dot = text.indexOf('.');
+        if (slash > 0 && (dot < 0 || slash < dot)) {
+            return namedOrNumericDay(text, '/');
+        }
+        if (dot > 0) {
+            return namedOrNumericDay(text, '.');
+        }
+        return null;
+    }
+
+    private static String namedOrNumericDay(String text, char separator) {
+        int first = text.indexOf(separator);
+        int second = text.indexOf(separator, first + 1);
+        if (first <= 0 || second <= first + 1) {
+            return null;
+        }
+        String dayText = text.substring(0, first);
+        String monthText = text.substring(first + 1, second);
+        int yearEnd = second + 1;
+        while (yearEnd < text.length() && text.charAt(yearEnd) >= '0' && text.charAt(yearEnd) <= '9') {
+            yearEnd++;
+        }
+        if (!digits(dayText, 0, dayText.length()) || yearEnd == second + 1) {
+            return null;
+        }
+        int day = Integer.parseInt(dayText);
+        int month = monthNumber(monthText);
+        int year = Integer.parseInt(text.substring(second + 1, yearEnd));
+        if (year < 100) {
+            year += 2000;
+        }
+        if (month < 1 || day < 1 || day > 31 || year < 1000) {
+            return null;
+        }
+        return String.format("%04d-%02d-%02d", Integer.valueOf(year), Integer.valueOf(month), Integer.valueOf(day));
+    }
+
+    private static int monthNumber(String raw) {
+        String text = raw == null ? "" : raw.trim().toLowerCase();
+        if (text.isEmpty()) {
+            return -1;
+        }
+        if (digits(text, 0, text.length())) {
+            return Integer.parseInt(text);
+        }
+        String[][] names = {
+                {"янв", "января", "jan", "january"},
+                {"фев", "февраля", "feb", "february"},
+                {"мар", "марта", "mar", "march"},
+                {"апр", "апреля", "apr", "april"},
+                {"мая", "май", "may"},
+                {"июн", "июня", "jun", "june"},
+                {"июл", "июля", "jul", "july"},
+                {"авг", "августа", "aug", "august"},
+                {"сен", "сентября", "sep", "september"},
+                {"окт", "октября", "oct", "october"},
+                {"ноя", "ноября", "nov", "november"},
+                {"дек", "декабря", "dec", "december"}
+        };
+        for (int i = 0; i < names.length; i++) {
+            for (int n = 0; n < names[i].length; n++) {
+                if (names[i][n].equals(text)) {
+                    return i + 1;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** Hour, minute and second. {@code null} when the text has no clock time. */
+    static int[] timeOf(String raw) {
+        String text = raw == null ? "" : raw.trim();
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) != ':' || i < 1 || i + 2 >= text.length()) {
+                continue;
+            }
+            int start = i - 1;
+            if (start > 0 && text.charAt(start - 1) >= '0' && text.charAt(start - 1) <= '9') {
+                start--;
+            }
+            if (!digits(text, start, i) || !digits(text, i + 1, i + 3)) {
+                continue;
+            }
+            int hour = Integer.parseInt(text.substring(start, i));
+            int minute = Integer.parseInt(text.substring(i + 1, i + 3));
+            int second = 0;
+            if (i + 5 < text.length() && text.charAt(i + 3) == ':' && digits(text, i + 4, i + 6)) {
+                second = Integer.parseInt(text.substring(i + 4, i + 6));
+            }
+            if (hour > 23 || minute > 59 || second > 59) {
+                return null;
+            }
+            return new int[] {hour, minute, second};
+        }
+        return null;
+    }
+
+    private static boolean digits(String text, int from, int to) {
+        if (text == null || from < 0 || to > text.length() || from >= to) {
+            return false;
+        }
+        for (int i = from; i < to; i++) {
+            char c = text.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     static Double parseNumber(String raw) {

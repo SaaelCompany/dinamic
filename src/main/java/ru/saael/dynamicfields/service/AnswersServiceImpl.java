@@ -95,7 +95,11 @@ public class AnswersServiceImpl implements AnswersService {
         Issue issue = requireWritable(issueKey);
         RulesConfig form = rulesService.getConfig();
         Map<String, Map<String, List<String>>> clean = AnswerSanitizer.sanitize(form, blocks, legacyValues);
-        List<String> missing = RequiredAnswers.missing(form, clean, issueFieldSync.portalAnswers(issue, form));
+        // The portal sends only the dynamic field that is on this request.
+        // Sanitizing drops a block whose answers are all blank, so the required
+        // check uses the raw blocks and still sees a question the customer left empty.
+        Map<String, Map<String, List<String>>> submitted = blocks != null ? blocks : clean;
+        List<String> missing = RequiredAnswers.missing(form, submitted, issueFieldSync.portalAnswers(issue, form));
         if (!missing.isEmpty()) {
             throw new AnswerRejectedException(400, RequiredAnswers.message(missing));
         }

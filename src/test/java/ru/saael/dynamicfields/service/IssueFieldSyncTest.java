@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -190,6 +191,53 @@ public class IssueFieldSyncTest {
     }
 
     @Test
+    public void existingCustomFieldFollowsTheHostScreenWithTheQuestions() {
+        FormBlock block = new FormBlock();
+        block.setId("main");
+        block.setCustomFieldId("customfield_10");
+        FormField question = new FormField();
+        question.setId("field1");
+        FormField existing = new FormField();
+        existing.setId("field2");
+        existing.setPortalFieldId("customfield_20");
+        FormField again = new FormField();
+        again.setId("field3");
+        again.setPortalFieldId("customfield_20");
+        FormField system = new FormField();
+        system.setId("field4");
+        system.setPortalFieldId("summary");
+        FormField root = new FormField();
+        root.setId("field5");
+        root.setPortalFieldId("customfield_10");
+        FormField next = new FormField();
+        next.setId("field6");
+        block.getFields().add(question);
+        block.getFields().add(existing);
+        block.getFields().add(again);
+        block.getFields().add(system);
+        block.getFields().add(root);
+        block.getFields().add(next);
+
+        Map<String, String> located = new HashMap<String, String>();
+        located.put("field1", "customfield_11");
+        located.put("field6", "customfield_12");
+
+        assertEquals(Arrays.asList("customfield_11", "customfield_20", "customfield_12"),
+                IssueFieldSync.hostedIds(block, located));
+        assertTrue(IssueFieldSync.hostedIds(null, null).isEmpty());
+        assertFalse(IssueFieldSync.customFieldId("summary"));
+        assertFalse(IssueFieldSync.customFieldId("customfield_"));
+        assertTrue(IssueFieldSync.customFieldId("customfield_20"));
+        assertEquals("customfield_10", IssueFieldSync.parentFieldId(block));
+        block.setCustomFieldId("");
+        block.setId("f10123");
+        assertEquals("customfield_10123", IssueFieldSync.parentFieldId(block));
+        block.setId("main");
+        assertEquals("", IssueFieldSync.parentFieldId(block));
+        assertEquals("", IssueFieldSync.parentFieldId(null));
+    }
+
+    @Test
     public void checkboxQuestionBecomesACheckboxField() {
         assertEquals(IssueFieldSync.CHECKBOX_TYPE, IssueFieldSync.fieldTypeKey("checkbox"));
         assertEquals(IssueFieldSync.MULTI_TYPE, IssueFieldSync.fieldTypeKey("multiselect"));
@@ -274,15 +322,32 @@ public class IssueFieldSyncTest {
         calendar.setTime(stamp);
         assertEquals(18, calendar.get(Calendar.HOUR_OF_DAY));
         assertEquals(30, calendar.get(Calendar.MINUTE));
+        Date shown = IssueFieldSync.parseDateTime("19/дек/26 20:13");
+        calendar.setTime(shown);
+        assertEquals(2026, calendar.get(Calendar.YEAR));
+        assertEquals(Calendar.DECEMBER, calendar.get(Calendar.MONTH));
+        assertEquals(19, calendar.get(Calendar.DAY_OF_MONTH));
+        assertEquals(20, calendar.get(Calendar.HOUR_OF_DAY));
+        assertEquals(13, calendar.get(Calendar.MINUTE));
+        Date dotted = IssueFieldSync.parseDate("06.11.2026");
+        calendar.setTime(dotted);
+        assertEquals(6, calendar.get(Calendar.DAY_OF_MONTH));
+        assertEquals(Calendar.NOVEMBER, calendar.get(Calendar.MONTH));
         assertNull(IssueFieldSync.parseDate("  "));
         assertNull(IssueFieldSync.parseDateTime(""));
         assertEquals(Double.valueOf(3.5), IssueFieldSync.parseNumber("3,5"));
         assertNull(IssueFieldSync.parseNumber("  "));
         try {
-            IssueFieldSync.parseDate("06.11.2026");
-            fail("a date must be yyyy-MM-dd");
+            IssueFieldSync.parseDate("не дата");
+            fail("a date must contain a calendar day");
         } catch (IllegalArgumentException expected) {
-            assertEquals("06.11.2026", expected.getMessage());
+            assertEquals("не дата", expected.getMessage());
+        }
+        try {
+            IssueFieldSync.parseDateTime("2026-11-06");
+            fail("a date and time must contain a clock time");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("2026-11-06", expected.getMessage());
         }
     }
 

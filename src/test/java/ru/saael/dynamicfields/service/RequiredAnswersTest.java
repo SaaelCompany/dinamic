@@ -92,6 +92,30 @@ public class RequiredAnswersTest {
     }
 
     @Test
+    public void requiredQuestionOfAnotherFieldIsNotOnThisRequest() {
+        FormField gear = choice("kind", "Какое оборудование вам необходимо?");
+        gear.setRequired(true);
+        FormBlock equipment = new FormBlock();
+        equipment.setId("f12101");
+        equipment.setFields(Collections.singletonList(gear));
+
+        FormField category = choice("field1", "Категория обращения");
+        category.setRequired(true);
+        FormBlock phone = new FormBlock();
+        phone.setId("f12203");
+        phone.setFields(Collections.singletonList(category));
+
+        RulesConfig form = new RulesConfig();
+        form.setBlocks(Arrays.asList(equipment, phone));
+
+        assertTrue(RequiredAnswers.missing(form,
+                answers("f12203", "field1", Collections.singletonList("Неисправность телефонии")), null).isEmpty());
+        assertEquals(Collections.singletonList("Категория обращения"),
+                RequiredAnswers.missing(form,
+                        answers("f12203", "field1", Collections.<String>emptyList()), null));
+    }
+
+    @Test
     public void urlWithoutLinksStillNeedsAnAnswer() {
         FormField docs = new FormField();
         docs.setId("docs");

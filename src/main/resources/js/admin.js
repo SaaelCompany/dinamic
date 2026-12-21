@@ -3264,6 +3264,9 @@
             inputText.setAttribute('data-role', 'default-text');
             inputText.value = (field.defaults && field.defaults.length) ? field.defaults[0] : '';
             value.appendChild(inputText);
+            if (window.SaaelJiraPicker && (field.type === 'date' || field.type === 'time' || field.type === 'datetime')) {
+                window.SaaelJiraPicker.attach(inputText, field.type);
+            }
             box.appendChild(value);
             return box;
         }
@@ -4328,6 +4331,11 @@
             if (!host || !child || hostIndex === childIndex) {
                 return;
             }
+            if (host.portalFieldId || child.portalFieldId) {
+                showMessage('error', [AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.existingAmong')]);
+                refresh();
+                return;
+            }
             if (host.type !== 'checkbox' && host.type !== 'radio') {
                 return;
             }
@@ -4369,11 +4377,6 @@
             }
             var fields = config.blocks[blockIndex].fields;
             if (!fields[fromIndex] || !fields[toIndex] || fromIndex === toIndex) {
-                return;
-            }
-            if (fields[toIndex].portalFieldId) {
-                pendingLink = null;
-                showMessage('error', [AJS.I18n.getText('ru.saael.dynamicfields.admin.builder.nodeExternalTarget')]);
                 return;
             }
             if (isUnder(fields, fromIndex, fields[toIndex].id)) {
@@ -5592,7 +5595,9 @@
                 sync();
                 renderPreview();
             } else if (role === 'default-text' && loc.fieldIndex >= 0) {
-                block.fields[loc.fieldIndex].defaults = trim(e.target.value) ? [e.target.value] : [];
+                var storedDefault = e.target.getAttribute('data-sdf-iso');
+                var defaultText = storedDefault !== null ? storedDefault : e.target.value;
+                block.fields[loc.fieldIndex].defaults = trim(defaultText) ? [trim(defaultText)] : [];
                 sync();
                 renderPreview();
             } else if (role === 'node-color-picker' && loc.fieldIndex >= 0) {
@@ -6863,6 +6868,18 @@
             var i;
             for (i = 0; i < block.fields.length; i++) {
                 var own = block.fields[i];
+                if (own.portalFieldId) {
+                    var placed = null;
+                    var placedAt;
+                    for (placedAt = 0; placedAt < list.length; placedAt++) {
+                        if (list[placedAt].id === own.portalFieldId) {
+                            placed = list[placedAt];
+                        }
+                    }
+                    if (placed) {
+                        placed.ownerId = own.id;
+                    }
+                }
                 if (own.portalFieldId && !seen[own.portalFieldId]) {
                     seen[own.portalFieldId] = true;
                     var ownValues = [];
@@ -6877,6 +6894,7 @@
                     }
                     list.push({
                         id: own.portalFieldId,
+                        ownerId: own.id,
                         name: trim(own.label) || own.portalFieldId,
                         control: externalControl(own),
                         values: ownValues
@@ -6923,6 +6941,9 @@
             var wrap = el('div', 'sdf-field sdf-external');
             wrap.setAttribute('data-sdf-external', '1');
             wrap.setAttribute('data-sdf-field', item.id);
+            if (item.ownerId) {
+                wrap.setAttribute('data-sdf-owner', item.ownerId);
+            }
             wrap.setAttribute('data-sdf-shown', '1');
             wrap.appendChild(el('div', 'sdf-label', item.name));
             var control = item.control || (item.values.length ? 'select' : 'text');
@@ -6973,6 +6994,9 @@
                 text.type = kind === 'datetime' ? 'datetime-local' : kind;
                 text.className = 'sdf-input';
                 wrap.appendChild(text);
+                if (window.SaaelJiraPicker && (kind === 'date' || kind === 'time' || kind === 'datetime')) {
+                    window.SaaelJiraPicker.attach(text, kind);
+                }
             }
             return wrap;
         }
@@ -7057,6 +7081,9 @@
                     text.setAttribute('placeholder', 'https://');
                 }
                 wrap.appendChild(text);
+                if (window.SaaelJiraPicker && (field.type === 'date' || field.type === 'time' || field.type === 'datetime')) {
+                    window.SaaelJiraPicker.attach(text, field.type);
+                }
             }
             appendHelp(wrap, field);
             return wrap;
@@ -7375,12 +7402,14 @@
             var i;
             for (i = 0; i < nodes.length; i++) {
                 var node = nodes[i];
-                if (node.getAttribute('data-sdf-external') === '1') {
+                var external = node.getAttribute('data-sdf-external') === '1';
+                var owner = external ? node.getAttribute('data-sdf-owner') : '';
+                if (external && !owner) {
                     node.setAttribute('data-sdf-shown', '1');
                     node.className = (' ' + node.className + ' ').replace(' sdf-hidden ', ' ').replace(/^\s+|\s+$/g, '');
                     continue;
                 }
-                var show = !!visible[node.getAttribute('data-sdf-field')];
+                var show = !!visible[owner || node.getAttribute('data-sdf-field')];
                 var was = node.getAttribute('data-sdf-shown') === '1';
                 if (!show && was && block.clearOnHide !== false) {
                     clearNode(node);

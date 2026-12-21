@@ -113,4 +113,12 @@ public final class ScreenOrder {
     public static boolean onHostScreen(Long screenId, Set<Long> hostScreenIds) {
         return screenId != null && hostScreenIds != null && hostScreenIds.contains(screenId);
     }
+
+    /**
+     * Keeps a field when this block's screen holds it, or when another block that uses
+     * the same existing field is on that screen.
+     */
+    public static boolean onAnyHost(Long screenId, Set<Long> hostScreenIds, Set<Long> sharedScreenIds) {
+        return onHostScreen(screenId, hostScreenIds) || onHostScreen(screenId, sharedScreenIds);
+    }
 }

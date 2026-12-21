@@ -6,6 +6,7 @@
     display: none !important;
 }
 
+.sdf-agent-off,
 .field-group.sdf-agent-off {
     display: none !important;
 }
@@ -71,4 +72,8 @@
 .sdf-agent .sdf-link {
     color: #0052cc;
     word-break: break-word;
+}
+
+#details-module .sdf-agent-answer .value {
+    white-space: pre-wrap;
 }
