@@ -2420,8 +2420,9 @@
         if (radius != null && !isNaN(radius)) {
             extra += '--psla-card-radius:' + radius + 'px;';
         }
-        if (props.cardBg) {
-            extra += '--psla-card-bg:' + props.cardBg + ';';
+        var plaqueBg = props.background && props.background !== 'transparent' ? props.background : '';
+        if (props.cardBg || plaqueBg) {
+            extra += '--psla-card-bg:' + (props.cardBg || plaqueBg) + ';';
         }
         if (props.cardBorder) {
             extra += '--psla-card-border:' + props.cardBorder + ';';
@@ -2429,14 +2430,17 @@
         if (props.okBorder) {
             extra += '--psla-ok-border:' + props.okBorder + ';';
         }
-        if (props.okBg) {
-            extra += '--psla-ok-bg:' + props.okBg + ';';
+        if (props.okBg || plaqueBg) {
+            extra += '--psla-ok-bg:' + (props.okBg || plaqueBg) + ';';
         }
         if (props.badBorder) {
             extra += '--psla-bad-border:' + props.badBorder + ';';
         }
-        if (props.badBg) {
-            extra += '--psla-bad-bg:' + props.badBg + ';';
+        if (props.badBg || plaqueBg) {
+            extra += '--psla-bad-bg:' + (props.badBg || plaqueBg) + ';';
+        }
+        if (plaqueBg) {
+            extra += '--psla-risk-bg:' + plaqueBg + ';--psla-pause-bg:' + plaqueBg + ';';
         }
         // The banner is the block. Host padding would sit outside the card
         // and make the selection taller than the SLA itself.
@@ -3784,6 +3788,9 @@
         var layerBg = resolveBackground(props);
         if (layerBg) {
             box += 'background:' + layerBg + ';';
+            if (type === 'reqAssets') {
+                box += '--pf-assets-bg:' + layerBg + ';';
+            }
         }
         if (props.borderRadius != null && props.borderRadius !== '') {
             var layerRadius = Number(props.borderRadius);

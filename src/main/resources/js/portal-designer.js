@@ -1408,14 +1408,57 @@
             return field(label, html + '</select>');
         }
 
+        function normalizeHex(raw) {
+            var v = String(raw || '').replace(/^\s+|\s+$/g, '');
+            if (!v) return '';
+            if (v.charAt(0) !== '#') v = '#' + v;
+            if (/^#[0-9a-fA-F]{3}$/.test(v)) {
+                v = '#' + v.charAt(1) + v.charAt(1) + v.charAt(2) + v.charAt(2) + v.charAt(3) + v.charAt(3);
+            }
+            if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+            return '';
+        }
+
         function colorField(label, id, value, fallback) {
-            var hex = colorOr(value, fallback || '#ffffff');
+            var stored = value == null ? '' : String(value);
+            var hex = colorOr(stored, fallback || '#ffffff');
+            var shown = normalizeHex(stored);
+            shown = shown ? shown.toUpperCase() : stored;
             return field(label,
                 '<div class="pd-color">'
                 +   '<input class="pd-color-swatch" type="color" id="' + esc(id) + '-swatch" value="' + esc(hex) + '"/>'
-                +   '<span class="pd-color-hex" data-hex-for="' + esc(id) + '">' + esc(String(hex).toUpperCase()) + '</span>'
-                +   '<input type="hidden" id="' + esc(id) + '" value="' + esc(value || hex) + '"/>'
+                +   '<input class="pd-color-hex" data-hex-for="' + esc(id) + '" value="' + esc(shown)
+                +     '" placeholder="нет" spellcheck="false" maxlength="7" aria-label="' + esc(label) + '"/>'
+                +   '<input type="hidden" id="' + esc(id) + '" value="' + esc(stored) + '"/>'
                 + '</div>');
+        }
+
+        function setColorControl(id, hex) {
+            var hidden = document.getElementById(id);
+            var swatch = document.getElementById(id + '-swatch');
+            var hexInput = document.querySelector('[data-hex-for="' + id + '"]');
+            if (hidden) hidden.value = hex;
+            if (swatch) swatch.value = hex;
+            if (hexInput) hexInput.value = String(hex || '').toUpperCase();
+        }
+
+        function syncPlaqueBackground(hex) {
+            var el = findEl(selectedId);
+            var activeBtn;
+            var grad;
+            if (!el || !hex) return;
+            if (el.type === 'navButton') {
+                setColorControl('el-inact-bg', hex);
+                activeBtn = document.querySelector('#pd-canvas .pf-layer[data-el-id="' + el.id + '"] .pf-nav-btn.is-active');
+                if (activeBtn) {
+                    grad = document.getElementById('el-act-grad');
+                    if (grad) grad.checked = false;
+                    setColorControl('el-act-bg', hex);
+                }
+            }
+            if (el.type === 'projectList' || el.type === 'typeList') {
+                setColorControl('el-tile-bg', hex);
+            }
         }
 
         function bindVisualControls(host, onChange) {
@@ -1445,10 +1488,52 @@
                         var input = document.getElementById(id);
                         var hexLabel = host.querySelector('[data-hex-for="' + id + '"]');
                         if (input) input.value = sw.value;
-                        if (hexLabel) hexLabel.textContent = String(sw.value || '').toUpperCase();
+                        if (hexLabel) hexLabel.value = String(sw.value || '').toUpperCase();
+                        if (id === 'el-bg') syncPlaqueBackground(sw.value);
                         if (onChange) onChange();
                     });
                 })(swatches[si]);
+            }
+            var hexInputs = host.querySelectorAll('input.pd-color-hex');
+            var hi;
+            for (hi = 0; hi < hexInputs.length; hi++) {
+                (function (hexInput) {
+                    function typedHex(raw, allowShort) {
+                        var v = String(raw || '').replace(/^\s+|\s+$/g, '');
+                        if (!v) return '';
+                        if (v.charAt(0) !== '#') v = '#' + v;
+                        if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+                        if (allowShort) return normalizeHex(v);
+                        return '';
+                    }
+                    function commitHex(applyNow, rewrite, allowShort) {
+                        var id = hexInput.getAttribute('data-hex-for');
+                        var hex = typedHex(hexInput.value, allowShort);
+                        var input = document.getElementById(id);
+                        var swatch = document.getElementById(id + '-swatch');
+                        if (!hex) return;
+                        if (input) input.value = hex;
+                        if (swatch) swatch.value = hex;
+                        if (rewrite) hexInput.value = hex.toUpperCase();
+                        if (id === 'el-bg') syncPlaqueBackground(hex);
+                        if (applyNow && onChange) onChange();
+                    }
+                    hexInput.addEventListener('input', function () {
+                        commitHex(true, true, false);
+                    });
+                    hexInput.addEventListener('change', function () {
+                        var hex = typedHex(hexInput.value, true);
+                        var id = hexInput.getAttribute('data-hex-for');
+                        var input = document.getElementById(id);
+                        if (hex) {
+                            commitHex(true, true, true);
+                        } else if (input) {
+                            hexInput.value = input.value && normalizeHex(input.value)
+                                ? normalizeHex(input.value).toUpperCase()
+                                : (input.value || '');
+                        }
+                    });
+                })(hexInputs[hi]);
             }
         }
 
@@ -1609,7 +1694,8 @@
             var nodes = host.querySelectorAll('input, textarea, select');
             var i;
             for (i = 0; i < nodes.length; i++) {
-                if (nodes[i].type === 'file' || nodes[i].type === 'range' || nodes[i].type === 'color') {
+                if (nodes[i].type === 'file' || nodes[i].type === 'range' || nodes[i].type === 'color'
+                        || (nodes[i].className && String(nodes[i].className).indexOf('pd-color-hex') >= 0)) {
                     continue;
                 }
                 if ((nodes[i].id || '').indexOf('pd-sla-') === 0) {
@@ -3675,7 +3761,7 @@
                 ], p.glassPreset || 'off')
                 + '<input type="hidden" id="el-blur" value="' + esc(p.blur != null ? p.blur : 0) + '"/>';
             var fillBody = ''
-                + colorField('Фон', 'el-bg', bgVal || bgColorVal, bgColorVal)
+                + colorField('Фон', 'el-bg', bgVal, bgColorVal)
                 + '<input type="hidden" id="el-bg-color" value="' + esc(bgColorVal) + '"/>'
                 + sliderField('Прозрачность фона', 'el-bg-alpha', 0, 100, bgAlphaPct, '%')
                 + sliderField('Прозрачность блока', 'el-opacity', 0, 100, opacityPct, '%')
@@ -4015,12 +4101,12 @@
                 extraBody += buildSlaSideHtml()
                     + sliderField('Скругление карточек', 'el-sla-card-radius', 0, 48,
                         p.borderRadius != null ? p.borderRadius : (p.cardRadius != null ? p.cardRadius : 10), 'px')
-                    + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '#ffffff', '#ffffff')
-                    + colorField('Обводка карточки', 'el-sla-card-border', p.cardBorder || '#DFE1E6', '#DFE1E6')
-                    + colorField('В срок · обводка', 'el-sla-ok-border', p.okBorder || 'rgba(54,179,126,0.45)', '#36B37E')
-                    + colorField('В срок · фон', 'el-sla-ok-bg', p.okBg || '#F4FFF9', '#F4FFF9')
-                    + colorField('Просрочено · обводка', 'el-sla-bad-border', p.badBorder || 'rgba(255,86,48,0.45)', '#FF5630')
-                    + colorField('Просрочено · фон', 'el-sla-bad-bg', p.badBg || '#FFF8F7', '#FFF8F7')
+                    + colorField('Фон карточки', 'el-sla-card-bg', p.cardBg || '', '#ffffff')
+                    + colorField('Обводка карточки', 'el-sla-card-border', p.cardBorder || '', '#DFE1E6')
+                    + colorField('В срок · обводка', 'el-sla-ok-border', p.okBorder || '', '#36B37E')
+                    + colorField('В срок · фон', 'el-sla-ok-bg', p.okBg || '', '#F4FFF9')
+                    + colorField('Просрочено · обводка', 'el-sla-bad-border', p.badBorder || '', '#FF5630')
+                    + colorField('Просрочено · фон', 'el-sla-bad-bg', p.badBg || '', '#FFF8F7')
                     + '<input type="hidden" id="el-layout" value="list"/>'
                     + '<input type="hidden" id="el-cols" value="2"/>'
                     + '<input type="hidden" id="el-gap" value="8"/>'
@@ -4255,6 +4341,7 @@
             var ni;
             for (ni = 0; ni < nodes.length; ni++) {
                 if (nodes[ni].type === 'file' || nodes[ni].type === 'range' || nodes[ni].type === 'color') continue;
+                if (nodes[ni].className && String(nodes[ni].className).indexOf('pd-color-hex') >= 0) continue;
                 if (String(nodes[ni].id || '').indexOf('pd-sla-') === 0) {
                     continue;
                 }
