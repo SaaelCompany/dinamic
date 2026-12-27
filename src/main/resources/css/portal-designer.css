@@ -1510,6 +1510,12 @@
 }
 
 .pd-color-hex {
+    width: 72px;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.02em;

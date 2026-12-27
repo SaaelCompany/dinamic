@@ -2113,7 +2113,6 @@ html {
 
 .pf-layer[data-el-type="reqAssets"],
 .pf-layer[data-el-type="reqAssets"] > .pf-free-host {
-    background: transparent !important;
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
@@ -2230,7 +2229,7 @@ html {
 .pf-layer[data-el-type="reqAssets"] .asset-tree-picker-preview-card {
     border: 1px solid #dfe1e6;
     border-radius: 8px;
-    background: #fff;
+    background: var(--pf-assets-bg, #fff);
     overflow: hidden;
 }
 
